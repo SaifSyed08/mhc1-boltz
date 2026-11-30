@@ -58,7 +58,14 @@ for spec in "${CKPTS[@]}"; do
     echo "== $name: $ckpt -> $out"
     # EVAL_MAX_SEQS=1 evaluates query-only (the MSA arms), like ls6_eval_msa.slurm.
     depth_arg=""; [ -n "${EVAL_MAX_SEQS:-}" ] && depth_arg=" data.max_seqs=$EVAL_MAX_SEQS"
-    RUN_DIR="$out" EXTRA_ARGS="pretrained=$ckpt validation_only=true disable_checkpoint=true$depth_arg" \
+    # EVAL_EXTRA appends arbitrary config overrides, e.g.
+    #   EVAL_EXTRA="model.confidence_prediction=true"
+    # to run the confidence head during validation. Without it every field in
+    # the per-record rows is computed against the truth, so no selection rule
+    # can be evaluated except as an oracle. Note a checkpoint trained with
+    # confidence_prediction=false may not carry confidence-module weights.
+    extra_arg=""; [ -n "${EVAL_EXTRA:-}" ] && extra_arg=" $EVAL_EXTRA"
+    RUN_DIR="$out" EXTRA_ARGS="pretrained=$ckpt validation_only=true disable_checkpoint=true$depth_arg$extra_arg" \
         bash scripts/ls6_unfrozen.slurm || { echo "!! $name failed"; rc_all=1; }
 done
 exit $rc_all
