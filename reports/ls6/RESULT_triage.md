@@ -78,7 +78,10 @@ phosphorylated or not.
 
 **The held-out split is by record, not by peptide, and it leaks.** Added
 2026-11-30. The 69 records outside subset30 are only **51 distinct sequences**,
-50 collapsing the phospho twins. Nine sequences appear in both subset30 and the
+counting a phosphopeptide and its unmodified twin as one. An earlier version of
+this line also claimed "50 collapsing the phospho twins"; that came from a
+different collapsing rule and could not be reproduced, so take 51. Nine
+sequences appear in both subset30 and the
 held-out 69, covering **18 of the 69 held-out records**; `EPRSPSHSM` is 1 in
 subset30 and 5 in the held-out set. Checkpoints are selected on subset30, so
 those 18 records carry a peptide the selection saw. "Played no part in picking
@@ -90,6 +93,31 @@ The leak favours the fine-tuned side only, since pretrained was never trained on
 anything, so the 0.061 Å held-out margin over pretrained-with-MSA is an upper
 bound. Redo the split by sequence before any further comparison, and recompute
 with peptide as the unit.
+
+**The recomputation, run 2026-11-30.** Clustering by peptide barely moves
+anything, and sometimes sharpens it: abrupt run1 against pretrained-with-MSA on
+all 99 goes from p = 0.0086 per record to p = 0.0056 clustered, because
+collapsing a peptide's records removes within-peptide noise as well as
+pseudo-replication. So the warning below was right that the per-record n is
+wrong and wrong about which direction it costs.
+
+What actually removes the significance is the leak. Cluster-bootstrap 95% CIs on
+the paired median (10000 resamples of peptides, negative = fine-tuned better),
+matched 3 samples against pretrained's 3:
+
+| checkpoint | all 99 (70 pep) | held-out 69 (51 pep) | clean held-out (51 rec, 42 pep) |
+|---|---|---|---|
+| abrupt run1 | [-0.114, -0.018] | [-0.108, -0.002] | [-0.114, +0.001] |
+| abrupt run2 | [-0.090, -0.010] | [-0.105, -0.011] | [-0.110, +0.009] |
+| b9 run1 | [-0.088, +0.015] | [-0.072, +0.030] | [-0.062, +0.049] |
+| b9 run2 | [-0.107, -0.025] | [-0.131, -0.037] | [-0.129, +0.009] |
+
+On the clean set **no comparison excludes zero**, against four of eight on all 99
+and three on the held-out 69. The significance came from records whose peptides
+the checkpoint selection had already seen. `RESULT_round6.md:122-130` says to
+claim that an MSA-free fine-tuned model matches pretrained with its MSA and not
+that it beats it; this is now the direct evidence for that wording rather than a
+matter of caution. The arm comparison is null on every set and every test.
 
 Every sign test in this project has treated the 99 as independent, so those
 p-values are optimistic, `RESULT_round6.md` included. The Round 6 MSA effects
