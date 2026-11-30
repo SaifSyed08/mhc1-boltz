@@ -58,12 +58,27 @@ for spec in "${CKPTS[@]}"; do
     echo "== $name: $ckpt -> $out"
     # EVAL_MAX_SEQS=1 evaluates query-only (the MSA arms), like ls6_eval_msa.slurm.
     depth_arg=""; [ -n "${EVAL_MAX_SEQS:-}" ] && depth_arg=" data.max_seqs=$EVAL_MAX_SEQS"
-    # EVAL_EXTRA appends arbitrary config overrides, e.g.
-    #   EVAL_EXTRA="model.confidence_prediction=true"
-    # to run the confidence head during validation. Without it every field in
-    # the per-record rows is computed against the truth, so no selection rule
-    # can be evaluated except as an oracle. Note a checkpoint trained with
-    # confidence_prediction=false may not carry confidence-module weights.
+    # EVAL_EXTRA appends arbitrary config overrides. To run the confidence head
+    # during validation BOTH of these are needed:
+    #   EVAL_EXTRA="model.confidence_prediction=true model.confidence_imitate_trunk=true"
+    # Without the second one ConfidenceModule is built through the branch that
+    # does not pass pairformer_args (model.py:244) and the job dies at
+    # instantiation with a TypeError. Boltz's own configs set imitate_trunk
+    # true; this repo's eval config omits it, which went unnoticed while
+    # confidence_prediction was false.
+    #
+    # ONLY USE THIS ON data/assets/boltz1_conf.ckpt. Checked 2026-11-30 by
+    # reading the checkpoint pickles: boltz1_conf.ckpt holds 6162
+    # confidence_module keys, runs/ls6_msa_abrupt/last.ckpt holds ZERO, because
+    # every fine-tune here trained with confidence_prediction false so the
+    # module was never instantiated. train.py:161 loads with strict=False, so a
+    # fine-tuned checkpoint silently gets a randomly initialised confidence head
+    # and emits confidence numbers that look like data. There is no warning.
+    #
+    # This matters because every other field in the per-record rows is computed
+    # against the truth, so "best of N" and "pick the better checkpoint" can
+    # only ever be oracles. Confidence is the one non-oracle signal available,
+    # and it is available for pretrained only.
     extra_arg=""; [ -n "${EVAL_EXTRA:-}" ] && extra_arg=" $EVAL_EXTRA"
     RUN_DIR="$out" EXTRA_ARGS="pretrained=$ckpt validation_only=true disable_checkpoint=true$depth_arg$extra_arg" \
         bash scripts/ls6_unfrozen.slurm || { echo "!! $name failed"; rc_all=1; }
