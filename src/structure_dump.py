@@ -53,11 +53,17 @@ def _target_dirs(trainer):
 class StructureDump(Callback):
     def __init__(self, output_dir):
         self.dir = Path(output_dir) / "structures"
-        self.want = {s.strip() for s in os.environ.get("STRUCTURE_DUMP_IDS", "").split(",") if s.strip()}
+        # Split on commas AND whitespace. `sbatch --export=ALL,VAR="a,b,c"`
+        # splits its own argument on commas, so only "a" reaches the job and
+        # "b"/"c" are read as further --export entries. Passing the ids
+        # space-separated survives that, so accept either.
+        raw = os.environ.get("STRUCTURE_DUMP_IDS", "").replace(",", " ")
+        self.want = {s.strip() for s in raw.split() if s.strip()}
         self._ids = None
         self._dirs = {}
         if self.want:
-            print(f"[structure_dump] will write {len(self.want)} record(s) to {self.dir}")
+            print(f"[structure_dump] will write {len(self.want)} record(s) to "
+                  f"{self.dir}: {' '.join(sorted(self.want))}")
 
     def on_validation_epoch_start(self, trainer, pl_module):
         if self.want:
@@ -105,6 +111,29 @@ class StructureDump(Callback):
         out = self.dir / rid
         out.mkdir(parents=True, exist_ok=True)
 
+        # Coordinates first, and in a format with no dependencies. to_mmcif()
+        # goes through ihm/modelcif and has been seen to raise (KeyError on an
+        # index) part-way through a record, which previously lost the whole
+        # dump: the callback is wrapped in a try/except by design so telemetry
+        # never kills a run, so the exception also took the coordinates with it.
+        # Anything that only needs numbers (per-residue deviation, comparing one
+        # prediction against several deposited conformers) wants this file and
+        # not the mmCIF.
+        np.savez_compressed(
+            out / "coords.npz",
+            true=true, resolved=resolved, pred=np.stack(preds),
+            atom_name=struct.atoms["name"], atom_res=np.concatenate(
+                [np.full(int(r["atom_num"]), i, dtype=np.int32)
+                 for i, r in enumerate(struct.residues)]),
+            res_name=np.array([str(r["name"]) for r in struct.residues]),
+            res_is_standard=struct.residues["is_standard"],
+            res_atom_center=struct.residues["atom_center"],
+            chain_name=np.array([str(c["name"]) for c in struct.chains]),
+            chain_res_idx=struct.chains["res_idx"],
+            chain_res_num=struct.chains["res_num"],
+            chain_mol_type=struct.chains["mol_type"],
+        )
+
         def save(name, coords, present):
             atoms = struct.atoms.copy()
             atoms["coords"] = coords
@@ -115,10 +144,14 @@ class StructureDump(Callback):
                          interfaces=np.array([], dtype=Interface))
             (out / f"{name}.cif").write_text(to_mmcif(st))
 
-        save("truth", true, resolved)
-        for k, p in enumerate(preds):
-            save(f"sample{k}", p, np.ones(len(p), dtype=bool))
-        (out / "view.pml").write_text(self._pml(struct, n, resolved))
+        try:
+            save("truth", true, resolved)
+            for k, p in enumerate(preds):
+                save(f"sample{k}", p, np.ones(len(p), dtype=bool))
+            (out / "view.pml").write_text(self._pml(struct, n, resolved))
+        except Exception as exc:  # coords.npz above is already written
+            print(f"[structure_dump] {rid}: mmCIF/pml step failed, coords.npz "
+                  f"kept: {type(exc).__name__}: {exc}")
 
     @staticmethod
     def _pml(struct, n, resolved):

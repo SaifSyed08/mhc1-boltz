@@ -76,6 +76,21 @@ further sequences appear three times each. 70 is an upper bound, since
 `EPRXPSHSM` and `EPRSPSHSM` count separately here and are the same peptide
 phosphorylated or not.
 
+**The held-out split is by record, not by peptide, and it leaks.** Added
+2026-11-30. The 69 records outside subset30 are only **51 distinct sequences**,
+50 collapsing the phospho twins. Nine sequences appear in both subset30 and the
+held-out 69, covering **18 of the 69 held-out records**; `EPRSPSHSM` is 1 in
+subset30 and 5 in the held-out set. Checkpoints are selected on subset30, so
+those 18 records carry a peptide the selection saw. "Played no part in picking
+checkpoints" is true of the records and false of their peptides, and
+`RESULT_seed2.md:31` and `RESULT_eval_round5_msa.md:11` both state it the loose
+way. Clean distinct peptides after dropping the nine shared sequences: 42.
+
+The leak favours the fine-tuned side only, since pretrained was never trained on
+anything, so the 0.061 Å held-out margin over pretrained-with-MSA is an upper
+bound. Redo the split by sequence before any further comparison, and recompute
+with peptide as the unit.
+
 Every sign test in this project has treated the 99 as independent, so those
 p-values are optimistic, `RESULT_round6.md` included. The Round 6 MSA effects
 (0.1 to 0.24 A at p < 0.0001) are large enough to survive it; the exact p-values

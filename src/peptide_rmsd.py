@@ -203,6 +203,30 @@ def score_structure(batch, stash, b):
         bt, bm = stash["true"][i], stash["true_mask"][i].bool()
         both = a[bm[a]]
         res["boltz_truth_dev"].append(kabsch_rmsd(bt[both], true[both]) if len(both) >= 3 else None)
+
+        # Confidence, when the head ran (trainer confidence_prediction: true).
+        # Every other field in this row is computed against the truth, so none
+        # of them can drive a selection rule. These can: they are what the model
+        # believes before anything is compared to the answer. pep_plddt is the
+        # mean over the peptide's own tokens, which is the quantity that should
+        # track pep_rmsd if confidence is usable for peptide selection at all.
+        conf = stash.get("conf") or {}
+        for key, val in conf.items():
+            if val is None:
+                continue
+            try:
+                if val.dim() >= 2 and val.shape[-1] >= int(pad.sum()):
+                    res.setdefault("pep_" + key, []).append(
+                        float(val[i][chains[pep_a]].mean()))
+                    res.setdefault("all_" + key, []).append(
+                        float(val[i][torch.nonzero(prot).flatten()].mean()))
+                else:
+                    res.setdefault(key, []).append(float(val.reshape(-1)[i]))
+            except Exception:
+                pass
+    for k in list(res):
+        if k not in keys:
+            out[k] = [None if v is None else round(v, 4) for v in res[k]]
     for k in keys:
         out[k] = [None if v is None else round(v, 4) for v in res[k]]
     out["pep_rmsd_best"] = min(out["pep_rmsd"])
