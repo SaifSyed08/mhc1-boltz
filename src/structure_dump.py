@@ -99,26 +99,45 @@ class StructureDump(Callback):
         resolved = batch["atom_resolved_mask"][b][pad].bool().cpu().numpy()
         preds = [stash["pred"][b * n + k][pad].float().cpu().numpy() for k in range(n)]
 
+        out = self.dir / rid
+        out.mkdir(parents=True, exist_ok=True)
+
+        # Coordinates FIRST, before anything that can raise. An earlier version
+        # of this wrote them after Structure.load().remove_invalid_chains(),
+        # which is exactly what fails: that function guards its connections
+        # loop on `atom_1 in atom_map and atom_2 in atom_map` and then indexes
+        # res_map/chain_map unconditionally (boltz/data/types.py connections
+        # block), so a record carrying a connection whose residue or chain was
+        # dropped raises KeyError. Records with a non-standard residue have
+        # connections, so 7cir, 7cis and 7dyn died here while 7ciq, which has
+        # none, wrote fine. The outer handler in on_validation_batch_end caught
+        # it and the whole dump was lost.
+        #
+        # These arrays need no Structure at all. Atom order is the tokenizer's
+        # walk over unmasked chains, residues and atoms in order, so it can be
+        # reconstructed locally from data/processed/structures/<id>.npz without
+        # going through remove_invalid_chains.
+        np.savez_compressed(out / "coords.npz", true=true, resolved=resolved,
+                            pred=np.stack(preds), record_id=np.array(rid))
+
         src = self._dirs.get(rid)
         if src is None:
-            print(f"[structure_dump] {rid}: no target_dir"); return
-        struct = Structure.load(src / "structures" / f"{rid}.npz").remove_invalid_chains()
+            print(f"[structure_dump] {rid}: no target_dir, coords.npz kept"); return
+        try:
+            struct = Structure.load(src / "structures" / f"{rid}.npz").remove_invalid_chains()
+        except Exception as exc:
+            print(f"[structure_dump] {rid}: remove_invalid_chains failed, "
+                  f"coords.npz kept: {type(exc).__name__}: {exc}")
+            return
         if len(struct.atoms) != len(true):
             print(f"[structure_dump] {rid}: {len(struct.atoms)} structure atoms vs "
                   f"{len(true)} unpadded batch atoms -- not written")
             return
 
-        out = self.dir / rid
-        out.mkdir(parents=True, exist_ok=True)
-
-        # Coordinates first, and in a format with no dependencies. to_mmcif()
-        # goes through ihm/modelcif and has been seen to raise (KeyError on an
-        # index) part-way through a record, which previously lost the whole
-        # dump: the callback is wrapped in a try/except by design so telemetry
-        # never kills a run, so the exception also took the coordinates with it.
-        # Anything that only needs numbers (per-residue deviation, comparing one
-        # prediction against several deposited conformers) wants this file and
-        # not the mmCIF.
+        # Rewrite coords.npz with the residue and chain metadata now that the
+        # structure did load, so analysis does not have to reconstruct it. Same
+        # path: the richer file replaces the minimal one written above. A record
+        # that never gets here still has coordinates, which is the point.
         np.savez_compressed(
             out / "coords.npz",
             true=true, resolved=resolved, pred=np.stack(preds),
