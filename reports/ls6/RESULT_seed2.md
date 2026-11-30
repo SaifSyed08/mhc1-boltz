@@ -166,6 +166,17 @@ weakening it.
   an order above the seed noise measured here. All four checkpoints land between
   0.727 and 0.823 Å median query-only, against 1.119 Å for pretrained Boltz-1
   query-only. That gap is real and this run confirms it is not seed-specific.
+
+  On the held-out 69 alone, which is the set the bullet below designates as
+  primary, the four are 0.728, 0.727, 0.749 and 0.784 against **0.789 for
+  pretrained with its full 2048-row MSA** (computed 2026-11-30 from the pulled
+  rows with the pooling of `seed2_digest.py:63`; the reports previously gave
+  this baseline only on all 99, where it is 0.847). The advantage against
+  pretrained-with-MSA therefore halves on the clean set, 0.103 Å on all 99
+  against 0.061 Å on the 69, and b9 run 2 is level with it. Consistent with
+  `RESULT_round6.md:105-120`, where no arm clears p = 0.05 on the 69.
+  The 0.847 to 1.119 MSA-removal figure is unaffected by this, since no trained
+  model enters it and subset30 cannot contaminate it.
 * **The detection floor for this setup is ~0.05 Å with two runs per arm.** Any
   future question finer than that needs more runs, not more draws. Draws were
   already at diminishing returns; seeds are the binding constraint.

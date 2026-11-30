@@ -286,7 +286,7 @@ index c96beee..0628763 100644
          except Exception as e:
              print(f"Featurizer failed on {record.id} with error {e}. Skipping.")
 diff --git a/src/boltz/model/model.py b/src/boltz/model/model.py
-index 1e574fd..d4a8201 100644
+index 1e574fd..42e89a2 100644
 --- a/src/boltz/model/model.py
 +++ b/src/boltz/model/model.py
 @@ -456,7 +456,30 @@ class Boltz1(LightningModule):
@@ -330,7 +330,7 @@ index 1e574fd..d4a8201 100644
          # Compute the forward pass
          n_samples = self.validation_args.diffusion_samples
          try:
-@@ -851,6 +877,22 @@ class Boltz1(LightningModule):
+@@ -851,6 +877,37 @@ class Boltz1(LightningModule):
          self.rmsd.update(rmsds)
          self.best_rmsd.update(best_rmsds)
  
@@ -340,12 +340,27 @@ index 1e574fd..d4a8201 100644
 +        # summed over structures before anything reaches disk, so without this
 +        # no number can be traced to the structure that produced it.
 +        # References only, no copies; the callback clears the attribute.
++        # LOCAL PATCH: carry the confidence head's outputs too, when it ran
++        # (trainer config confidence_prediction: true). Without these every
++        # selection rule the project can evaluate is an oracle, because every
++        # other logged field is computed against the truth, so "best of N" and
++        # "pick the better checkpoint" cannot be turned into a usable method.
++        # Keys follow the predict path (model.py ~1193). Absent keys are simply
++        # not stashed, so this is a no-op when the head is off.
++        conf = {}
++        for k in ("plddt", "complex_plddt", "complex_iplddt", "pde",
++                  "complex_pde", "ptm", "iptm", "protein_iptm"):
++            v = out.get(k)
++            if v is not None and hasattr(v, "detach"):
++                conf[k] = v.detach()
++
 +        self._val_stash = {
 +            "pred": out["sample_atom_coords"].detach(),
 +            "true": true_coords.detach(),
 +            "true_mask": true_coords_resolved_mask.detach(),
 +            "n_samples": n_samples,
 +            "rmsds": rmsds,
++            "conf": conf,
 +            "lddt": {k: all_lddt_dict[k].detach() for k in ("protein_protein", "intra_protein") if k in all_lddt_dict},
 +            "lddt_total": {k: all_total_dict[k].detach() for k in ("protein_protein", "intra_protein") if k in all_total_dict},
 +        }
