@@ -58,14 +58,23 @@ for spec in "${CKPTS[@]}"; do
     echo "== $name: $ckpt -> $out"
     # EVAL_MAX_SEQS=1 evaluates query-only (the MSA arms), like ls6_eval_msa.slurm.
     depth_arg=""; [ -n "${EVAL_MAX_SEQS:-}" ] && depth_arg=" data.max_seqs=$EVAL_MAX_SEQS"
-    # EVAL_EXTRA appends arbitrary config overrides. To run the confidence head
-    # during validation BOTH of these are needed:
-    #   EVAL_EXTRA="model.confidence_prediction=true model.confidence_imitate_trunk=true"
-    # Without the second one ConfidenceModule is built through the branch that
-    # does not pass pairformer_args (model.py:244) and the job dies at
-    # instantiation with a TypeError. Boltz's own configs set imitate_trunk
-    # true; this repo's eval config omits it, which went unnoticed while
-    # confidence_prediction was false.
+    # EVAL_EXTRA appends arbitrary config overrides. Running the confidence head
+    # during validation needs ALL FOUR of these (verified working, job 3625699):
+    #   EVAL_EXTRA="model.confidence_prediction=true \
+    #               model.confidence_imitate_trunk=true \
+    #               model.alpha_pae=1 \
+    #               model.validation_args.run_confidence_sequentially=true"
+    # Each one was found by a separate failed job, because this repo's eval
+    # config descends from a structure-only config and omits every key the
+    # confidence path needs. Boltz's own confidence.yaml sets all of them.
+    #   without confidence_imitate_trunk: ConfidenceModule is built through the
+    #     branch that does not pass pairformer_args (model.py:244), TypeError at
+    #     instantiation.
+    #   without alpha_pae > 0: compute_pae is false so the module never emits
+    #     "pae", while the validation loss reads out["pae"] unconditionally.
+    #     KeyError: 'pae'.
+    #   run_confidence_sequentially lowers peak memory, which matters because
+    #     imitate_trunk builds a trunk-sized module.
     #
     # ONLY USE THIS ON data/assets/boltz1_conf.ckpt. Checked 2026-11-30 by
     # reading the checkpoint pickles: boltz1_conf.ckpt holds 6162
