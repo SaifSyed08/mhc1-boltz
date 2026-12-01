@@ -63,11 +63,22 @@ for rid in FAM:
     if not ok:
         raise SystemExit(1)
     # truth from the dump should equal the npz coords for resolved atoms
-    npz_xyz = z["atoms"]["coords"][order]
-    dev = np.linalg.norm(npz_xyz - d["true"], axis=1)
+    npz_xyz = z["atoms"]["coords"][order].astype(float)
     res_m = d["resolved"].astype(bool)
-    print(f"       truth vs local npz, resolved atoms: max dev "
-          f"{dev[res_m].max():.4f} A  (should be ~0)")
+    # The batch applies a random rigid augmentation, so the RAW per-atom
+    # deviation is tens of angstroms by construction and means nothing. The
+    # check that the atom ordering is right is the residual AFTER superposition,
+    # with a proper rotation. An earlier version printed the raw deviation and
+    # called it "should be ~0", which was alarming and wrong.
+    tru = d["true"][res_m].astype(float)
+    Rv, tv = kab(npz_xyz[res_m], tru)
+    resid = float(np.sqrt((np.linalg.norm(
+        (npz_xyz[res_m] @ Rv.T + tv) - tru, axis=1) ** 2).mean()))
+    print(f"       atom order check: residual after superposition "
+          f"{resid:.5f} A, det {np.linalg.det(Rv):+.3f} "
+          f"(raw per-atom deviation is large by design: rigid augmentation)")
+    if resid > 0.01 or np.linalg.det(Rv) < 0:
+        raise SystemExit(f"{rid}: atom order reconstruction failed")
     # peptide chain = shortest protein chain
     prot = {}
     for i, m in enumerate(meta):
