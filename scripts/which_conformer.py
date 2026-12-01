@@ -1,0 +1,119 @@
+"""Which deposited conformer does the model predict?
+
+Until now this could only be inferred. err(7cir) ~= d(7dyn,7cir) follows from the
+triangle inequality once the prediction is near 7dyn, so it was not evidence,
+and the one informative number, err(7dyn), is measured on 8 of 10 positions
+because the eval drops modified residues, including P6 where the conformers
+differ most.
+
+With predicted coordinates the test is direct: take ONE prediction and score it
+against ALL THREE deposited structures on ONE common set of positions. No
+coverage confound, no triangle-inequality circularity.
+
+Atom order in coords.npz is the tokenizer's walk over unmasked chains, residues
+and atoms, which is reconstructed here from the local npz. The reconstruction is
+asserted against the array length before anything is reported.
+"""
+import numpy as np
+import pathlib
+
+REPO = pathlib.Path("C:/Users/Saif Syed/mhc1-boltz")
+DUMP = pathlib.Path.home() / "mhc1-eval-pull" / "coords"
+FAM = ["7ciq", "7cir", "7dyn"]
+
+
+def nm(a):
+    return "".join(chr(c + 32) for c in a if c > 0).strip()
+
+
+def walk(rid):
+    """Atom order as the tokenizer sees it, plus per-atom (chain, respos, name)."""
+    z = np.load(REPO / "data/processed/structures" / f"{rid}.npz", allow_pickle=True)
+    at, res, ch, mask = z["atoms"], z["residues"], z["chains"], z["mask"]
+    order, meta = [], []
+    for ci, c in enumerate(ch):
+        if not mask[ci]:
+            continue
+        r0, rn = int(c["res_idx"]), int(c["res_num"])
+        for rpos, r in enumerate(res[r0:r0 + rn]):
+            a0, an = int(r["atom_idx"]), int(r["atom_num"])
+            for k in range(a0, a0 + an):
+                order.append(k)
+                meta.append((ci, rpos, nm(at[k]["name"]), str(r["name"]),
+                             int(r["is_present"]), int(at[k]["is_present"]),
+                             int(c["mol_type"]), rn))
+    return np.array(order), meta, z
+
+
+def kab(P, Q):
+    pc, qc = P.mean(0), Q.mean(0)
+    U, _, Vt = np.linalg.svd((P - pc).T @ (Q - qc))
+    Dm = np.diag([1, 1, np.sign(np.linalg.det(Vt.T @ U.T))])
+    R = Vt.T @ Dm @ U.T
+    return R, qc - R @ pc
+
+
+D = {}
+for rid in FAM:
+    d = np.load(DUMP / f"{rid}.coords.npz", allow_pickle=True)
+    order, meta, z = walk(rid)
+    ok = len(order) == len(d["true"])
+    print(f"{rid}: dumped {len(d['true'])} atoms, reconstructed {len(order)} -> "
+          f"{'MATCH' if ok else 'MISMATCH, aborting'}")
+    if not ok:
+        raise SystemExit(1)
+    # truth from the dump should equal the npz coords for resolved atoms
+    npz_xyz = z["atoms"]["coords"][order]
+    dev = np.linalg.norm(npz_xyz - d["true"], axis=1)
+    res_m = d["resolved"].astype(bool)
+    print(f"       truth vs local npz, resolved atoms: max dev "
+          f"{dev[res_m].max():.4f} A  (should be ~0)")
+    # peptide chain = shortest protein chain
+    prot = {}
+    for i, m in enumerate(meta):
+        if m[6] == 0:
+            prot.setdefault(m[0], m[7])
+    pep_ci = min(prot, key=lambda c: prot[c])
+    pepca = {m[1]: i for i, m in enumerate(meta)
+             if m[0] == pep_ci and m[2] == "CA" and m[4] and m[5]}
+    D[rid] = {"pred": d["pred"], "true": d["true"], "pepca": pepca,
+              "resolved": res_m, "meta": meta, "pep_ci": pep_ci,
+              "groove": [i for i, m in enumerate(meta)
+                         if m[0] != pep_ci and m[6] == 0 and m[2] == "CA"
+                         and m[4] and m[5]][:180]}
+    print(f"       peptide chain {pep_ci}, CA at positions "
+          f"{sorted(k+1 for k in pepca)}")
+
+COMMON = sorted(set.intersection(*[set(D[r]["pepca"]) for r in FAM]))
+print(f"\ncommon peptide positions across all three: {[k+1 for k in COMMON]}")
+print("(this is the set every number below uses, so coverage is identical)")
+
+print("\n" + "=" * 76)
+print("TRUTH vs TRUTH, shape only, on the common set")
+print("=" * 76)
+for i in range(3):
+    for j in range(i + 1, 3):
+        a, b = FAM[i], FAM[j]
+        P = np.array([D[a]["true"][D[a]["pepca"][k]] for k in COMMON])
+        Q = np.array([D[b]["true"][D[b]["pepca"][k]] for k in COMMON])
+        R, t = kab(P, Q)
+        print(f"  {a} vs {b}: {np.sqrt((np.linalg.norm((P@R.T+t)-Q,axis=1)**2).mean()):.2f} A")
+
+print("\n" + "=" * 76)
+print("EACH PREDICTION vs EVERY TRUTH, shape only, same common set")
+print("Row = which record was predicted. Column = which truth it is scored on.")
+print("=" * 76)
+hdr = "  %-22s" % "prediction" + "".join(f"{('truth ' + r):>14s}" for r in FAM)
+print(hdr)
+for src in FAM:
+    nsamp = D[src]["pred"].shape[0]
+    for s in range(nsamp):
+        cells = []
+        P = np.array([D[src]["pred"][s][D[src]["pepca"][k]] for k in COMMON])
+        for tgt in FAM:
+            Q = np.array([D[tgt]["true"][D[tgt]["pepca"][k]] for k in COMMON])
+            R, t = kab(P, Q)
+            cells.append(np.sqrt((np.linalg.norm((P @ R.T + t) - Q, axis=1) ** 2).mean()))
+        best = FAM[int(np.argmin(cells))]
+        print("  %-22s" % f"{src} sample{s}" + "".join(f"{c:14.2f}" for c in cells)
+              + f"   nearest: {best}")
