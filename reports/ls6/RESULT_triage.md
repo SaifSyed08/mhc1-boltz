@@ -290,6 +290,67 @@ That is still the useful result, because it is what makes MSA-free training wort
 doing. "Beats stock Boltz-1" and "removes catastrophic failures" are not
 supported.
 
+## 8. One conformation per sequence. The pattern replicates; the wrong pick does not
+
+Added 2026-12-02 from `scripts/which_conformer.py`, now generalised to take any
+set of records and group them by peptide sequence. Coordinates come from the
+11 records dumped by job 3625699. One checkpoint, three diffusion samples each.
+
+**The per-position deviation, which section 4 said was not in the logged rows.**
+`RRFSRSPIRR` in 7ciq (unmodified), 7cir (pSer4) and 7dyn (pSer4+pSer6), all CA
+present at positions 1 to 10, superposed on the first 180 groove CA and compared
+in place. Residues are paired by residue key, not by array order; pairing by
+order is what produced the retracted `VVVGADGVGK` spread figure earlier.
+
+| pair | groove fit | P1 | P2 | P3 | P4 | P5 | P6 | P7 | P8 | P9 | P10 | RMSD |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 7ciq vs 7cir | 0.32 over 280 | 0.13 | 0.17 | 0.19 | 0.20 | 0.92 | 1.65 | 4.58 | 2.48 | 1.39 | 0.25 | 1.81 |
+| 7ciq vs 7dyn | 0.34 over 279 | 0.32 | 0.18 | 0.28 | 0.30 | 1.45 | 5.61 | 3.77 | 2.04 | 1.17 | 0.23 | 2.32 |
+| 7cir vs 7dyn | 0.20 over 279 | 0.22 | 0.22 | 0.35 | 0.28 | 2.23 | 6.75 | 2.83 | 2.10 | 0.27 | 0.07 | 2.52 |
+
+So the anchors really are shared: P1 to P4 and P10 agree to 0.35 A across all
+three entries, while the centre moves up to 6.75 A at P6. This is the figure
+quoted outside the repo as "identical anchors, bulges up to 6.8 A apart at P6",
+and it checks out, with the caveat that the 6.75 A is the 7cir/7dyn pair; the
+7ciq/7cir maximum is 4.58 A and sits at P7, not P6. Superposing on the peptide
+instead moves the maxima to 3.94, 4.74 and 5.60 A, which is why the frame has to
+be stated with the number.
+
+**The generalisation, and what it costs.** Of the 11 dumped records, only three
+peptide sequences have more than one entry dumped. `QASQEVKNW` has four records
+in the 99 and `QATQEVKNW` has three, but one of each was dumped, so those two
+families contribute nothing until a second dump job runs.
+
+| sequence | entries | truth-to-truth | nearest, 9 or 6 samples |
+|---|---|---|---|
+| RRFSRSPIRR | 7ciq, 7cir, 7dyn | 1.61, 2.10, 2.16 | 9/9 nearest 7dyn (0.40 to 0.93 against 1.80 to 2.48) |
+| VVVGADGVGK | 7ow4, 7ow6, 7pb2 | 1.31, 1.38, 0.23 | 8/9 nearest 7ow4 (0.55 to 1.02 against 1.02 to 1.29) |
+| VVVGAGGVGK | 7ow3, 7ow5 | 1.99 | 3 nearest 7ow3, 3 nearest 7ow5, all within 0.87 to 1.79 |
+
+**What replicates is "one conformation per sequence, regardless of input".** Two
+of the three families commit to a single basin whatever record was fed in. For
+`RRFSRSPIRR` the input varies by phosphorylation state and the output does not;
+for `VVVGADGVGK` the input varies by whether a TCR is present and the output
+does not. The third family does not commit at all: predictions land between the
+two deposited basins, 1.99 A apart, and split 3/3.
+
+**What does not generalise is the direction of the error.** Landing on the
+di-phosphorylated conformer for a sequence given in three phosphorylation states
+is specific to `RRFSRSPIRR`. Three families, three behaviours. Any sentence that
+turns this into a mechanism is one peptide dressed up as a rule.
+
+**It does touch section 5, in the direction section 5 rejected.** Section 5
+found no TCR effect over all 99 records, n=30, a null rather than a refutation.
+Here, at the coordinate level, `VVVGADGVGK` predictions sit nearest 7ow4, the
+one entry with no TCR, in 8 of 9 samples, which is what "predicts the free
+conformation and is scored against a TCR-remodelled one" predicts. One family is
+not evidence against an aggregate null, and 7ow6 and 7pb2 are only 0.23 A apart
+so there are two conformers here and not three. It is the cheapest reason yet to
+look at those structures, which section 5 already asked for.
+
+**Limits.** One checkpoint, three samples per record, three families, and the
+two nine-mer families that would have widened it are one record each on disk.
+
 ## What to do next
 
 1. **Decide the policy on modified residues** in the eval callback, and state it
