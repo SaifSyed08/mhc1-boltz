@@ -316,16 +316,20 @@ and it checks out, with the caveat that the 6.75 A is the 7cir/7dyn pair; the
 instead moves the maxima to 3.94, 4.74 and 5.60 A, which is why the frame has to
 be stated with the number.
 
-**The generalisation, and what it costs.** Of the 11 dumped records, only three
-peptide sequences have more than one entry dumped. `QASQEVKNW` has four records
-in the 99 and `QATQEVKNW` has three, but one of each was dumped, so those two
-families contribute nothing until a second dump job runs.
+**The generalisation, and what it costs.** Updated 2026-12-03 after job 3635665
+(24 min, `gpu-a100-dev`, pretrained query-only) dumped the rest of the two
+nine-mer families. Of 14 dumped records, five peptide sequences now have more
+than one entry. The job was asked for five records and wrote three: `5im7` and
+`5inc` are pre-2021-10-01 and so are not in the 99, which is the right
+behaviour, not a failure. Within the 99 both families are now complete.
 
 | sequence | entries | truth-to-truth | nearest, 9 or 6 samples |
 |---|---|---|---|
 | RRFSRSPIRR | 7ciq, 7cir, 7dyn | 1.61, 2.10, 2.16 | 9/9 nearest 7dyn (0.40 to 0.93 against 1.80 to 2.48) |
 | VVVGADGVGK | 7ow4, 7ow6, 7pb2 | 1.31, 1.38, 0.23 | 8/9 nearest 7ow4 (0.55 to 1.02 against 1.02 to 1.29) |
 | VVVGAGGVGK | 7ow3, 7ow5 | 1.99 | 3 nearest 7ow3, 3 nearest 7ow5, all within 0.87 to 1.79 |
+| QASQEVKNW | 7r7v, 7r7x, 7r80 | 0.17, 0.19, 0.24 | vacuous: the truths agree, column gaps are 0.01 to 0.08 |
+| QATQEVKNW | 7r7w, 7r7y | 0.11 | vacuous: the truths agree, column gaps are 0.00 to 0.04 |
 
 **What replicates is "one conformation per sequence, regardless of input".** Two
 of the three families commit to a single basin whatever record was fed in. For
@@ -338,6 +342,28 @@ two deposited basins, 1.99 A apart, and split 3/3.
 di-phosphorylated conformer for a sequence given in three phosphorylation states
 is specific to `RRFSRSPIRR`. Three families, three behaviours. Any sentence that
 turns this into a mechanism is one peptide dressed up as a rule.
+
+**The two nine-mer families cannot test conformer choice, and that is the
+answer.** Their deposited structures agree to 0.11 to 0.24 A, so there is no
+second conformation to choose between and the nearest-truth column separates by
+0.01 to 0.08 A, which is noise. The test is vacuous here by construction. It is
+still worth recording: of five repeated sequences, two carry real conformational
+spread, one carries a borderline 1.3 A, and two carry none. Conformational
+plasticity is the exception among repeated sequences in this set, and
+`RRFSRSPIRR` in a B*27 groove is the documented case of it, not the type.
+
+**A case against "regardless of input", found the same way.** In `QATQEVKNW` the
+two deposited structures agree to 0.11 A, yet the three predictions made from
+`7r7w` sit 0.24, 0.47 and 0.80 A from the truth while the three from `7r7y` sit
+1.79, 1.67 and 1.84 A. The gap between the two input groups is wider than either
+group's own diffusion spread, so it is not sampling noise. The records differ
+only in how much of the construct was modelled: heavy chain 278 against 276
+residues, b2m 100 against 99. So the output is NOT invariant to the input in
+general. What the RRFSRSPIRR family shows is invariance across phosphorylation
+state with the construct held identical at 276 and 100, which is the narrower
+claim and the one to make. Whether a two-residue truncation really moves a
+peptide prediction by 1.2 A, or whether this is an artefact of scoring two
+different constructs on one common position set, is untested and cheap to test.
 
 **It does touch section 5, in the direction section 5 rejected.** Section 5
 found no TCR effect over all 99 records, n=30, a null rather than a refutation.
