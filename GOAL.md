@@ -68,8 +68,35 @@ means anything.
    8 to 11mers, so the filter is leaky and other records may be mislabelled.
    Write the rule before looking at which records it excludes.
 4. **Then try the levers that could actually move the number.** Templates and
-   pocket constraints are the ones Ernest asked for on 2026-10-12 and the ones
-   MHC-Fine called crucial to its own convergence. Neither has been tried here.
+   pocket constraints are the two Ernest asked for on 2026-10-12 and the two
+   MHC-Fine called crucial to its own convergence. Only one is still open.
+
+   **Pocket conditioning has been tried and it failed.** `RESULT_round6.md` §5,
+   all 99, paired against pretrained: the NetMHCpan pseudo-sequence is a wash
+   (46/99, p = 0.55) and an **oracle** pocket, the heavy-chain residues within
+   6 A of the true peptide, is also a wash (57/99, p = 0.16). A plain run through
+   the same code path reproduces the baseline median exactly, so the harness is
+   not the problem. Perfect information about where the peptide sits does not
+   move the structure. The one caveat is distribution: training marks about 4
+   pocket tokens and these marked 34 and 43.
+
+   **Templates are untried because Boltz-1 has no template pathway.** See
+   `reports/TEMPLATES.md`: one match for the word in the whole upstream tree, in
+   a comment about a YAML file. No featurizer, no field in `data/types.py`, no
+   module on `Boltz1`, and no weights for any of it in `boltz1_conf.ckpt`. The
+   `template_id` on every one of our 6,168 chains is a copy of `msa_id` that
+   nothing reads. So "add templates" is two different projects: thread the query
+   peptide onto a deposited same-length peptide backbone and feed that, which is
+   small, or move to Boltz-2, which has real template conditioning and a cheaper
+   trunk, which is a change of model, checkpoint and data format.
+
+   **Gradual MSA removal is also closed**, and not for lack of trying it: the
+   Round 6 taper arm (2048 to 512 to 128 to 32 to 8 to 1) sits 0.006 A from the
+   plain full-MSA fine-tune at p = 0.84 once both draws are pooled. Upstream's
+   featurizer already samples a random MSA depth from 1 to `max_seqs` per
+   training sample, so the plain arm trains against shallow alignments on its
+   own and the curriculum has nothing left to teach.
+
    Everything since Round 6 has been validation, which subtracts claims and adds
    no capability.
 
