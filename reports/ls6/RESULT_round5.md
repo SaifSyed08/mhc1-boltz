@@ -88,7 +88,9 @@ What this shows:
 * **Subset30 also picks the checkpoints**, and a single validation is noisy: the
   median over all samples moves ±0.1 Å between neighbouring validations. A claim
   needs the 69 records that played no part in selection: run the 99-record eval on
-  the candidates.
+  the candidates. (Added 2026-12-03: that eval was run, and the 69 turned out to
+  be held out by record and not by peptide. 9 sequences are shared with subset30
+  over 18 of the 69. See `RESULT_triage.md` section 2.)
 * **The ~2.6 Å `rmsd` / ~1.65 Å `best_rmsd` validations of b129 3e-4 are the
   `7ndt` chain swap** (`UPSTREAM_PATCHES.md` §8), not a better model. The swap
   detector fires on the same 3 samples at every validation. At the step-110 line,
