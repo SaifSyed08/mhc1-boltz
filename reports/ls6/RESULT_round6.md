@@ -25,8 +25,17 @@ mean over 3 diffusion samples.
 | taper | 2048→1 | query only | 0.725 | 0.725 | 0.956 | 0.8937 |
 | **abrupt** | **1** | **query only** | **0.713** | 0.688 | 0.970 | 0.8932 |
 
-Paired per-record, two-sided sign tests. "Held-out 69" is the 99 minus subset30,
-which played no part in training or in picking checkpoints.
+Paired per-record, two-sided sign tests. "Held-out 69" is the 99 minus subset30.
+
+**Corrected 2026-12-03.** Those 69 records played no part in training or in
+picking checkpoints, but their peptide *sequences* partly did: 9 sequences appear
+in both sets, covering 18 of the 69, so the split is held out by record and not
+by peptide. The p-values in this table also treat the 99 records as independent
+units, which they are not. Both defects are quantified in `RESULT_triage.md`
+section 2 and recomputed in `scripts/clustered_tests.py`: clustering by peptide
+barely moves anything, but on the 51 records whose peptides selection never saw,
+no comparison against pretrained-with-MSA has a bootstrap CI excluding zero. Read
+the held-out columns below as a look, not as a test.
 
 | arm (all query-only at eval) | vs pretrained query-only, all 99 | held-out 69 | vs pretrained **full MSA**, all 99 | held-out 69 |
 |---|---|---|---|---|

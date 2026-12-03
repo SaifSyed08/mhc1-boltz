@@ -28,8 +28,13 @@ deliberate: scoring one draw against run 1's two pooled draws would have loaded
 all the draw noise onto one side.
 
 Metric throughout is peptide Cα RMSD after superposing on the α1/α2 groove.
-"Held-out 69" is the 99 minus subset30, which played no part in training or in
-picking checkpoints. Both arms stopped at the same epoch as their run-1
+"Held-out 69" is the 99 minus subset30. Those records played no part in training
+or in picking checkpoints, but their peptide sequences partly did: 9 sequences
+appear in both sets over 18 of the 69. Corrected 2026-12-03; see
+`RESULT_triage.md` section 2 and `scripts/clustered_tests.py`. The arm comparison
+this report makes is null on every set and every test, so the correction does not
+change its conclusion, but the held-out margins against pretrained are upper
+bounds. Both arms stopped at the same epoch as their run-1
 counterpart off the same wall clock (abrupt epoch 11 both, b9 epoch 10 both), so
 this is a matched replicate, not a longer or shorter run.
 

@@ -9,7 +9,11 @@ groove, against the real complex. Each run is paired per structure with
 `runs/eval_val99/pretrained`, which used the same `validation_args`.
 
 The 69 held-out records are the ones outside subset30. They played no part in
-training or in picking checkpoints.
+training or in picking checkpoints, but their peptide sequences partly did: 9
+sequences appear in both sets, covering 18 of the 69, so this is a split by
+record and not by peptide. Corrected 2026-12-03; see `RESULT_triage.md` section 2
+and `scripts/clustered_tests.py`. Every held-out p-value below is an upper bound
+on the evidence, and all of them treat the records as independent units.
 
 The p-values are exact two-sided sign tests on "improved vs not" (a tie counts as
 not improved). "Paired" is the median of the per-record differences. Digest:
