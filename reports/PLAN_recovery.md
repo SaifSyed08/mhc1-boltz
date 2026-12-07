@@ -56,10 +56,17 @@ Order is by what Ernest is waiting on.
    not all-atom: a phosphate adds ~150 A^2 and flatters the number. Must state that the
    denominator is conformation-dependent. `--probe` and `--no-b2m` exist because the
    auditor could not otherwise reproduce the figures.
-2. **`pocket_magnitude.py`.** Per-record deltas for the four pocket arms from the
-   `val_state*.json` already in the repo. Blind targets: 8 of 99 records moving more
-   than 0.5 A for the oracle arm, 48 moving less than 0.1 A, paired mean -0.201 against
-   median -0.031, and 7wj3 at 15.64 to 0.70.
+2. ~~`pocket_magnitude.py`~~ **MOVED TO PHASE 2.** Not locally reproducible after all:
+   `round6_pockets.py` reads the arm outputs from `runs/eval_pocket/*/*.jsonl`, and those
+   live on LS6, not in the repo. The repo has only `per_record_mean.tsv` (pretrained vs
+   one fine-tuned checkpoint). Blind targets when the data is in hand: 8 of 99 records
+   moving more than 0.5 A for the oracle arm, 48 moving less than 0.1 A, paired mean
+   -0.201 against median -0.031, and 7wj3 at 15.64 to 0.70.
+
+2b. **Oracle reranker ceiling.** DONE, and it was locally checkable from
+   `per_record_mean.tsv`. See `reports/RESULT_reranker_ceiling.md`. Reproduces the
+   retraction exactly: 7CIR 1.98 to 1.82, oracle buys 0.16 A, family range 0.06 to
+   0.50 A. Independently confirmed on two machines now.
 3. **`modres_scoring.py`.** Peptide RMSD that includes modified residues, reported
    alongside the current metric so earlier runs stay comparable. This is a promise
    already made to Ernest in writing.
