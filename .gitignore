@@ -58,3 +58,6 @@ runs/
 
 # large binary structure inputs, pulled from LS6 as needed
 data/processed/structures/
+
+# private correspondence drafts never belong in a public repo
+reports/email_ernest*.md
