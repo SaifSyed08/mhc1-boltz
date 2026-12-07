@@ -1,0 +1,12 @@
+# Benchmark tool availability on LS6, checked 2026-12-07
+
+$ module avail alphafold   # on ls6.tacc.utexas.edu login1
+No module(s) or extension(s) found!
+If the avail list is too long consider trying:
+
+
+$ ls /scratch/tacc/apps | grep -iE alphafold\|protenix\|boltz
+(no matches)
+
+Conclusion: AlphaFold3 is NOT installed as a module on Lonestar6 as of this date.
+reports/PLAN_recovery.md line ~103 assumes AF3 is reachable there; that assumption is wrong.
