@@ -23,13 +23,32 @@ phosphopeptide and its unmodified twin count as one peptide), and each group
 with more than one member is tested separately.
 """
 import json
+import os
 import pathlib
 import sys
 
 import numpy as np
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
-DUMP = pathlib.Path.home() / "mhc1-eval-pull" / "coords"
+
+# A checkpoint is named by its DIRECTORY, never inferred. The earlier local pull
+# flattened four dump directories into one folder, one file per record, which
+# silently dropped each record's checkpoint and caused the section 8
+# misattribution: the report cited the pretrained job for coordinates that were
+# actually the abrupt fine-tune. Set CONFORMER_COORDS to one checkpoint's
+# directory and the name is reported with every number.
+DUMP = pathlib.Path(os.environ.get(
+    "CONFORMER_COORDS",
+    pathlib.Path.home() / "work" / "ls6-pull" / "eval_val99" / "conf_pre"))
+
+
+def dump_path(rid):
+    """Accept either structures/<rid>/coords.npz or a flat <rid>.coords.npz."""
+    for cand in (DUMP / "structures" / rid / "coords.npz",
+                 DUMP / f"{rid}.coords.npz"):
+        if cand.exists():
+            return cand
+    raise SystemExit(f"no dump for {rid} under {DUMP}")
 
 _ann = json.loads((REPO / "data/annotated_entities.json").read_text())
 SEQ = {}
@@ -83,7 +102,7 @@ def kab(P, Q):
 def analyse(FAM, label):
     D = {}
     for rid in FAM:
-        d = np.load(DUMP / f"{rid}.coords.npz", allow_pickle=True)
+        d = np.load(dump_path(rid), allow_pickle=True)
         order, meta, z = walk(rid)
         ok = len(order) == len(d["true"])
         print(f"{rid}: dumped {len(d['true'])} atoms, reconstructed {len(order)} -> "
@@ -156,6 +175,66 @@ def analyse(FAM, label):
             best = FAM[int(np.argmin(cells))]
             print("  %-22s" % f"{src} sample{s}" + "".join(f"{c:14.2f}" for c in cells)
                   + f"   nearest: {best}")
+
+    print("\n" + "=" * 76)
+    print(f"DIFFUSION SPREAD among samples of one record  [{DUMP.name}]")
+    print("Pairwise shape-only RMSD between this record's own samples. With three")
+    print("samples that is three numbers, which is thin; the max is reported too.")
+    print("=" * 76)
+    print(f"  {'record':8s} {'n':>2s} {'mean':>7s} {'max':>7s}   nearest-truth separation")
+    for src in FAM:
+        P = [np.array([D[src]["pred"][s][D[src]["pepca"][k]] for k in COMMON])
+             for s in range(D[src]["pred"].shape[0])]
+        ds = []
+        for i in range(len(P)):
+            for j in range(i + 1, len(P)):
+                R, t_ = kab(P[i], P[j])
+                ds.append(float(np.sqrt((np.linalg.norm(
+                    (P[i] @ R.T + t_) - P[j], axis=1) ** 2).mean())))
+        sep = []
+        for tgt in FAM:
+            if tgt == src:
+                continue
+            A = np.array([D[src]["true"][D[src]["pepca"][k]] for k in COMMON])
+            B = np.array([D[tgt]["true"][D[tgt]["pepca"][k]] for k in COMMON])
+            R, t_ = kab(A, B)
+            sep.append((tgt, float(np.sqrt((np.linalg.norm(
+                (A @ R.T + t_) - B, axis=1) ** 2).mean()))))
+        sept = "  ".join(f"{n}:{v:.2f}" for n, v in sep)
+        print(f"  {src:8s} {len(ds):2d} {np.mean(ds):7.2f} {max(ds):7.2f}   {sept}")
+
+    print("\n" + "=" * 76)
+    print(f"POSITION ALONG THE AXIS between two basins  [{DUMP.name}]")
+    print("f = 0 at the first truth, 1 at the second, from the three pairwise")
+    print("distances. A diagnostic projection, not a coordinate.")
+    print("=" * 76)
+    if len(FAM) >= 2:
+        for a_i in range(len(FAM)):
+            for b_i in range(len(FAM)):
+                if a_i >= b_i:
+                    continue
+                a, b = FAM[a_i], FAM[b_i]
+                A = np.array([D[a]["true"][D[a]["pepca"][k]] for k in COMMON])
+                B = np.array([D[b]["true"][D[b]["pepca"][k]] for k in COMMON])
+                R, t_ = kab(A, B)
+                dab = float(np.sqrt((np.linalg.norm(
+                    (A @ R.T + t_) - B, axis=1) ** 2).mean()))
+                if dab < 1e-6:
+                    continue
+                fs = []
+                for src in FAM:
+                    for s in range(D[src]["pred"].shape[0]):
+                        P = np.array([D[src]["pred"][s][D[src]["pepca"][k]]
+                                      for k in COMMON])
+                        Ra, ta = kab(P, A)
+                        da = float(np.sqrt((np.linalg.norm(
+                            (P @ Ra.T + ta) - A, axis=1) ** 2).mean()))
+                        Rb, tb = kab(P, B)
+                        db = float(np.sqrt((np.linalg.norm(
+                            (P @ Rb.T + tb) - B, axis=1) ** 2).mean()))
+                        fs.append((da ** 2 - db ** 2 + dab ** 2) / (2 * dab ** 2))
+                print(f"  {a} -> {b}  (truths {dab:.2f} A apart): "
+                      f"mean f = {np.mean(fs):.2f}, range {min(fs):.2f} to {max(fs):.2f}")
 
 
 
