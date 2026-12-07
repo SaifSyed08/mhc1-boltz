@@ -46,10 +46,19 @@ The phosphopeptide family:
 | 7DYN | 1.10 | 0.75 | 0.35 A |
 | 7CIS | 0.57 | 0.51 | 0.06 A |
 
-**Reaching the 7CIR basin needs about 0.9 A. A perfect oracle over the existing
-three samples buys 0.16 A.** At three samples the correct pose is not being drawn
-at all, so no reranker, however good, can recover it. Eighty of 99 records cannot
-gain even a quarter of an Angstrom from perfect selection.
+**A perfect oracle over the existing three samples buys 0.16 A on 7CIR.** For
+scale, the two deposited conformers are **2.53 A** apart in the same frame these
+RMSDs use (groove-superposed; 2.16 A shape-only), so the gap is more than an
+order of magnitude larger than perfect selection can close.
+
+An earlier version of this file said "reaching the 7CIR basin needs about 0.9 A".
+**That figure had no derivation** and is withdrawn: it came from subtracting
+7DYN's own score of 1.10 from 7CIR's 1.98, which compares two different records
+against two different truths. There is no measured in-basin RMSD for 7CIR.
+
+At three samples the correct pose is not being drawn at all, so no reranker,
+however good, can recover it. Eighty of 99 records cannot gain even a quarter of
+an Angstrom from perfect selection.
 
 ## Reproduction status
 
@@ -80,5 +89,8 @@ independently" caveat that the earlier audit had to leave on it.
   does not, the problem is generation and DeepRank is the wrong tool, which is
   worth knowing before asking Ernest for his supervisor's interest in it.
 - **The pitch to Ernest should lead with the ceiling, not the hope.** A perfect
-  reranker over current sampling moves the median by 0.167 A. That is not a
-  headline, and saying so first is what makes the rest of the proposal credible.
+  reranker over current sampling moves the MEAN by 0.167 A and the MEDIAN by
+  0.110 A. An earlier version of this line said "median" for 0.167, which is the
+  mean and the more flattering of the two; the table above had it right. Neither
+  is a headline, and saying so first is what makes the rest of the proposal
+  credible.
