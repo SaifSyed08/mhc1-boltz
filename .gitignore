@@ -52,3 +52,6 @@ mhc1-data-bundle.tar*
 
 # Run artefacts pulled back from a Colab/Kaggle session.
 runs/
+
+# local venv on the backup machine
+.venv/
