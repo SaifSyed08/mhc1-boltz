@@ -22,6 +22,23 @@ sample:
 
   pep_rmsd       MHC-Fine's metric: superpose on the groove CA, RMSD of peptide CA
   pep_internal   peptide CA RMSD after superposing the peptide on itself (shape only)
+  pep_rmsd_all, pep_internal_all, n_pep_ca_all
+                 the same two metrics with MODIFIED residues included. `pep_rmsd`
+                 and `pep_internal` select CA through Boltz's frame machinery,
+                 which silently drops any residue whose name is not in
+                 const.ref_atoms: a token only gets a frame if its residue is
+                 standard (featurizer.py:748), so a phosphoserine falls to the
+                 else branch at featurizer.py:773 and is marked unresolved. That
+                 cost nothing until the phosphopeptide case study, where the
+                 dropped residues are the subject: 7dyn is scored on 8 of its 10
+                 alpha carbons, 7cir on 9 of 10, 7cis on 7 of 9.
+                 The `_all` fields pick CA by atom NAME instead. That is the only
+                 correct route for a modified residue, because `frames_idx[tok, 1]`
+                 points at the residue's FIRST atom rather than its CA, and
+                 `atom_center` (so `token_to_rep_atom`) points at N: checked on
+                 7cir, where SEP4 has atom_center -> N and CA at local index 1.
+                 Using either would score the wrong atom rather than fix anything.
+                 Both sets are reported so every earlier run stays comparable.
   groove_rmsd    groove CA RMSD after superposing on the groove
   ca_rmsd        all resolved protein CA, superposed with a proper rotation
   ca_rmsd_mirror the same, letting the superposition reflect. ca_rmsd >> ca_rmsd_mirror
@@ -176,6 +193,37 @@ def score_structure(batch, stash, b):
         idx = frames[tok, 1]
         return idx[tmask[idx]]
 
+    def ca_by_name(tok):
+        """Resolved CA atoms of these tokens, selected by atom name.
+
+        Unlike ca() this keeps modified residues. Boltz stores each atom name as
+        four bytes offset by -32 and one-hot encodes them modulo 64
+        (featurizer.py:807-833), so "CA" is [35, 33, 0, 0]. Atoms are mapped back
+        to tokens with atom_to_token, which is one-hot in the batch.
+        """
+        chars = batch["ref_atom_name_chars"][b]
+        if chars.dim() == 3:                       # (n_atoms, 4, num_bins) one-hot
+            chars = chars.argmax(-1)
+        is_ca = ((chars[:, 0] == ord("C") - 32) & (chars[:, 1] == ord("A") - 32)
+                 & (chars[:, 2] == 0) & (chars[:, 3] == 0))
+        a2t = batch["atom_to_token"][b]
+        if a2t.dim() == 2:                         # one-hot (n_atoms, n_tokens)
+            a2t = a2t.argmax(-1)
+        want = torch.zeros(frames.shape[0], dtype=torch.bool, device=tok.device)
+        want[tok] = True
+        apad = batch["atom_pad_mask"][b].bool()
+        sel = torch.nonzero(is_ca & apad & tmask & want[a2t]).flatten()
+        # One CA per token, in token order, so the set is a residue sequence.
+        order = torch.argsort(a2t[sel], stable=True)
+        sel = sel[order]
+        seen, keep = set(), []
+        for i in sel.tolist():
+            t = int(a2t[i])
+            if t not in seen:
+                seen.add(t)
+                keep.append(i)
+        return torch.tensor(keep, dtype=torch.long, device=sel.device)
+
     hc = chains[hc_a]
     hc_ok = torch.nonzero(frame_ok[hc] & tmask[frames[hc, 1]]).flatten()
     if len(hc_ok) == 0:
@@ -189,14 +237,39 @@ def score_structure(batch, stash, b):
         out["reason"] = "too few resolved CA atoms"
         return out
 
-    keys = ("pep_rmsd", "pep_internal", "groove_rmsd", "ca_rmsd", "ca_rmsd_mirror",
-            "boltz_truth_dev")
+    # Modified residues included. Same groove frame, so only the peptide set
+    # changes and the pair is a clean comparison. Never raises: a failure here
+    # must not cost the metrics above, which every earlier run is scored on.
+    # The guard checks CONTAINMENT, not just length. A length test would pass if
+    # ca_by_name missed one standard residue and picked up one modified residue,
+    # silently comparing two different position sets. ca() requires a resolved
+    # frame and ca_by_name does not, so the sets should nest; this enforces it
+    # rather than assuming it, and records why when it does not hold.
+    p_all = p
+    try:
+        cand = ca_by_name(chains[pep_a])
+        missing = set(p.tolist()) - set(cand.tolist())
+        if missing:
+            out["pep_all_reason"] = f"not a superset, {len(missing)} atoms missing"
+        elif len(cand) < len(p):
+            out["pep_all_reason"] = f"fewer atoms: {len(cand)} < {len(p)}"
+        else:
+            p_all = cand
+    except Exception as exc:  # noqa: BLE001
+        out["pep_all_reason"] = f"{type(exc).__name__}: {exc}"
+    out["n_pep_ca_all"] = len(p_all)
+
+    keys = ("pep_rmsd", "pep_internal", "pep_rmsd_all", "pep_internal_all",
+            "groove_rmsd", "ca_rmsd", "ca_rmsd_mirror", "boltz_truth_dev")
     res = {k: [] for k in keys}
     for s in range(n):
         i = b * n + s
         pred = stash["pred"][i]
         res["pep_rmsd"].append(kabsch_rmsd(pred[g], true[g], Q=pred[p], U=true[p]))
         res["pep_internal"].append(kabsch_rmsd(pred[p], true[p]))
+        res["pep_rmsd_all"].append(
+            kabsch_rmsd(pred[g], true[g], Q=pred[p_all], U=true[p_all]))
+        res["pep_internal_all"].append(kabsch_rmsd(pred[p_all], true[p_all]))
         res["groove_rmsd"].append(kabsch_rmsd(pred[g], true[g]))
         res["ca_rmsd"].append(kabsch_rmsd(pred[a], true[a]))
         res["ca_rmsd_mirror"].append(kabsch_rmsd(pred[a], true[a], allow_reflection=True))
