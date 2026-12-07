@@ -69,7 +69,7 @@ Two unrelated metrics agreeing is worth more than either alone.
 | 7DYN | SEP | yes | 0.562 | 0.616 | 0.616 |
 | 7CIS | SEP | yes | 0.483 | 0.480 | 0.447 |
 
-At P4 the model is within about 0.17 everywhere and the ordering is roughly
+At P4 the model is within 0.172 everywhere (largest: 7CIQ, truth 0.333 against pretrained 0.505) and the ordering is roughly
 preserved. There is no collapse and no systematic exposure error. The P6 failure
 is specific to P6, which matches the crystal result that phosphorylating P4 does
 not expose P4, and rules out "the model is generally bad at modified residues" as
