@@ -102,7 +102,35 @@ caveat the CA analysis produced, where the largest 7CIQ-to-7CIR movement was
 4.67 A at P7 rather than at P6: **the centre of this peptide is mobile
 generally.** P6's range is the largest, not uniquely large.
 
-## One earlier figure does not reproduce
+## CORRECTION: the figure I said did not reproduce, does
+
+**Everything in this section below was wrong, and `scripts/pred_sasa.py` found
+it the same day.** The 0.11 figure reproduces exactly -- 0.109 -- when burial is
+computed on the atom set the pipeline actually uses: the dump's `resolved` mask
+over the three tokenized chains, rather than every polymer atom in the mmCIF.
+The lost script was right and this report's complaint about it was wrong.
+
+Dump-truth against this file's mmCIF numbers:
+
+| record | this file (mmCIF) | dump truth | recorded in session |
+|---|---|---|---|
+| 7CIQ | 0.536 | 0.536 | - |
+| 7CIR | 0.944 | 0.944 | 0.94 |
+| 7DYN | 0.043 | **0.109** | **0.11** |
+| 7CIS | 0.285 | 0.309 | - |
+
+7CIQ and 7CIR agree to three decimals between the two atom sets; 7DYN and 7CIS
+do not, because they carry SEP at P6 and the two routes disagree about which of
+its atoms are present. So the shared-atom column spans **0.94 to 0.11** on the
+pipeline's atom set, as originally recorded, and 0.94 to 0.04 on the mmCIF's.
+Quote the dump figures, since those are the ones every model number is
+comparable to.
+
+The lesson is the one the audit rule already encodes: a figure that does not
+reproduce is a hypothesis about an error, not a finding. I published the
+complaint before I had the second atom set to test it against.
+
+## Superseded: the original non-reproduction claim
 
 The lost script's shared-atom column was recorded as spanning **0.94 to 0.11**.
 The 0.94 reproduces exactly (7CIR, 0.944), and so does the within-pair move the
@@ -114,11 +142,9 @@ no setting tried reaches 0.11: Shrake-Rupley instead of Lee-Richards gives 0.042
 all-atom gives 0.022, probe 1.2 A gives 0.047, dropping b2m changes nothing, and
 7CIS, the next candidate for the low end, is 0.285.
 
-This figure is currently quoted in the deck and in the draft email to Ernest, so
-it needs correcting before either goes out. The direction, the ordering and the
-conclusion are unaffected; one endpoint is wrong by a factor of two or three. The
-likeliest cause is a different denominator in the lost script, and it cannot be
-checked, because the script is gone.
+**This paragraph is retracted.** It said the deck and the email needed
+correcting. They do not: 0.11 was right. The cause was not a different
+denominator but a different atom set, and it was checkable after all.
 
 That is the argument for the blind rewrite rather than a transcription: the
 figures that mattered to the retraction reproduced, and the one that did not was
