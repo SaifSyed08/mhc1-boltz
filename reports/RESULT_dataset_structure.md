@@ -81,8 +81,16 @@ So the split is cluster-disjoint on the MHC but **not** on the peptide. Worth
 knowing where it came from in `src/step4_split.py`, because test is twice as
 affected as validation.
 
-**It barely moves the numbers**, which is the reassuring part. Median peptide
-RMSD, dropping the 8:
+**This is not the project's main leakage finding, and I should have checked
+before writing this section.** `reports/ls6/RESULT_triage.md` (commit 09e49a6,
+2026-11-30) already established a larger and more consequential leak: the
+held-out split is by *record*, not by peptide, so 18 of the 69 held-out records
+carry a peptide that checkpoint selection had already seen, with nine sequences
+in both subset30 and the held-out set. The 8 train-to-validation cluster
+overlaps below are a different and smaller cut of the same problem, not a new
+discovery.
+
+Median peptide RMSD, dropping the 8:
 
 | checkpoint | top-1, all 99 | top-1, clean 91 | mean-of-3, all 99 | mean-of-3, clean 91 |
 |---|---|---|---|---|
@@ -92,9 +100,22 @@ RMSD, dropping the 8:
 | conf_abrupt1b | 0.671 | 0.656 | 0.721 | 0.709 |
 | conf_fam2 | 1.139 | 1.104 | 1.174 | 1.165 |
 
-Every shift is 0.06 A or smaller and they all move the same direction (clean is
-*better*, i.e. the leaked records were not the easy ones). The leakage is a
-tidiness problem, not a results problem. It should still be fixed and disclosed.
+Every shift is 0.06 A or smaller on *these* medians. **But concluding from that
+that leakage is "a tidiness problem, not a results problem" was wrong** -- it is
+what removes the project's significance, and that was already documented.
+
+`RESULT_triage.md` reports cluster-bootstrap 95% CIs on the paired median
+(10000 peptide resamples, matched sample counts, negative = fine-tuned better):
+
+| checkpoint | all 99 (70 pep) | held-out 69 (51 pep) | clean held-out (51 rec, 42 pep) |
+|---|---|---|---|
+| abrupt run1 | [-0.114, -0.018] | [-0.108, -0.002] | [-0.114, **+0.001**] |
+| abrupt run2 | [-0.090, -0.010] | [-0.105, -0.011] | [-0.110, **+0.009**] |
+| b9 run1 | [-0.088, +0.015] | [-0.072, +0.030] | [-0.062, +0.049] |
+| b9 run2 | [-0.107, -0.025] | [-0.131, -0.037] | [-0.129, **+0.009**] |
+
+On the clean set **no comparison excludes zero**, against four of eight on all
+99. The leak was carrying the significance.
 
 ## 4. The headline pair looks like it mixes conventions
 
@@ -114,11 +135,18 @@ Matched comparisons, same convention and same records:
 | top-1, clean 91 | 0.795 | 0.666 | **0.129** |
 | mean-of-3, clean 91 | 0.789 | 0.701 | **0.088** |
 
-**The direction of the claim survives every convention** -- the fine-tune beats
-the pretrained baseline by 0.09 to 0.13 A -- so the substance is fine. But the
-specific pair of numbers quoted should be replaced with a matched pair, and
-which convention was used should be stated. I would quote top-1 on all 99:
-**0.819 -> 0.698**.
+The raw median gap is 0.09 to 0.13 A in the fine-tune's favour on every
+convention. **That is not evidence that it beats pretrained, and recommending it
+as the headline was my error.** These are unclustered point estimates with no
+interval. Once peptides are the unit and the leaked records are dropped, the
+CIs above all contain zero.
+
+The established wording is `RESULT_round6.md:122-130` and `RESULT_triage.md`:
+**an MSA-free fine-tuned model matches pretrained with its full MSA; it does not
+beat it.** Any replacement for the 0.73 / 0.789 pair has to say "matches", and
+should quote an interval rather than two medians. The convention mixing in the
+original pair is still a real problem and still needs fixing -- but the fix is
+not a different pair of point estimates.
 
 ## 5. `conf_pre` is not the same thing as `pretrained`
 
