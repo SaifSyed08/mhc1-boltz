@@ -45,7 +45,10 @@ def load(rid):
     d = np.load(STRUCT / f"{rid}.npz", allow_pickle=True)
     at, res, ch = d["atoms"], d["residues"], d["chains"]
     xyz = d["coords"]["coords"].astype(float)
-    prot = [c for c in ch if c["mol_type"] == 0]
+    # Respect the valid-chain mask. Without it the MHC/peptide pick is wrong on
+    # 24 records -- the same 7PHR-class error made once already. Fixing it drops
+    # "unusable" from 18 to 1 and the >10 A rejections from 37 to 8.
+    prot = [c for i, c in enumerate(ch) if c["mol_type"] == 0 and d["mask"][i]]
     if len(prot) < 2:
         return None
     mhc = max(prot, key=lambda c: c["res_num"])
@@ -160,11 +163,17 @@ for seq, recs in sorted(multi.items(), key=lambda kv: -len(kv[1])):
     if len(usable) < 2:
         skipped.append((seq, recs, fails[0][2] if fails else "no comparable pair"))
         continue
+    # The floor is the mean error of the BEST single conformation over the whole
+    # family, so it divides by n -- including the member it sits on, whose error
+    # is 0. Dividing by n-1 (the 1-medoid "cost") overstates it by n/(n-1), which
+    # is 2x for a two-member family: two deposits d apart admit a prediction
+    # averaging d/2, not d. Restricting the candidate to the deposits themselves
+    # makes even this an UPPER bound on the true optimum.
     costs = {}
     for r in usable:
         ds = [M[(r, o)] for o in usable if o != r and (r, o) in M]
         if ds:
-            costs[r] = float(np.mean(ds))
+            costs[r] = float(np.sum(ds) / len(usable))
     medoid = min(costs, key=costs.get)
     vals = list(M.values())[: len(M) // 2] if M else []
     allv = sorted({round(v, 4) for v in M.values()})

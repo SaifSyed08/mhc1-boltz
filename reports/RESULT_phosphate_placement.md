@@ -51,11 +51,26 @@ right. It does not get it right. Its phosphorus is **2.57 A** out of position.
 0.86 A is a statement about eight alpha carbons, and the two it omits are P4 and
 P6.
 
-**Worse, fine-tuning makes it much worse, invisibly.** 7CIS's phosphorus moves
-from 1.35 A to **6.47 A** between pretrained and the fine-tune while its CA RMSD
-stays under 1 A (0.64 to 0.95). A 5 A degradation at the site of interest, with
-the logged metric showing a 0.3 A change. Any model selection done on `pep_rmsd`
-is blind to this.
+**RETRACTED: "fine-tuning moves 7CIS's phosphorus from 1.35 to 6.47 A".** That
+was noise, not an effect. The phosphorus position is essentially unconstrained
+and a 3-sample mean from one run carries no signal:
+
+```
+  epr_pre_a 7cis  P-atom per diffusion sample: [3.93, 1.83, 6.55]  range 4.72 A
+  epr_ft_a  7cis  P-atom per diffusion sample: [3.49, 6.52, 2.93]  range 3.59 A
+```
+
+Across independent runs of the *same* checkpoints the same quantity moves 1.35 ->
+4.10 A (pretrained) and 6.47 -> 4.32 A (fine-tune), i.e. a same-config spread of
+2.2-2.8 A. In the seeded matched-settings run the pretrained-to-fine-tune change
+is **4.10 -> 4.32 = +0.22 A**. No pretrained-vs-fine-tune difference in phosphate
+placement is resolvable at 3 samples. Quote 7DYN's phosphorus as **2.3-3.2 A
+across runs**, and drop 6.47 entirely.
+
+What survives is the *ratio*, which is stable across all four dumps: modified
+residue inflation 2.38-3.29x against the 7CIQ control's 1.24-1.36x. The model
+places these backbones better than their phosphate groups. The specific deltas
+do not survive.
 
 Note the dumps **do** contain coordinates for every SEP atom, CA included. The
 exclusion is a token-level artifact in the metric, not missing data.
