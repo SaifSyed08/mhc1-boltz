@@ -21,6 +21,9 @@ Three tests per comparison:
                               peptides. This is the honest n.
   cluster bootstrap           resample PEPTIDES with replacement, 10000 times,
                               percentile CI on the paired median of the
+                              (CORRECTED 2026-12-08: two intervals are now
+                              computed, one per estimand, each printed beside
+                              the estimate it describes. See tests().)
                               per-record differences. Handles cluster sizes
                               properly rather than collapsing them.
 
@@ -125,24 +128,48 @@ def tests(diff, ids):
     kc = sum(1 for x in cl if x < 0)
     clus = (St.median(cl), kc, len(cl), p2(kc, len(cl)))
 
+    # TWO intervals, because this function returns TWO point estimates and they
+    # are different estimands. Getting this wrong produced two published wrong
+    # conclusions in this repo (reports/RESULT_msa_enabled_baseline.md section 1c,
+    # reports/RESULT_epr_family.md section 8), BOTH in the direction of
+    # underselling a real result:
+    #
+    #   ci_pooled  bootstraps St.median over the POOLED per-record diffs of the
+    #              resampled peptides. That is the cluster-bootstrap interval for
+    #              the PER-RECORD median, i.e. for `per` above. Correct, and it
+    #              is what this function used to return as the only CI.
+    #   ci_clus    bootstraps St.median over the per-peptide MEANS. That is the
+    #              interval for the CLUSTERED median, i.e. for `clus` above.
+    #
+    # The reports quote the CLUSTERED median -- it is the one that respects the
+    # resampling unit -- so before this change every one of them paired a
+    # clustered point estimate with a pooled-record interval. The pooled
+    # interval is systematically NARROWER and sits closer to zero here, because
+    # pooling restores the within-peptide pseudo-replication that clustering
+    # exists to remove.
     keys = list(byp)
-    meds = []
+    pooled, clustered = [], []
     for _ in range(NBOOT):
-        samp = [x for k_ in (random.choice(keys) for _ in keys) for x in byp[k_]]
-        meds.append(St.median(samp))
-    meds.sort()
-    ci = (meds[int(.025 * NBOOT)], meds[int(.975 * NBOOT)])
-    return per, clus, ci
+        pick = [byp[k_] for k_ in (random.choice(keys) for _ in keys)]
+        pooled.append(St.median([x for v in pick for x in v]))
+        clustered.append(St.median([St.mean(v) for v in pick]))
+    pooled.sort(); clustered.sort()
+    lo, hi = int(.025 * NBOOT), int(.975 * NBOOT)
+    ci_pooled = (pooled[lo], pooled[hi])
+    ci_clus = (clustered[lo], clustered[hi])
+    return per, clus, ci_pooled, ci_clus
 
 
 def show(label, diff):
     print(f"--- {label}   (negative = first model better) ---")
     for name, S in SETS:
-        per, clus, ci = tests(diff, [i for i in S if i in diff])
-        print(f"  {name:15s} per-record {per[0]:+.3f} {per[1]:2d}/{per[2]:<2d} p={per[3]:.4f}"
-              f"   | clustered {clus[0]:+.3f} {clus[1]:2d}/{clus[2]:<2d} p={clus[3]:.4f}"
-              f"   | boot 95% CI [{ci[0]:+.3f}, {ci[1]:+.3f}]"
-              f"{'' if ci[0] < 0 < ci[1] else '  *excludes 0*'}")
+        per, clus, cip, cic = tests(diff, [i for i in S if i in diff])
+        # Each interval is printed beside the estimate it actually describes.
+        mark = lambda c: "" if c[0] < 0 < c[1] else " *excl 0*"
+        print(f"  {name:15s} per-record {per[0]:+.3f} {per[1]:2d}/{per[2]:<2d} "
+              f"p={per[3]:.4f} CI [{cip[0]:+.3f}, {cip[1]:+.3f}]{mark(cip)}"
+              f"   | clustered {clus[0]:+.3f} {clus[1]:2d}/{clus[2]:<2d} "
+              f"p={clus[3]:.4f} CI [{cic[0]:+.3f}, {cic[1]:+.3f}]{mark(cic)}")
     print()
 
 
