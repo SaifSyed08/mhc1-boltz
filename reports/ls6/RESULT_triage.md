@@ -112,8 +112,25 @@ matched 3 samples against pretrained's 3:
 | b9 run1 | [-0.088, +0.015] | [-0.072, +0.030] | [-0.062, +0.049] |
 | b9 run2 | [-0.107, -0.025] | [-0.131, -0.037] | [-0.129, +0.009] |
 
-On the clean set **no comparison excludes zero**, against four of eight on all 99
-and three on the held-out 69. The significance came from records whose peptides
+~~On the clean set **no comparison excludes zero**, against four of eight on all 99
+and three on the held-out 69.~~
+
+> **REFUTED 2026-12-08** — see `reports/RESULT_msa_enabled_baseline.md`. The
+> table above rests on `scripts/clustered_tests.py`'s peptide key,
+> `seq.replace("X","?")`, which splits `EPRXPSHSM` from `EPRSPSHSM` and so gives
+> 70 clusters instead of 69; and because **7S8A is in subset30**, correcting it
+> also moves 7S79 out of the clean set (19 removed, not 18 — so 50 records / 41
+> peptides, not 51/42). The CIs are also a bootstrap of the *pooled-record*
+> median quoted beside a *clustered* median — the estimand mismatch
+> `claim_checks.check_estimand` now refuses.
+>
+> Recomputed correctly, **4 of 9 arms exclude zero on the clean held-out set**
+> (3 of 9 on the pooled-record estimand), not 0 of 8. The conclusion that
+> survives is different and weaker than either version: the effect against the
+> MSA-enabled baseline is **0.03–0.08 Å**, which is inside the 0.171 Å
+> run-to-run spread, and two runs of the same recipe disagree (b9 run1 −0.001,
+> b9 run2 −0.081). Treat it as consistent with a null because the effect is
+> smaller than the noise, **not** because no interval clears zero. The significance came from records whose peptides
 the checkpoint selection had already seen. `RESULT_round6.md:122-130` says to
 claim that an MSA-free fine-tuned model matches pretrained with its MSA and not
 that it beats it; this is now the direct evidence for that wording rather than a
