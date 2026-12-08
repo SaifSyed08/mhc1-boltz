@@ -33,7 +33,9 @@
 set -uo pipefail
 cd "${WORK:?WORK unset}/mhc1-boltz" || exit 1
 
-IDS="7rtd,7rtr,8d5q,7phr"
+# Space-separated, NOT commas: sbatch --export splits its own argument on
+# commas, so only the first id would reach the job (src/structure_dump.py:56-59).
+IDS="7rtd 7rtr 8d5q 7phr"
 
 # Two checkpoints: the pretrained baseline and the best fine-tune on record
 # (conf_abrupt1b, 0.685 top-1 median). Edit CKPTS to change.
