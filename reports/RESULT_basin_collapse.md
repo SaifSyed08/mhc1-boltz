@@ -202,8 +202,19 @@ in input.
   comparisons involving them are not safe. Within-checkpoint matrices are fine.
   This needs resolving before any of it is quoted.
 - Whether the attractor is simply the most "canonical" conformer for that
-  sequence, or specifically what the training set contained, is untested. The
-  discriminating experiment is below.
+  sequence, or specifically what the training set contained, is untested.
+- **Memorization, both stages.** The fine-tuning split is clean for this family:
+  7CIQ/7CIR/7DYN share no peptide cluster with any of the 914 training records
+  (checked against `manifest.json` cluster ids). Pretraining is also clean by
+  release date -- Boltz-1 trains on PDB released before 2021-09-30, and all
+  three were released 2022-03-09, inside Boltz-1's own validation window
+  (2021-09-30 to 2023-01-13). So neither stage saw them. This was an open hole
+  in the first version of this report, which only checked the fine-tune.
+  Residual risk: a close homolog could sit in Boltz-1's pretraining set under a
+  different sequence cluster, which I cannot check from here.
+- Nothing here measures a prior, a conditioning strength, or a competition
+  between them. Every mechanistic sentence in this report is a hypothesis; the
+  measurements are the ratios, the directions and the token counts.
 
 ## 4. What this makes worth running
 
