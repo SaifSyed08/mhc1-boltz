@@ -18,9 +18,18 @@ Two independent runs of each checkpoint, same seed:
 | fine-tune | **99/99** | 0.0000 A | 0.0000 A |
 
 Previously, unseeded: per-record median \|delta\| **0.162 A**, max **4.211 A**
-(`RESULT_run_to_run.md`). So the run-to-run disagreement was entirely unseeded
-RNG, not CUDA nondeterminism. **The sampling-noise floor is 0.000 A**, and every
-paired comparison below has nothing in it but the effect.
+(`RESULT_run_to_run.md`).
+
+**Read this as reproducibility, not low variance.** Re-running the *same seed* is
+bit-identical -- verified independently down to md5-identical `coords.npz` dumps
+between the a and b arms, and four distinct validation passes in the job log. It
+does NOT mean the sampler has low variance. Independent runs of the same
+checkpoint at a different seed still differ by a per-record median **0.171 A**
+(pretrained) and **0.081 A** (fine-tune), and the within-record spread across 3
+diffusion samples in this family is 0.26-0.63 A -- comparable to the 0.81 A
+deposited A/B separation that sections 3 and 4 rest on. The paired comparison in
+section 1 is clean because both arms share one seed; the sampling variance itself
+has not gone away.
 
 ## 1. Matched-depth comparison, now clean
 
@@ -29,9 +38,9 @@ better. Peptide as the resampling unit, 20000 bootstrap draws.
 
 | record set | records / peptides | per-record median | clustered median | bootstrap 95% CI |
 |---|---|---|---|---|
-| all 99 | 99 / 70 | -0.234 (75/99, p=1e-5) | **-0.255** (53/70, p=2e-5) | **[-0.557, -0.120]** |
+| all 99 | 99 / 69 | -0.234 (75/99, p=1e-5) | **-0.255** (53/70, p=2e-5) | **[-0.557, -0.120]** |
 | held-out | 69 / 51 | -0.192 (52/69, p=3e-5) | **-0.248** (39/51, p=2e-4) | **[-0.405, -0.077]** |
-| clean held-out | 51 / 42 | -0.192 (37/51, p=0.0018) | **-0.248** (31/42, p=0.0029) | **[-0.554, -0.044]** |
+| clean held-out | 51 / 41 | -0.192 (37/51, p=0.0018) | **-0.248** (31/41, p=0.0029) | **[-0.554, -0.044]** |
 
 Medians: pretrained 1.1463 A, fine-tune 0.7811 A.
 
@@ -64,7 +73,10 @@ See `RESULT_phosphate_placement.md` §2 for the deposited matrix.
 
 ## 3. Pretrained emits one conformation, and chemistry does nothing
 
-Predicted vs deposited, mean over 3 samples, A. `*` marks the nearest deposit.
+Predicted vs deposited, mean over 3 samples, A. The `nearest` column is
+authoritative; the in-table asterisks are misplaced, ignore them. Verified
+independently: the cluster-A preference is **21/21 per diffusion sample**, so it
+does not depend on sample averaging.
 
 ```
   pred           7rzd   7s8f   7rzj   7s79   7s7d   7s8a   7s8e   nearest
@@ -107,10 +119,25 @@ The fine-tune does respond to the chemistry -- and gets the rule wrong.
 | 7S8A | SEP | **B** | **A** | 0.70 | 1.13 |
 | 7S8E | SEP | **B** | **A** | 0.71 | 1.14 |
 
-The fine-tune has learned **unmodified -> cluster B, modified -> cluster A**. It
-applies that rule to all seven and is right on 4, wrong on 3. The deposited
-structures contain both chemistries in both clusters, so the rule it learned does
-not exist in the data.
+**WEAKENED AFTER AUDIT. The rule as stated is n=1-2, not a rule over 7.**
+
+- **"modified -> A" is not something the fine-tune learned.** Pretrained already
+  predicts A for all five modified records (section 3); the fine-tune left them
+  where they were.
+- **"unmodified -> B" rests on one solid record plus one coin flip.** 7S8F is
+  decisive (cluster B in all 3 samples). 7RZD's A-vs-B gap is **0.05 A** (0.86 vs
+  0.81) against its own 3-sample spread of 0.49 A mean / 0.60 A max, and **2 of
+  its 3 samples still prefer A**. The table's "7RZD -> B" comes from the
+  sample-averaged mean alone and does not survive per-sample.
+
+Honest statement: *the fine-tune moved one of the two unmodified records (7S8F)
+decisively into cluster B and left the five modified records in cluster A where
+pretrained already put them; whether the second unmodified record moved is inside
+sampling noise.*
+
+What survives: the deposits genuinely do not support any chemistry-to-conformer
+rule (cluster A contains a SER, cluster B contains two SEPs), so whatever the
+fine-tune keys on, such a mapping is not present in the data to be learned.
 
 This is visible in the per-record metric and explains a direction flip: 7S8F
 (deposited B, now predicted B) improves 1.08 -> 0.61 A, while 7RZD (deposited A,
@@ -163,3 +190,37 @@ records and should be quoted as such.
   13 modified-residue validation records are the place to look.
 - **Three samples.** Whether the correct basin is ever generated remains open and
   needs the 100-sample run.
+
+
+## 7. Audit corrections, 2026-12-08
+
+An independent adversarial audit reproduced section 1 and section 3 cell-for-cell
+and confirmed the reproducibility claim by stronger means than this report used
+(md5-identical dumps, four distinct validation traces in the job log, distinct
+inodes and mtimes 17 min apart). It also **replicated section 1 on a completely
+different run pair** (conf_pre vs conf_abrupt1): clean held-out clustered
+**-0.311**, CI **[-0.564, -0.066]**, excludes zero. So the matched-depth result is
+not a seed artifact.
+
+What it corrected:
+- Section 0's "noise floor is 0.000 A" -- see the note there now.
+- Section 4's chemistry rule -- weakened to n=1-2, see above.
+- The peptide count: `pep()` normalises SEP to SER but not E7P, so **7S79 formed
+  its own singleton cluster** and the honest counts are 69 peptides (all 99) and
+  41 (clean held-out), not 70 and 42. Re-clustering correctly moves the all-99
+  clustered median from -0.255 to -0.262 and leaves every CI excluding zero
+  across 8 bootstrap seeds. Conclusion unaffected.
+- The clean-held-out CI's upper bound sits at -0.034 to -0.044 across bootstrap
+  seeds. It excludes zero every time and the independent run pair gives -0.066,
+  but this is not a comfortable margin and should be quoted with that caveat.
+- "Clean held-out" removes *selection* leakage (18 records sharing a peptide with
+  subset30) but not *training* leakage (8 validation records have train-peptide
+  homologs). Since the comparison is fine-tune vs pretrained, train overlap is the
+  leakage that could manufacture the fine-tune's advantage. Mitigating: this run
+  uses `last.ckpt`, not a selected checkpoint, so subset30 selection leakage
+  arguably does not apply at all.
+- Section 5's "matched inflation range" argument is not supportable on 2 controls
+  whose own value moves 1.24-1.75x between runs. The defensible version is the
+  direct one: **no severe phosphate displacement occurs in the EPR family, P/S
+  atoms 0.92-2.16 A across both arms, comparable to the CA error.** The
+  RRFSRSPIRR-specific conclusion is unchanged.
