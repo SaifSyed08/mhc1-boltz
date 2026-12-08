@@ -26,45 +26,88 @@ The conclusion is unchanged and slightly stronger. The real minority set in
 validation is three records, not four: `7rtd`, `7rtr` (cluster `6avg_3`, 11
 training records) and `8d5q` (`1tmc_0`, 20).
 
-## 1. Every split is one allele
+## 1. RETRACTED: the splits are NOT one allele
 
-Grouping each record by the `cluster_id` of its **longest** protein chain (the
-MHC heavy chain):
+**This section was wrong, and the sentence drawn from it was a false retraction
+of valid numbers.** It said "every aggregate number in this project -- including
+the median peptide RMSD quoted to Ernest -- is a single-allele result, not a
+pMHC result." That is not true. Do not repeat it.
 
-| split | n | distinct MHC clusters | largest cluster | share |
+The error: I grouped records by the `cluster_id` of their MHC heavy chain.
+`cluster_id` is Boltz's own MMseqs cluster at a loose identity threshold, and
+every classical class I heavy chain -- human and murine -- exceeds it, because
+they are all highly similar over alpha1/alpha2. So `2yez_0` is not an allele, it
+is "classical MHC class I." Counting 96.5% of training in one cluster says
+nothing about allele diversity.
+
+Measured properly from `data/annotated_entities.json`, on the heavy-chain
+entity's actual sequence:
+
+| | records | distinct alpha1/alpha2 (first 180 aa) | distinct UniProt sets |
+|---|---|---|---|
+| train | 914 | **195** | **81** |
+| validation | 99 | **42** | **35** |
+
+Top training accessions: P04439 (HLA-A, 289 records), P01889 (HLA-B, 203),
+P01901 and P01899 (mouse H-2K/H-2D, 72 and 64), A0A140T913 (21), and 76 others.
+The training set spans HLA-A, HLA-B, mouse H-2 and HLA-E. The aggregate numbers
+are pMHC numbers.
+
+**Consequences.** The groove-prior mechanism this report built on "876 training
+examples of one groove" is void -- there is no such concentration. The planned
+"does the collapse weaken in minority clusters" experiment is also void: it
+would have compared human against mouse, not strong prior against weak. And the
+accuracy comparison already run on that basis (3 "minority" records scoring
+better) was measuring the wrong thing.
+
+Credit: found by an independent critical review, verified here by direct
+computation on the entity sequences.
+
+## 2. What the heavy-chain sequences give instead: a held-out allele axis
+
+The same data yields something more useful than the claim it destroyed.
+**41 of 99 validation records carry an alpha1/alpha2 sequence that appears
+nowhere verbatim in training**; 36 of 99 carry a heavy-chain UniProt never seen
+in training. That is a seen/unseen allele split, already on disk, needing no
+new compute.
+
+It matters because it tests the premise of the whole project. The MSA is largely
+what tells the model which groove it is in; drop it and the model must get that
+from the weights. So MSA-free should be differentially worse on unseen alleles.
+
+Top-1 median peptide RMSD, with peptide-clustered 95% CIs:
+
+| checkpoint | MSA | seen (n=58) | unseen (n=41) | gap |
 |---|---|---|---|---|
-| train | 914 | 8 | `2yez_0` | **95.8%** (876) |
-| validation | 99 | 4 | `2yez_0` | **96.0%** (95) |
-| test | 71 | 4 | `2yez_0` | **91.5%** (65) |
+| pretrained | full | 0.731 [0.57, 0.97] | 1.141 [0.80, 1.27] | +0.410 |
+| conf_pre | none | 0.843 [0.63, 1.31] | 1.496 [1.04, 1.70] | +0.654 |
+| conf_abrupt1 | none | 0.656 [0.59, 0.80] | 0.904 [0.66, 1.26] | +0.248 |
+| conf_abrupt1b | none | 0.656 [0.58, 0.77] | 0.730 [0.63, 1.13] | +0.074 |
 
-The remaining clusters are tiny: 12, 11, 7, 5, 1 records in train.
+Everything is worse on unseen alleles, as expected. The suggestive part is that
+the MSA-free *fine-tune* has the smallest gap and MSA-free *pretrained* the
+largest.
 
-**The split is not allele-held-out.** Train and validation are the same groove
-cluster at 96%, so every aggregate number in this project -- including the
-median peptide RMSD quoted to Ernest -- is a single-allele result, not a pMHC
-result. That is not wrong, but it is a much narrower claim than "peptide-MHC
-class I structure prediction", and it should be stated that way.
+**But the interaction is not significant and must not be claimed.** Paired
+against full-MSA pretaained, per record, the difference between the unseen and
+seen effect is:
 
-Peptides, by contrast, are diverse: 582 peptide clusters over 914 training
-records, 426 of them singletons. So the training signal is "many different
-peptides, essentially one groove".
+    conf_abrupt1   -0.061   95% CI [-0.220, +0.124]  contains 0
+    conf_abrupt1b  -0.120   95% CI [-0.291, +0.046]  contains 0
 
-## 2. This is the likely source of the basin collapse
+So "MSA-free fine-tuning generalises better to unseen alleles" is **not
+supported** at this n -- only that the point estimates lean that way in both
+runs. What *is* supported: dropping the MSA from pretrained hurts on seen
+alleles by a paired median +0.111, CI [+0.009, +0.411], **excludes zero**; and
+the fine-tune's CIs against full-MSA pretrained contain zero on both subsets,
+consistent with the established "matches, does not beat."
 
-876 training examples of one groove cluster is a strong prior on how a peptide
-threads that specific groove. `RESULT_basin_collapse.md` finds that predictions
-for every record in a sequence family converge on a single deposited conformer,
-unanimously, in every family tested -- and that a phosphate or a somatic
-substitution moves the answer only about as much as resampling does.
+This is the axis worth powering up, because it is the only one here that asks a
+question nobody has answered for an MSA-free pMHC model: 41 records is too few,
+but a deliberate leave-one-allele-out *training* run is a real experiment with a
+real claim at the end of it, either way it lands.
 
-A groove prior learned from 876 near-identical examples, against which
-peptide-level chemistry is a weak perturbation, is a mechanism that predicts
-exactly that. It is a hypothesis, not a result: the test is whether the
-collapse weakens for the handful of records in the minority MHC clusters, where
-the prior had 5 to 12 examples instead of 876. That is free to run on existing
-dumps and it is the next thing I would do.
-
-## 3. Cross-split peptide leakage
+## 3. Cross-split peptide leakage## 3. Cross-split peptide leakage
 
 Records sharing a **peptide** cluster with a training record:
 
