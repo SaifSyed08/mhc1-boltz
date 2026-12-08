@@ -61,3 +61,4 @@ data/processed/structures/
 
 # private correspondence drafts never belong in a public repo
 reports/email_ernest*.md
+data/assets/boltz_cache/
