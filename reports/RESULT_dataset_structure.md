@@ -102,25 +102,43 @@ which convention was used should be stated. I would quote top-1 on all 99:
 
 ## 5. `conf_pre` is not the same thing as `pretrained`
 
-They differ by a lot: 1.055 against 0.819 top-1. Most likely `conf_pre` is the
-pretrained model run **without** an MSA and `pretrained` is the same weights
-**with** one, which would make the MSA worth ~0.24 A and would mean the
-MSA-free fine-tune (0.698) beats MSA-assisted pretrained (0.819) -- the actual
-headline.
+They differ by a lot: 1.055 against 0.819 top-1.
 
-**I have not confirmed this**, and it matters for how the conditioning and
-collapse experiments are described, since both were run on `conf_pre`. Until
-it is checked, those results should be labelled "pretrained, MSA-free" with the
-caveat that the label is inferred. Resolving it needs the eval configs for the
-two runs.
+**I tried to settle this from the repo and could not.** `conf_pre` appears
+nowhere in any config, SLURM script or report -- only in my own new scripts and
+in `scripts/confidence_test.py:55`, which points at
+`~/mhc1-eval-pull/eval_val99/conf_pre` on the main machine. So the whole
+`conf_*` set has the same provenance gap already noted for `conf_abrupt1b` and
+`conf_fam2`: the dumps exist, the runs that made them are not recorded.
+
+What the repo does show:
+
+- `ls6_eval_val99.slurm:60` passes MSA depth through `EVAL_MAX_SEQS`, with
+  `EVAL_MAX_SEQS=1` meaning query-only, i.e. MSA-free.
+- `ls6_eval_val99.slurm:34` defines `pretrained` as
+  `data/assets/boltz1_conf.ckpt`.
+- Lines 79-90 note the confidence module is present only in that checkpoint.
+  With `confidence_test.py` reading the `conf_*` tree, the `conf_` prefix most
+  plausibly marks the confidence-module eval set.
+
+That is consistent with `conf_pre` being pretrained weights evaluated
+query-only and `pretrained` being the same weights with a full alignment --
+which would make the alignment worth ~0.24 A and make the real headline
+"MSA-free fine-tune 0.698 beats MSA-assisted pretrained 0.819". **But it is
+inference from a filename, not evidence.**
+
+Until it is settled, the conditioning and basin-collapse results should say
+"the `conf_pre` dump" and not "stock pretrained Boltz-1", because the two are
+0.24 A apart and I do not know which one those dumps are. This is the single
+cheapest thing to resolve and it gates the wording of three reports. It needs
+the submission command or SLURM log from the main machine, not anything here.
 
 ## Open items this creates
 
-1. Confirm `conf_pre` vs `pretrained` from the eval configs. Cheap, blocks
-   correct labelling of two reports.
-2. Record provenance for `conf_abrupt1b` and `conf_fam2`, still absent from the
-   repo. `conf_abrupt1b` is the best checkpoint here (0.671 top-1) and nothing
-   says what produced it.
+1. Identify what produced `conf_pre` -- not in the repo at all. Blocks correct
+   labelling of three reports and cannot be resolved from this machine.
+2. Same for `conf_abrupt1b` and `conf_fam2`. `conf_abrupt1b` is the best
+   checkpoint on record here (0.671 top-1) and nothing says what made it.
 3. Test whether basin collapse weakens in the minority MHC clusters. Free, and
    it is the discriminating test for the groove-prior mechanism.
 4. Fix peptide-level leakage in `step4_split.py`, or disclose it. Test is at
