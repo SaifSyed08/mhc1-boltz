@@ -9,15 +9,14 @@ residuals are reported and the code refuses any fit worse than 3.0 A.
 
 Scripts: `scripts/conditioning_test.py`, `scripts/basin_collapse.py`.
 
-**Checkpoint labels are not verified.** `conf_pre` is called "stock pretrained"
-below because it is pretrained weights, but nothing in the repo records how that
-eval was run, and the separate `pretrained` dump scores 0.24 A better (0.819 vs
-1.055 top-1 median) -- most likely an alignment-depth difference. See
-`RESULT_dataset_structure.md` section 5. Read every "stock pretrained" here as
-"the `conf_pre` dump" until that is settled. The within-checkpoint comparisons,
-which is all the conclusions rest on, are unaffected.
-
----
+**Checkpoint provenance.** `conf_pre` is **pretrained Boltz-1 evaluated
+single-sequence** (`data.max_seqs=1`) with the confidence head on, job 3625699 --
+documented in `scripts/confidence_test.py:8-12` and corroborated by
+`ls6_eval_val99.slurm:62`. So "stock pretrained" below means stock weights with
+no alignment, which is the correct baseline for an MSA-free fine-tune. The
+separate `pretrained` dump is the same weights with a full MSA and scores 0.819
+against 1.055 top-1 median. `conf_abrupt1` is a fine-tune whose exact run is
+still unrecorded; all conclusions here rest on within-checkpoint comparisons.
 
 ## 1. Does the phosphate reach the output?
 
