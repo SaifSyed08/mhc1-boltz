@@ -66,6 +66,26 @@ source "$REPO/scripts/ls6_env.sh"
 source "$REPO/.venv-ls6/bin/activate"
 ls6_env_report
 
+# FAIL FAST on the predict path's import-time dependencies. boltz-src is
+# installed with --no-deps (scripts/ls6_setup.sh), so click, requests and
+# biopython are not pulled in, and hydra-based TRAINING never imports them --
+# their absence is invisible until exactly this script runs. Job 3655597 burned
+# a queue slot discovering that five times in a row, one ModuleNotFoundError per
+# arm, because the failure is per-`boltz predict`-call rather than up front.
+#
+# Checking here costs two seconds and turns 14 silent failures into one clear
+# message. `Bio` comes from `biopython`; do NOT `pip install Bio`, which is a
+# different and much heavier package.
+if ! python3 -c "from boltz.main import cli" 2>/dev/null; then
+    echo "!! the boltz predict CLI cannot import. Missing module:"
+    python3 -c "from boltz.main import cli" 2>&1 | tail -3
+    echo "!! fix on a LOGIN node (compute nodes have no outbound network):"
+    echo "!!   source scripts/ls6_env.sh && source .venv-ls6/bin/activate"
+    echo "!!   pip install click requests biopython"
+    exit 1
+fi
+echo "predict CLI imports: OK"
+
 SEED="${CHEM_SEED:-20261208}"
 SAMPLES="${CHEM_SAMPLES:-5}"
 IN="${CHEM_IN:-data/chem_intervention}"
