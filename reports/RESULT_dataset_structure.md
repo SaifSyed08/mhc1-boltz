@@ -148,45 +148,43 @@ should quote an interval rather than two medians. The convention mixing in the
 original pair is still a real problem and still needs fixing -- but the fix is
 not a different pair of point estimates.
 
-## 5. `conf_pre` is not the same thing as `pretrained`
+## 5. RESOLVED: `conf_pre` is pretrained, single-sequence
 
-They differ by a lot: 1.055 against 0.819 top-1.
+An earlier version of this section said this could not be settled from the repo
+and needed the main machine. **That was wrong -- it is documented in
+`scripts/confidence_test.py:8-12`:**
 
-**I tried to settle this from the repo and could not.** `conf_pre` appears
-nowhere in any config, SLURM script or report -- only in my own new scripts and
-in `scripts/confidence_test.py:55`, which points at
-`~/mhc1-eval-pull/eval_val99/conf_pre` on the main machine. So the whole
-`conf_*` set has the same provenance gap already noted for `conf_abrupt1b` and
-`conf_fam2`: the dumps exist, the runs that made them are not recorded.
+> Pretrained Boltz-1, QUERY-ONLY (`data.max_seqs=1`), confidence head on
+> (job 3625699). 3 diffusion samples per record, 99 records.
 
-What the repo does show:
+Corroborated by `ls6_eval_val99.slurm:62`, which cites job 3625699 as the
+verified confidence configuration, and `RESULT_triage.md:297`, which references
+its dumps. The docstring also records that an earlier version of *itself* said
+"with its full MSA" and was corrected, and that 1.134 A matches the 1.119 A on
+record for pretrained query-only against 0.847 A for full MSA -- which is
+exactly the 1.055 vs 0.819 top-1 gap seen here.
 
-- `ls6_eval_val99.slurm:60` passes MSA depth through `EVAL_MAX_SEQS`, with
-  `EVAL_MAX_SEQS=1` meaning query-only, i.e. MSA-free.
-- `ls6_eval_val99.slurm:34` defines `pretrained` as
-  `data/assets/boltz1_conf.ckpt`.
-- Lines 79-90 note the confidence module is present only in that checkpoint.
-  With `confidence_test.py` reading the `conf_*` tree, the `conf_` prefix most
-  plausibly marks the confidence-module eval set.
+So:
 
-That is consistent with `conf_pre` being pretrained weights evaluated
-query-only and `pretrained` being the same weights with a full alignment --
-which would make the alignment worth ~0.24 A and make the real headline
-"MSA-free fine-tune 0.698 beats MSA-assisted pretrained 0.819". **But it is
-inference from a filename, not evidence.**
+| dump | weights | alignment | confidence head |
+|---|---|---|---|
+| `pretrained` | `boltz1_conf.ckpt` | full MSA | off (no per-sample variation) |
+| `conf_pre` | `boltz1_conf.ckpt` | **single-sequence** | **on** |
 
-Until it is settled, the conditioning and basin-collapse results should say
-"the `conf_pre` dump" and not "stock pretrained Boltz-1", because the two are
-0.24 A apart and I do not know which one those dumps are. This is the single
-cheapest thing to resolve and it gates the wording of three reports. It needs
-the submission command or SLURM log from the main machine, not anything here.
+The conditioning and basin-collapse experiments therefore ran on **pretrained
+Boltz-1 with no alignment**, which is the right baseline for an MSA-free
+fine-tune, not a defect. Both reports can now say so plainly.
+
+Still unresolved: `conf_abrupt1`, `conf_abrupt1b` and `conf_fam2`, which appear
+nowhere outside my own reports.
 
 ## Open items this creates
 
-1. Identify what produced `conf_pre` -- not in the repo at all. Blocks correct
-   labelling of three reports and cannot be resolved from this machine.
-2. Same for `conf_abrupt1b` and `conf_fam2`. `conf_abrupt1b` is the best
-   checkpoint on record here (0.671 top-1) and nothing says what made it.
+1. ~~Identify what produced `conf_pre`~~ -- **done**, see section 5: pretrained,
+   single-sequence, confidence on, job 3625699.
+2. Identify `conf_abrupt1`, `conf_abrupt1b` and `conf_fam2`. `conf_abrupt1b` is
+   the best checkpoint on record here (0.671 top-1) and nothing says what made
+   it. These three are the remaining gap.
 3. Test whether basin collapse weakens in the minority MHC clusters. Free, and
    it is the discriminating test for the groove-prior mechanism.
 4. Fix peptide-level leakage in `step4_split.py`, or disclose it. Test is at
