@@ -15,8 +15,12 @@ documented in `scripts/confidence_test.py:8-12` and corroborated by
 `ls6_eval_val99.slurm:62`. So "stock pretrained" below means stock weights with
 no alignment, which is the correct baseline for an MSA-free fine-tune. The
 separate `pretrained` dump is the same weights with a full MSA and scores 0.819
-against 1.055 top-1 median. `conf_abrupt1` is a fine-tune whose exact run is
-still unrecorded; all conclusions here rest on within-checkpoint comparisons.
+against 1.055 top-1 median. `conf_abrupt1` and `conf_abrupt1b` are both
+`runs/ls6_msa_abrupt/last.ckpt` -- **the same fine-tune, run twice** -- and
+`conf_fam2` is the same pretrained checkpoint as `conf_pre`, run twice. So the
+four dumps are two models. The KRAS families were therefore predicted by the
+fine-tune and QASQEVKNW by pretrained. See `RESULT_run_to_run.md`, which also
+measures how far two runs of one checkpoint disagree.
 
 ## 1. Does the phosphate reach the output?
 
@@ -128,9 +132,9 @@ each row's nearest deposited structure.
 |---|---|---|---|---|---|---|
 | RRFSRSPIRR | 3 | stock | 1.87 – 2.55 | 1/3 | 7DYN, 3/3 | 0.66 |
 | RRFSRSPIRR | 3 | conf_abrupt1 | 1.87 – 2.55 | 1/3 | 7DYN, 3/3 | 1.59 |
-| **VVVGADGVGK** (KRAS G12D) | 3 | conf_abrupt1b | 0.39 – 1.51 | 1/3 | 7OW4, 3/3 | 1.16 |
-| **VVVGAGGVGK** (KRAS WT) | 2 | conf_abrupt1b | 2.15 | 1/2 | 7OW3, 2/2 | 0.44 |
-| QASQEVKNW | 2 | conf_fam2 | 0.58 | 1/2 | 7R80, 2/2 | 0.14 |
+| **VVVGADGVGK** (KRAS G12D) | 3 | conf_abrupt1b *(= fine-tune)* | 0.39 – 1.51 | 1/3 | 7OW4, 3/3 | 1.16 |
+| **VVVGAGGVGK** (KRAS WT) | 2 | conf_abrupt1b *(= fine-tune)* | 2.15 | 1/2 | 7OW3, 2/2 | 0.44 |
+| QASQEVKNW | 2 | conf_fam2 *(= pretrained)* | 0.58 | 1/2 | 7R80, 2/2 | 0.14 |
 
 "Penalty" is own-minus-nearest: how much worse the prediction scores against the
 structure it was actually asked for.
@@ -196,10 +200,9 @@ in input.
   values.
 - 13 rows over 5 groups. The direction of the effect is consistent; the
   magnitudes are not yet precise.
-- `conf_abrupt1b` and `conf_fam2` have **no provenance recorded anywhere in the
-  repo** -- I do not know what training run produced them, so cross-checkpoint
-  comparisons involving them are not safe. Within-checkpoint matrices are fine.
-  This needs resolving before any of it is quoted.
+- ~~`conf_abrupt1b` and `conf_fam2` have no provenance~~ -- **resolved**: they
+  are reruns of the fine-tune and of pretrained respectively. See
+  `RESULT_run_to_run.md`.
 - Whether the attractor is simply the most "canonical" conformer for that
   sequence, or specifically what the training set contained, is untested.
 - **Memorization, both stages.** The fine-tuning split is clean for this family:
