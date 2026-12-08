@@ -106,9 +106,8 @@ generally.** P6's range is the largest, not uniquely large.
 
 **Everything in this section below was wrong, and `scripts/pred_sasa.py` found
 it the same day.** The 0.11 figure reproduces exactly -- 0.109 -- when burial is
-computed on the atom set the pipeline actually uses: the dump's `resolved` mask
-over the three tokenized chains, rather than every polymer atom in the mmCIF.
-The lost script was right and this report's complaint about it was wrong.
+computed the way the prediction pipeline computes it. The lost script was right
+and this report's complaint about it was wrong.
 
 Dump-truth against this file's mmCIF numbers:
 
@@ -119,12 +118,38 @@ Dump-truth against this file's mmCIF numbers:
 | 7DYN | 0.043 | **0.109** | **0.11** |
 | 7CIS | 0.285 | 0.309 | - |
 
-7CIQ and 7CIR agree to three decimals between the two atom sets; 7DYN and 7CIS
-do not, because they carry SEP at P6 and the two routes disagree about which of
-its atoms are present. So the shared-atom column spans **0.94 to 0.11** on the
-pipeline's atom set, as originally recorded, and 0.94 to 0.04 on the mmCIF's.
-Quote the dump figures, since those are the ones every model number is
-comparable to.
+**The cause, verified at the line (2026-12-07).** An earlier version of this
+correction blamed the dump's `resolved` mask. That was wrong. The two scripts
+differ in whether the target residue's **own phosphate group** stays in the SASA
+system as an occluder:
+
+- `scripts/pser_sasa.py:152` builds the reference from
+  `[r for r in peptide if r is not target]`, so every atom of the target residue
+  outside `SHARED_SER_SEP` -- for SEP that is P, O1P, O2P, O3P -- is **dropped
+  from the system entirely**.
+- `scripts/pred_sasa.py:114` builds it from all peptide atoms minus the target's
+  shared atoms, so those same phosphate atoms **remain and occlude OG**.
+
+The phosphate sits directly over OG, so including it shrinks both the reference
+and the complexed area and changes their ratio. Measured on 7DYN's shared atoms:
+reference area **92.86 A^2** with the phosphate dropped against **36.40 A^2**
+with it retained.
+
+This predicts exactly the pattern in the table: 7CIQ and 7CIR carry SER at P6,
+have no phosphate to drop, and agree to three decimals; only the SEP records
+(7DYN, 7CIS) diverge.
+
+Neither convention is wrong, but they answer different questions -- "how exposed
+is the serine scaffold if the phosphate were not there" against "how exposed is
+it in the actual molecule". The second is the one comparable to the model
+numbers. So the shared-atom column spans **0.94 to 0.11** on the pipeline's
+convention, as originally recorded, and 0.94 to 0.04 on the mmCIF script's.
+Quote the dump figures.
+
+It also means a line used elsewhere -- "shared atoms, so the phosphate's own
+surface does not flatter the comparison" -- **does not hold** for the dump
+convention. There the phosphate is present and does occlude; what is shared is
+only which atoms are *measured*, not which are present.
 
 The lesson is the one the audit rule already encodes: a figure that does not
 reproduce is a hypothesis about an error, not a finding. I published the
