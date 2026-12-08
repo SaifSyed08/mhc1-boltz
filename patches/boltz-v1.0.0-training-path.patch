@@ -1,5 +1,5 @@
 diff --git a/scripts/train/train.py b/scripts/train/train.py
-index 7a6491d..6ef4eb8 100644
+index 7a6491d..64665b8 100644
 --- a/scripts/train/train.py
 +++ b/scripts/train/train.py
 @@ -1,4 +1,5 @@
@@ -16,7 +16,7 @@ index 7a6491d..6ef4eb8 100644
  from pytorch_lightning.callbacks.model_checkpoint import ModelCheckpoint
  from pytorch_lightning.loggers import WandbLogger
  from pytorch_lightning.strategies import DDPStrategy
-@@ -72,6 +74,8 @@ class TrainConfig:
+@@ -72,11 +74,23 @@ class TrainConfig:
      find_unused_parameters: Optional[bool] = False
      save_top_k: Optional[int] = 1
      validation_only: bool = False
@@ -25,7 +25,22 @@ index 7a6491d..6ef4eb8 100644
      debug: bool = False
      strict_loading: bool = True
      load_confidence_from_trunk: Optional[bool] = False
-@@ -161,18 +165,152 @@ def train(raw_config: str, args: list[str]) -> None:  # noqa: C901, PLR0912, PLR
+ 
+ 
++# LOCAL PATCH: seed everything. The diffusion sampler and the validation
++# pocket-conditioning draw (featurizer.py, random.random()) are otherwise
++# unseeded, so no run reproduces and run-to-run spread cannot be told apart
++# from a real effect. BOLTZ_SEED overrides; the default is fixed so two runs
++# of one checkpoint agree.
++import os as _os
++import pytorch_lightning as _pl
++_pl.seed_everything(int(_os.environ.get("BOLTZ_SEED", "20261208")), workers=True)
++
++
+ def train(raw_config: str, args: list[str]) -> None:  # noqa: C901, PLR0912, PLR0915
+     """Run training.
+ 
+@@ -161,18 +175,152 @@ def train(raw_config: str, args: list[str]) -> None:  # noqa: C901, PLR0912, PLR
          if cfg.load_confidence_from_trunk:
              os.remove(file_path)
  
@@ -181,7 +196,7 @@ index 7a6491d..6ef4eb8 100644
  
      # Create wandb logger
      loggers = []
-@@ -214,6 +352,17 @@ def train(raw_config: str, args: list[str]) -> None:  # noqa: C901, PLR0912, PLR
+@@ -214,6 +362,17 @@ def train(raw_config: str, args: list[str]) -> None:  # noqa: C901, PLR0912, PLR
          **trainer,
      )
  
