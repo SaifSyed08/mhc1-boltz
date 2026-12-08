@@ -74,6 +74,27 @@ python -m pip install -q \
     "omegaconf==2.3.1" "einops==0.8.0" "mashumaro==3.14" "modelcif==1.8" \
     numba rdkit scipy pandas psutil
 
+# `boltz-src` is installed below with --no-deps, deliberately, so that pip never
+# resolves a torch or numpy of its own choosing onto this node. The cost is that
+# boltz's OWN declared dependencies never arrive, and three of them are imported
+# at module load by `boltz/main.py`:
+#
+#   click       main.py:8
+#   requests    boltz/data/msa/mmseqs2.py:10, reached from main.py even with
+#               --use_msa_server off, because the import is top-level
+#   biopython   boltz/data/parse/fasta.py:4, `from Bio import SeqIO`
+#
+# Hydra-based TRAINING never touches main.py, so their absence is invisible until
+# someone runs `boltz predict` -- which is exactly how
+# scripts/ls6_chem_intervention.slurm failed on job 3655597, five times, with
+# ModuleNotFoundError. Install them explicitly.
+#
+# NOTE THE TRAP: the missing module is named `Bio`, and `pip install Bio` succeeds
+# while installing a DIFFERENT and much heavier package (bio 1.8.5, which drags in
+# biorun, mygene, biothings-client and gprofiler-official). The package that
+# provides `Bio` is `biopython`. Module name is not package name.
+python -m pip install -q click requests biopython
+
 #----------------------------------------------------------------------------
 # 4. Boltz checkout + our patch
 #----------------------------------------------------------------------------
