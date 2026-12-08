@@ -1,0 +1,131 @@
+#!/bin/bash
+#----------------------------------------------------------------------------
+# THE CAUSAL TEST of chemical conditioning. See
+# scripts/chem_intervention_build.py for the design and why it uses the
+# prediction path rather than npz surgery.
+#
+# Seven arms x two checkpoints, same MHC, same b2m, same peptide backbone
+# sequence, differing only in the modification at peptide position 4 (and 6).
+# Compared PREDICTION AGAINST PREDICTION, so no ground truth enters and there is
+# nothing to leak.
+#
+# COST. 14 predictions, 5 diffusion samples each, 200 sampling steps, ~500
+# tokens. Single GPU, a few minutes each. This is the cheapest decisive
+# experiment in the project and it has been on the list for days.
+#
+# THE SETTINGS, and why each one:
+#   --seed 20261208      the sampler is otherwise unseeded, and this experiment
+#                        reads off DIFFERENCES between arms. Unseeded, the
+#                        arm-to-arm difference is confounded with run-to-run
+#                        noise, which on this dataset is a per-record median of
+#                        0.171 A -- the same size as the effect being looked for.
+#                        Every arm gets the SAME seed, so the noise is common.
+#   --diffusion_samples 5
+#                        enough to measure the within-arm spread, which is the
+#                        only yardstick that makes a between-arm difference
+#                        meaningful. Within-record 3-sample spread on this
+#                        dataset is 0.26-0.63 A.
+#   --no_potentials      steering is an inference-time trick that is OFF in
+#                        every training and validation run here
+#                        (steering_args.fk_steering: false). Leaving it on would
+#                        make these predictions incomparable with everything
+#                        else, and could itself move the peptide.
+#   --output_format pdb  so the analysis script needs no CIF parser. Fixed-column
+#                        PDB is parsed in 20 lines with no dependency that might
+#                        differ between the login node and the compute node.
+#   --recycling_steps 3  matches validation_args.recycling_steps.
+#   --sampling_steps 200 matches validation_args.sampling_steps.
+#
+# NOTE ON THE FINE-TUNED CHECKPOINT. runs/ls6_msa_abrupt/last.ckpt holds ZERO
+# confidence_module keys -- every fine-tune here trained with
+# confidence_prediction false. Boltz loads with strict=False, so the predict
+# path will attach a RANDOMLY INITIALISED confidence head and emit confidence
+# numbers that look like data. IGNORE every confidence field in the fine-tune
+# arms' output. The structures are fine; the scores are noise. Checked
+# 2026-11-30 by reading the checkpoint pickles.
+#
+# USAGE
+#   sbatch scripts/ls6_chem_intervention.slurm
+#----------------------------------------------------------------------------
+
+#SBATCH -J mhc1-chem
+#SBATCH -o logs/chem.%j.out
+#SBATCH -e logs/chem.%j.err
+#SBATCH -p gpu-a100-dev
+#SBATCH -N 1
+#SBATCH -n 1
+#SBATCH -t 02:00:00
+#SBATCH -A MCB26003
+#SBATCH --mail-type=END,FAIL
+#SBATCH --mail-user=saif.s@utexas.edu
+
+set -uo pipefail
+REPO="$WORK/mhc1-boltz"
+cd "$REPO"
+source "$REPO/scripts/ls6_env.sh"
+source "$REPO/.venv-ls6/bin/activate"
+ls6_env_report
+
+SEED="${CHEM_SEED:-20261208}"
+SAMPLES="${CHEM_SAMPLES:-5}"
+IN="${CHEM_IN:-data/chem_intervention}"
+OUT="${CHEM_OUT:-runs/chem_intervention}"
+
+# Checkpoints. Named, so the analysis can key on the name.
+CKPTS=(
+  "pre:$REPO/data/assets/boltz1_conf.ckpt"
+  "abrupt1:$REPO/runs/ls6_msa_abrupt/last.ckpt"
+)
+[ -n "${CHEM_CKPTS:-}" ] && read -r -a CKPTS <<< "$CHEM_CKPTS"
+
+# Build the inputs here rather than committing generated YAML, so the sequences
+# always come from the current chain_selection.json.
+python3 scripts/chem_intervention_build.py --out "$IN" || exit 1
+
+echo "=============================================================="
+echo " chemical conditioning intervention"
+echo "   inputs  : $IN"
+echo "   out     : $OUT"
+echo "   seed    : $SEED   samples: $SAMPLES"
+echo "   started : $(date)"
+echo "=============================================================="
+
+rc_all=0
+for spec in "${CKPTS[@]}"; do
+    cname=${spec%%:*}; ckpt=${spec#*:}
+    if [ ! -f "$ckpt" ]; then
+        echo "!! $cname: no checkpoint at $ckpt"; rc_all=1; continue
+    fi
+    for yaml in "$IN"/*.yaml; do
+        arm=$(basename "$yaml" .yaml)
+        dest="$OUT/${cname}/${arm}"
+        if compgen -G "$dest/boltz_results_*/predictions/*/*.pdb" >/dev/null; then
+            echo "== $cname/$arm: already done, skipping"; continue
+        fi
+        mkdir -p "$dest"
+        echo
+        echo "---- $cname / $arm ($(date +%H:%M:%S))"
+        boltz predict "$yaml" \
+            --out_dir "$dest" \
+            --checkpoint "$ckpt" \
+            --cache "$REPO/data/assets/boltz_cache" \
+            --devices 1 \
+            --accelerator gpu \
+            --recycling_steps 3 \
+            --sampling_steps 200 \
+            --diffusion_samples "$SAMPLES" \
+            --output_format pdb \
+            --no_potentials \
+            --seed "$SEED" \
+            --num_workers 2 \
+            --override \
+            || { echo "!! $cname/$arm failed"; rc_all=1; }
+    done
+done
+
+echo
+echo "=============================================================="
+echo " finished: $(date)   rc=$rc_all"
+echo " analyse with: python3 scripts/chem_intervention_analyze.py"
+echo "=============================================================="
+exit $rc_all
