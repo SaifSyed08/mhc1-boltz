@@ -120,6 +120,12 @@ Each prediction against *both* deposited structures, groove frame, stock:
     pred(7DYN) vs truth(7DYN)  0.86
 ```
 
+**Do not read 7DYN's 0.86 A as a success.** These are CA numbers, and 7DYN's CA
+set excludes its two phosphorylated residues. Its phosphorus atoms are **2.57 A**
+out of place and its all-atom peptide RMSD is 2.35 A, against a 1.28x generic
+CA-to-all-atom inflation measured on unmodified 7CIQ in the same family. See
+`RESULT_phosphate_placement.md` §1.
+
 Given the **unphosphorylated** peptide, the model returns something twice as
 close to the **phosphorylated** crystal as to its own. Same for 7CIR.
 
