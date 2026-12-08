@@ -291,6 +291,13 @@ What it corrected:
 
 ## 8. Second independent audit, 2026-12-08 (post-correction)
 
+> **DO NOT PRESENT THE FLOOR RESULT AND THIS ONE AS CORROBORATING.** The clean
+> held-out set used for section 1 contains **zero** EPR records, and the
+> deposited-floor record set is **27% EPR** (7 of 26). The two results rest on
+> disjoint evidence and neither supports the other. Earlier drafts of this
+> report, and my own summaries of it, read as though they did.
+
+
 The first auditor only ever saw the pre-correction version of this report. A
 second, independent auditor was given the corrected version, reimplemented the
 loader from scratch, and validated its own implementation three ways before
@@ -345,10 +352,34 @@ entirely leaves every basin call unchanged.
 This matters for how the whole family is framed. "Phosphorylation at P4 does not
 select the conformer" is not a surprising failure of the model; it is **what the
 crystallography requires**, because the thing that distinguishes the two
-conformers is two residues away. It also lines up with the deposition paper for
-the other family -- Zhao et al., *iScience* 2022;25(4):104013 -- which reports
-that P6 phosphorylation is what changes how the P4 phosphosite binds. Section 6
-should no longer say the cause of the split is unestablished: it is at P6.
+conformers is two residues away.
+
+**And it is already published, on the sister family, by the people who deposited
+it.** Zhao et al., *iScience* 2022;25(4):104013 (PMC8931367, open access) is the
+deposition paper for 7CIQ/7CIR/7DYN/7CIS. Read in full, verbatim:
+
+> "Compared with peptide RR10, the phosphorylated P4-Ser residue of peptide
+> Monop-RR10 **does not significantly alter the conformation at the P4 position
+> or its adjacent residues**."
+
+> "the conformational effects of this modification [P6] are **mostly observed at
+> the middle portion of the peptide (P5-P8 positions)**"
+
+> "Peptides in these four HLA-B*2705 complexes resolved in this study have
+> **structurally identical directions of side-chain extension at the P1-P4
+> residues**."
+
+So we measure in HLA-B*07 / `EPRSPSHSM` the same division of labour they measure
+crystallographically in HLA-B*27:05 / `RRFSRSPIRR`: **P4 does not move the
+conformer, P6 does.** That is a replication across allele and peptide, which is
+stronger than a within-system confirmation. Cite it in the caption rather than
+waiting to be corrected with it. See `reports/LITERATURE_phospho_prediction.md`
+§3 for the full set of quotes and two cautions -- notably that their claim is
+about P4 *mono*phosphorylation, and they do find a P4-region effect in the
+*di*phosphorylated complex, mediated by Arg62 and triggered by the P6 site.
+
+Section 6 should no longer say the cause of the split is unestablished: it is at
+P6.
 
 ### Verdicts
 

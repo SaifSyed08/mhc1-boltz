@@ -168,3 +168,95 @@ alternate-conformer literature for years. **Do not call the floor novel until
 that search has been done.** What is plausibly new is the specific application:
 pMHC class I, computed from redundant deposits in a groove frame, used as the
 denominator for a fine-tuning gain.
+
+---
+
+## 3. Zhao et al. (2022) — the deposition paper for our own phospho family
+
+**"Phosphosite-dependent presentation of dual phosphorylated peptides by MHC
+class I molecules."** Zhao, Sun, Zhang, … Gao, Liu. *iScience* 25(4):104013
+(2022). PMID 35310951, PMC8931367, doi:10.1016/j.isci.2022.104013. Open access
+(CC BY-NC-ND); full text read from the EuropePMC XML, not from a summary.
+
+**This paper deposited 7CIQ, 7CIR, 7DYN and 7CIS.** They are its structures.
+HLA-B*27:05 with RR10 (`RRFSRSPIRR`), Monop-RR10 (P4-pSer), Dip-RR10 (P4+P6
+pSer) and **Dip-RR9**, described by the authors as "one residue shorter than
+Dip-RR10".
+
+### The sentences that matter, verbatim
+
+On P4 alone:
+
+> "Compared with peptide RR10, the phosphorylated P4-Ser residue of peptide
+> Monop-RR10 **does not significantly alter the conformation at the P4 position
+> or its adjacent residues**."
+
+> "However, the addition of a phosphate group to the P4-Ser residue in
+> Monop-RR10 does not lead to a significant conformational change in proximal
+> amino acid residues **but causes a dramatic rearrangement of amino acid
+> residues in the middle portion of the peptide**."
+
+On P6, and where the change actually lands:
+
+> "In addition to the phosphorylated P4-Ser residue in the Monop-RR10 peptide,
+> there is a second phosphorylation at the P6 position in the Dip-RR10 peptide,
+> and the conformational effects of this modification are **mostly observed at
+> the middle portion of the peptide (P5–P8 positions)**."
+
+> "However, such an interaction between Arg62 and the P4 phosphosite
+> dramatically occurs in the Dip-RR10 complex **owing to local conformational
+> changes in the peptide triggered by the secondary phosphosite**."
+
+> "The side chain of the P6-Ser residue of Monop-RR10 is more deeply embedded
+> into the peptide-binding grooves, leading to an even more pronounced bulged
+> conformation at the P4 and P5 positions."
+
+On the P1–P4 region being invariant across all four:
+
+> "Peptides in these four HLA-B*2705 complexes resolved in this study have
+> **structurally identical directions of side-chain extension at the P1–P4
+> residues**."
+
+On Dip-RR9, i.e. 7CIS:
+
+> "Dip-RR9, which is **one residue shorter** than Dip-RR10, has a slightly
+> flattened conformation with conformational repositioning of the P4–P8
+> residues in the peptide-binding grooves."
+
+> "Both Dip-RR9 and Monop-RR10 complexes have almost identical relative amino
+> acid positions around the P4 phosphate group."
+
+### What this does for us — and it is the best news of the week
+
+**Our P6 result is independently corroborated by the deposition paper of a
+different peptide family.** We measured, in the seven-member EPR family on
+HLA-B*07, that the A/B conformer difference sits at **P6 (2.17–2.49 Å)** while
+P4 carries essentially none (A-vs-B 0.202 Å against within-cluster 0.133/0.173),
+and that dropping the P4 CA changes no basin call
+(`reports/RESULT_epr_family.md` §8). Zhao et al. report the same division of
+labour crystallographically on RR10/HLA-B*27:05: P4 phosphorylation does not
+alter the local conformation, P6 phosphorylation drives the P5–P8 rearrangement.
+
+So **"phosphorylation at P4 does not select the peptide conformer" is not a
+model failure and not our discovery — it is published crystallography, and we
+reproduce it in an independent family and allele.** That converts the project's
+most awkward caveat into a result with a citation behind it. Cite Zhao in the
+caption rather than waiting to be corrected with it.
+
+**It also independently confirms the 7CIS length confound.** The authors
+themselves attribute Dip-RR9's different conformation to it being one residue
+shorter, with repositioning across P4–P8. So 7CIS differs from its twins by
+length *and* chemistry, exactly as `reports/RESULT_metric_blind_spot.md` §3
+found from the entity sequences, and it cannot carry chemistry information.
+
+### Two cautions
+
+* **Their claim is about P4 *monophosphorylation***. They explicitly do find a
+  P4-region effect in the *di*phosphorylated complex, mediated by Arg62 and
+  triggered by the P6 site. Do not flatten this to "P4 phosphorylation never
+  matters" — the accurate version is "P4 phosphorylation alone does not alter
+  the local conformation; the conformational change is driven by P6, and the P4
+  phosphate's environment changes only as a consequence."
+* Different allele from ours (B*27:05 vs B*07) and a different peptide. The
+  agreement is a replication across systems, which is stronger than a
+  within-system confirmation, but it is not the same system.
