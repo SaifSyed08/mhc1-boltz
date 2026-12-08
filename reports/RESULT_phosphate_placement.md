@@ -31,6 +31,14 @@ over 3 samples:
 The P-atom column is naming-robust: phosphorus is one atom, so no O1P/O2P/O3P
 permutation ambiguity.
 
+> **SCOPE LIMIT, added after job 3654438.** This section's severe figures are
+> **specific to RRFSRSPIRR and do not generalise.** In the 7-record EPR family
+> the unmodified controls inflate CA -> all-heavy by 1.35-1.68x and the modified
+> records by 1.31-1.81x -- the same range -- with P/S atoms at 0.92-1.91 A,
+> comparable to the CA error rather than multiples of it. Two families, two
+> behaviours. Quote 2.57 A and 6.47 A for those records, not as a property of the
+> model. See `RESULT_epr_family.md` section 5.
+
 **7CIQ is the built-in control** for how much RMSD generically inflates going
 from CA to all heavy atoms, since it carries no modification: **1.28x**
 (2.32/1.81). 7DYN's inflation is **2.73x**. So the inflation is not generic
