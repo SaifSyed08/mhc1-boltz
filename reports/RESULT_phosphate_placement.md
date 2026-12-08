@@ -50,9 +50,45 @@ the logged metric showing a 0.3 A change. Any model selection done on `pep_rmsd`
 is blind to this.
 
 Note the dumps **do** contain coordinates for every SEP atom, CA included. The
-exclusion is a token-level artifact in the metric, not missing data, so it is
-repairable from what is already on disk -- `pep_rmsd_all` plus a
-`pep_rmsd_mod` column.
+exclusion is a token-level artifact in the metric, not missing data.
+
+### 1b. CORRECTION: the exclusion is cosmetic. CA-only scoring is the defect.
+
+`pep_rmsd_all` -- the same metric with modified residues included, selecting CA
+by atom name -- is **already implemented** in `src/peptide_rmsd.py` and already
+logged by five finished 99-record evals (`pre_mr`, `abrupt_mr`, `taper_mr`,
+`pre_min`, `ft_min`). It did not need building. Across all 13 validation records
+that carry a modified residue:
+
+| ckpt | n | mean change | median change | max |
+|---|---|---|---|---|
+| pre_mr | 13 | +0.016 A | **-0.002 A** | +0.349 |
+| abrupt_mr | 13 | +0.010 A | **-0.011 A** | +0.311 |
+| taper_mr | 13 | +0.013 A | **-0.005 A** | +0.350 |
+| pre_min | 13 | +0.017 A | **+0.005 A** | +0.307 |
+| ft_min | 13 | -0.008 A | **+0.004 A** | +0.082 |
+
+Sanity check passed: all 86 unmodified records give `pep_rmsd_all == pep_rmsd`
+to 0.00e+00, and the implementation's containment guard (`pep_all_reason`)
+fired on **zero** of 99 records in every run.
+
+**Putting the excluded alpha carbons back changes nothing** -- median 0.000 A.
+Only 7CIS moves materially (+0.35). So the earlier framing in this project, that
+`pep_rmsd` "silently drops the residues that are the subject", is true as a
+description of the code and **nearly inconsequential as a measurement**: the
+model places the phospho residue's *backbone* about as well as it places the
+rest of the peptide.
+
+The two results are consistent and together they are sharper than either alone.
+The model gets the modified residue's **backbone** right and its **phosphate
+group** wrong by 2.3-6.5 A. A CA metric cannot see that -- not because it drops
+modified residues, but because **it is a CA metric**. Adding `pep_rmsd_all` does
+not rescue the phospho story and no CA-based metric will. What is needed is an
+all-atom or functional-group term: `pep_rmsd_mod_atoms`, or simply the P atom.
+
+Consequence for the program: the metric-exclusion finding should be one sentence,
+not a section, and it is **not** a defect worth reporting to Ernest. The P-atom
+displacement in §1 is the finding.
 
 ## 2. In the best-resolved phospho family, the phosphate does not select the conformer
 
