@@ -6,6 +6,26 @@ All from local manifests and pulled metrics. No compute. Run 2026-12-07.
 lives in `manifest_test.json`. 914 + 99 = 1013 = manifest length, so the files
 are consistent and nothing is missing.
 
+## 0. CORRECTION to section 1 (2026-12-07)
+
+The cluster counts first published here grouped each record by its longest
+protein chain **without checking `valid`**. Some records carry invalid chains
+(TCRs, extra domains) longer than the MHC heavy chain, so they were assigned to
+the wrong cluster -- `7phr` was counted as minority when its valid MHC chain is
+`2yez_0`.
+
+Corrected, using only valid protein chains, the concentration is **higher**:
+
+| split | buggy | corrected |
+|---|---|---|
+| train | 95.8% (8 clusters) | **96.5%** (4 clusters) |
+| validation | 96.0% (4) | **97.0%** (3) |
+| test | 91.5% (4) | **95.8%** (2) |
+
+The conclusion is unchanged and slightly stronger. The real minority set in
+validation is three records, not four: `7rtd`, `7rtr` (cluster `6avg_3`, 11
+training records) and `8d5q` (`1tmc_0`, 20).
+
 ## 1. Every split is one allele
 
 Grouping each record by the `cluster_id` of its **longest** protein chain (the
