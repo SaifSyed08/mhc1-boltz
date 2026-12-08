@@ -39,8 +39,21 @@ import random
 import statistics as St
 from math import comb
 
-REPO = pathlib.Path("C:/Users/Saif Syed/mhc1-boltz")
-ROOT = pathlib.Path.home() / "mhc1-eval-pull" / "eval_val99"
+# Portability: these were hardcoded to the Windows box, so this script could
+# only ever run on one machine -- which is why its CIs were never rechecked.
+# REPO defaults to the repo this file lives in; ROOT to the in-repo eval
+# directory on LS6, falling back to the old pull location. Override either with
+# an environment variable.
+import os
+REPO = pathlib.Path(os.environ.get("MHC1_REPO")
+                    or pathlib.Path(__file__).resolve().parent.parent)
+_root_env = os.environ.get("MHC1_EVAL_ROOT")
+if _root_env:
+    ROOT = pathlib.Path(_root_env)
+elif (REPO / "runs/eval_val99").is_dir():
+    ROOT = REPO / "runs/eval_val99"
+else:
+    ROOT = pathlib.Path.home() / "mhc1-eval-pull" / "eval_val99"
 random.seed(20261130)
 NBOOT = 10000
 
