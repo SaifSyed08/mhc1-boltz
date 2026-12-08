@@ -140,3 +140,27 @@ validation set.
    average changes a two-member family's bound by 2x.
 3. **A bound that records beat is not a bound.** Run that test first; it would
    have caught this in one line.
+
+
+## 6. The record set is 27% one family (added 2026-12-08, second audit)
+
+`scripts/deposited_floor.py` reports `EPRSPSHSM 7 7 7 same 0.39`, i.e. **7 of
+the 26 same-groove validation records are the EPR family**, whose own
+single-conformation floor is 0.3921 A (`claim_checks.check_self_distance`
+confirms the n denominator; the n-1 medoid cost would be 0.4574, and
+`check_bound` reports 0 of 7 records beating it).
+
+So the 0.450 A validation-weighted mean is **a quarter driven by one peptide
+sequence in one groove**. The existing "not a random subset" caveat does not say
+this and should. Two consequences:
+
+* The floor is not a per-record bound that generalises; it is a mean over a set
+  with one dominant family. Quote it with n=26 and the EPR share attached.
+* **Post-cutoff repeat-deposit families are simply not in the PDB in larger
+  numbers.** This set cannot be grown by looking harder. State 26 and the
+  non-randomness and move on, rather than implying a larger study is pending.
+
+Also worth recording because it cuts the other way: the clean held-out set used
+for the matched-depth comparison in `RESULT_epr_family.md` §1 contains **zero**
+EPR records. So the floor result and the fine-tuning result rest on
+**disjoint** evidence, and neither corroborates the other.

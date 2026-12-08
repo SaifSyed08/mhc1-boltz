@@ -34,9 +34,13 @@ permutation ambiguity.
 > **SCOPE LIMIT, added after job 3654438.** This section's severe figures are
 > **specific to RRFSRSPIRR and do not generalise.** In the 7-record EPR family
 > the unmodified controls inflate CA -> all-heavy by 1.35-1.68x and the modified
-> records by 1.31-1.81x -- the same range -- with P/S atoms at 0.92-1.91 A,
+> records by 1.31-1.81x -- ~~the same range~~ (**WITHDRAWN**: two unmodified
+> controls do not establish a range, and `scripts/claim_checks.py` refuses the
+> comparison outright) -- with P/S atoms at **0.92-2.16 A** (corrected from
+> 0.92-1.91, which omitted the fine-tune rows),
 > comparable to the CA error rather than multiples of it. Two families, two
-> behaviours. Quote 2.57 A and 6.47 A for those records, not as a property of the
+> behaviours. Quote 2.57 A for those records -- **not 6.47, which is retracted
+> below as sampling noise** -- and not as a property of the
 > model. See `RESULT_epr_family.md` section 5.
 
 **7CIQ is the built-in control** for how much RMSD generically inflates going
@@ -225,3 +229,17 @@ The lesson, which generalises: **check the deposited spread before dumping
 coordinates.** A family whose crystals agree cannot discriminate any hypothesis
 about conformer selection. `RESULT_triage.md` §8 learned this the expensive way
 once already, and this is the second time.
+
+
+## Section 2 correction (2026-12-08, second audit)
+
+"Resolution unexcluded" as an explanation for the EPR A/B split should read
+**"resolution does not separate A from B"**: cluster A spans 1.53-1.82 A and
+cluster B 1.60-2.10 A. The two sub-1.6 A structures are both in A, but the
+ranges overlap and the split is not a resolution artefact.
+
+The split is at **P6**, not P4. Deposited 7RZD (A) into 7S8F (B), per-residue
+CA deviation: `0.06 0.04 0.16 0.27 0.25 2.17 0.40 0.04 0.06`. At P4 the A-vs-B
+mean is 0.202 A against within-A 0.133 and within-B 0.173, so P4 carries no A/B
+information, and dropping the P4 CA leaves every basin call unchanged. See
+`reports/RESULT_epr_family.md` §8.

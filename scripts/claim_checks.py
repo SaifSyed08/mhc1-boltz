@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Three standing checks that every bound/comparison claim in reports/ must pass.
+"""Five standing checks that every bound/comparison claim in reports/ must pass.
 
 WHY THIS FILE EXISTS. On 2026-12-08 the project published "no single-conformation
 predictor can beat 0.655 A, and the best checkpoint achieves 0.656 A" and
@@ -182,6 +182,62 @@ def check_comparable(left: Mapping[str, float], right: Mapping[str, float],
 
 
 # ---------------------------------------------------------------------------
+# CHECK 4: does the n printed in a row match the n it was computed over?
+# ---------------------------------------------------------------------------
+def check_row(n_claimed: int, used: Sequence | Mapping | int,
+              *, label: str = "row") -> list[str]:
+    """Fail if a table row's stated count differs from what produced its numbers.
+
+    Added 2026-12-08 after the second EPR audit. The published table read
+    "all 99 | 99 records / 69 peptides" beside a clustered median of
+    "-0.255 (53/70)": the count column had been hand-edited to the corrected
+    69-cluster value while the statistic beside it was left at the buggy
+    70-cluster one. check_comparable cannot see this, because it keys on record
+    ids and never looks at the number a human typed into the row.
+
+    The same row also read "clean held-out | 51 / 41", a combination NEITHER
+    clustering produces (the buggy one gives 51/42, the corrected one 50/41).
+    An impossible pair like that is the signature of a partially applied fix.
+    """
+    n_used = used if isinstance(used, int) else len(used)
+    lines = [f"{label}: printed n={n_claimed}, computed over n={n_used}"]
+    if n_claimed != n_used:
+        raise ClaimError("\n".join(lines + [
+            f"  -> the row says {n_claimed} but its numbers came from "
+            f"{n_used}. Either the count or the statistic is stale; a "
+            f"partially applied fix leaves exactly this signature."]))
+    return lines
+
+
+# ---------------------------------------------------------------------------
+# CHECK 5: are the point estimate and its CI the same estimand?
+# ---------------------------------------------------------------------------
+def check_estimand(point_name: str, ci_name: str,
+                   *, label: str = "interval") -> list[str]:
+    """Fail if a point estimate is quoted with a CI for a different statistic.
+
+    Added 2026-12-08. The EPR table's point estimate was the CLUSTERED median
+    (median of per-peptide means) while its CI was a percentile interval for the
+    POOLED-RECORD median. Two different estimands, so the interval does not
+    describe the number it sits next to. Here the mismatch happened to be
+    conservative -- bootstrapping the printed statistic gave an upper bound 2.5x
+    further from zero -- which is worse, not better: it meant a real result was
+    being talked down for a reason that was not real.
+
+    This check is deliberately about NAMES, not numbers. Nothing in the data
+    reveals which estimand a bootstrap targeted; only the caller knows, so the
+    caller has to say, and the two strings have to match.
+    """
+    lines = [f"{label}: point estimate is '{point_name}', CI is for '{ci_name}'"]
+    if point_name != ci_name:
+        raise ClaimError("\n".join(lines + [
+            f"  -> the interval does not describe the number beside it. "
+            f"Bootstrap the statistic you actually print ('{point_name}'), or "
+            f"print the statistic the interval describes ('{ci_name}')."]))
+    return lines
+
+
+# ---------------------------------------------------------------------------
 # Self-test: every case below is a real error this project made.
 # ---------------------------------------------------------------------------
 def _selftest() -> int:
@@ -246,11 +302,29 @@ def _selftest() -> int:
     expect_raise("26 records vs 99", lambda: check_comparable(
         floor, dict(model, d=0.6, e=0.8), left_name="floor", right_name="model"))
 
+    print("\nCHECK 4 -- does the printed n match the computed n?")
+    # The real shape: "all 99 | 99 / 69" printed beside a median from 70 clusters.
+    expect_ok("a row whose count matches",
+              lambda: check_row(69, 69, label="all 99 clustered"))
+    expect_raise("a count edited to 69 beside a statistic from 70",
+                 lambda: check_row(69, 70, label="all 99 clustered"))
+    # "clean held-out | 51 / 41" is impossible under either clustering.
+    expect_raise("an impossible 51/41 against the corrected 50/41",
+                 lambda: check_row(51, 50, label="clean held-out records"))
+
+    print("\nCHECK 5 -- is the CI for the statistic actually printed?")
+    expect_ok("matched estimands", lambda: check_estimand(
+        "clustered median", "clustered median", label="clean held-out"))
+    expect_raise("a clustered median quoted with a pooled-record CI",
+                 lambda: check_estimand("clustered median",
+                                        "pooled-record median",
+                                        label="clean held-out"))
+
     print()
     if failures:
         print(f"SELF-TEST FAILED: {failures} case(s)")
     else:
-        print("SELF-TEST PASSED: all three checks fire on the real errors and "
+        print("SELF-TEST PASSED: all five checks fire on the real errors and "
               "stay quiet on the correct versions.")
     return 1 if failures else 0
 

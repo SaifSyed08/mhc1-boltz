@@ -8,6 +8,17 @@ so this run's configuration is verifiable rather than inferred.
 Groove frame throughout: MHC heavy-chain CA superposed, peptide CA compared
 where they sit, with explicit residue correspondence.
 
+> **FRAME WARNING, added after the second audit (section 8).** "Groove frame" is
+> not one thing in this report. Section 1's metric superposes the **180**
+> alpha1/alpha2 residues (`src/peptide_rmsd.py`, `GROOVE_RESIDUES = 180`;
+> confirmed in the logged rows as `n_groove_ca=180, hc_len=275`). Sections 3, 4
+> and 5 superpose **all 275** heavy-chain CA, which was never declared. The two
+> differ by up to 0.3 A on this family -- 7RZD pretrained against its own
+> deposit is 0.80 A at 275 CA and **0.490 A** at 180 CA -- which is larger than
+> several effects discussed below. Until sections 3-5 are recomputed in one
+> declared frame, treat every number in them as carrying a +/-0.3 A frame
+> ambiguity, and see section 8 for the one conclusion this reverses.
+
 ## 0. The protocol is now deterministic
 
 Two independent runs of each checkpoint, same seed:
@@ -38,14 +49,34 @@ better. Peptide as the resampling unit, 20000 bootstrap draws.
 
 | record set | records / peptides | per-record median | clustered median | bootstrap 95% CI |
 |---|---|---|---|---|
-| all 99 | 99 / 69 | -0.234 (75/99, p=1e-5) | **-0.255** (53/70, p=2e-5) | **[-0.557, -0.120]** |
-| held-out | 69 / 51 | -0.192 (52/69, p=3e-5) | **-0.248** (39/51, p=2e-4) | **[-0.405, -0.077]** |
-| clean held-out | 51 / 41 | -0.192 (37/51, p=0.0018) | **-0.248** (31/41, p=0.0029) | **[-0.554, -0.044]** |
+| all 99 | 99 / 69 | -0.234 (75/99, p=2.8e-07) | **-0.262** (53/69, p=9.1e-06) | **[-0.557, -0.120]** |
+| held-out | 69 / 50 | -0.192 (52/69, p=2.9e-05) | **-0.253** (39/50, p=9e-05) | **[-0.405, -0.077]** |
+| clean held-out | **50 / 41** | **-0.213** (37/50, p=0.00094) | **-0.248** (31/41, p=0.0015) | **[-0.561, -0.044]** |
+
+> **CORRECTED by the second audit (section 8).** The first version of this table
+> mixed two clusterings: the peptide-count column had been hand-edited to the
+> corrected 69 while the medians and fractions were left at the buggy 70-cluster
+> values, and the clean-held-out row read "51 / 41", a combination neither
+> clustering produces (buggy gives 51/42, corrected gives 50/41). The cause is
+> that **7S8A is in `subset30`**, so once E7P is normalised to its parent SER,
+> 7S79's peptide becomes identical to 7S8A's and 7S79 is itself
+> selection-leaked. The clean filter removes **19** held-out records, not 18.
+> Every figure above is the corrected-clustering value.
+>
+> **Estimand mismatch, still present, direction favourable.** The point estimate
+> is the clustered median (median of per-peptide means); the CI is a percentile
+> CI for the *pooled-record* median. Bootstrapping the statistic actually
+> printed gives **[-0.781, -0.109]** on the corrected clean held-out row --
+> wider, but with an upper bound 2.5x further from zero. So section 7's "not a
+> comfortable margin" caveat was an artifact of quoting the wrong CI.
 
 Medians: pretrained 1.1463 A, fine-tune 0.7811 A.
 
-All three CIs exclude zero, including on the clean set with every
-selection-leaked peptide removed. **Do not confuse this with the headline
+All three CIs exclude zero, and on the corrected clean held-out set the upper
+bound is -0.044 across all 8 bootstrap seeds. The earlier wording -- "with every
+selection-leaked peptide removed" -- was false of the clustering the table
+actually used, because 7S79 was still in it; it is true of the corrected row
+above. **Do not confuse this with the headline
 claim.** This is fine-tune vs pretrained *at matched alignment depth*, i.e. with
 pretrained also denied its MSA. The separate and weaker claim -- that the
 fine-tune *matches pretrained using its full 2048-row MSA* -- is the one whose
@@ -75,8 +106,11 @@ See `RESULT_phosphate_placement.md` §2 for the deposited matrix.
 
 Predicted vs deposited, mean over 3 samples, A. The `nearest` column is
 authoritative; the in-table asterisks are misplaced, ignore them. Verified
-independently: the cluster-A preference is **21/21 per diffusion sample**, so it
-does not depend on sample averaging.
+independently: the cluster-A preference is **21/21 per diffusion sample at 275
+heavy-chain CA, 20/21 in the 180-residue groove frame** (7RZJ's sample 1 prefers
+B by 0.02 A). Either way it does not depend on sample averaging. The
+sample-mean conclusion -- all seven prefer A -- holds in both frames, and also
+holds with the P4 CA dropped entirely.
 
 ```
   pred           7rzd   7s8f   7rzj   7s79   7s7d   7s8a   7s8e   nearest
@@ -124,16 +158,27 @@ The fine-tune does respond to the chemistry -- and gets the rule wrong.
 - **"modified -> A" is not something the fine-tune learned.** Pretrained already
   predicts A for all five modified records (section 3); the fine-tune left them
   where they were.
-- **"unmodified -> B" rests on one solid record plus one coin flip.** 7S8F is
-  decisive (cluster B in all 3 samples). 7RZD's A-vs-B gap is **0.05 A** (0.86 vs
-  0.81) against its own 3-sample spread of 0.49 A mean / 0.60 A max, and **2 of
-  its 3 samples still prefer A**. The table's "7RZD -> B" comes from the
-  sample-averaged mean alone and does not survive per-sample.
+- **"unmodified -> B" rests on one solid record plus one that is not
+  resolvable.** 7S8F is decisive (cluster B in all 3 samples, gap +0.20 A at 275
+  CA and +0.46 A at 180 CA). **7RZD's basin call is frame-dependent and cannot
+  be settled from this run.** At 275 heavy-chain CA the gap is +0.05 A with
+  per-sample calls A, B, A; in the 180-residue groove frame the metric itself
+  uses, the gap is **+0.33 A with per-sample calls B, B, B**. The frame
+  disagreement (0.3 A) is larger than the effect, so neither "prefers A" nor
+  "prefers B" is supportable.
+
+> **CORRECTED by the second audit.** The previous version of this bullet said
+> 7RZD's gap was 0.05 A "and 2 of its 3 samples still prefer A", and presented
+> that as a weakening of an earlier overclaim. Both the 0.05 A and the A,B,A are
+> correct **at 275 CA only**, which is not the frame this report declares. The
+> correction was therefore itself an artifact of an undeclared frame choice, and
+> the opposite frame gives the opposite answer. This is the one place where a
+> post-audit correction in this repo introduced a new error.
 
 Honest statement: *the fine-tune moved one of the two unmodified records (7S8F)
 decisively into cluster B and left the five modified records in cluster A where
-pretrained already put them; whether the second unmodified record moved is inside
-sampling noise.*
+pretrained already put them; the second unmodified record's call is
+frame-dependent and unresolved.*
 
 What survives: the deposits genuinely do not support any chemistry-to-conformer
 rule (cluster A contains a SER, cluster B contains two SEPs), so whatever the
@@ -152,8 +197,15 @@ which conditions on the chemistry strongly enough to switch basins on it.
 
 ## 5. Severe phosphate misplacement does NOT generalise
 
-`RESULT_phosphate_placement.md` §1 found 7DYN's phosphorus 2.57 A out and
-7CIS's at 6.47 A after fine-tuning. In this family it does not happen.
+`RESULT_phosphate_placement.md` §1 found 7DYN's phosphorus 2.57 A out. In this
+family it does not happen.
+
+> **CORRECTED.** This section used to open with "and 7CIS's at 6.47 A after
+> fine-tuning". That figure was retracted as sampling noise in
+> `RESULT_phosphate_placement.md` §1 on the same day this report was written,
+> and re-asserting it here was a flat contradiction inside one repo. In the
+> seeded matched-settings run 7CIS's P atom is 4.10 A (pretrained) and 4.32 A
+> (fine-tune). **Never quote 6.47.**
 
 | ckpt | record | P4 | CA | all heavy | inflation | mod atoms | P/S atom |
 |---|---|---|---|---|---|---|---|
@@ -167,14 +219,26 @@ which conditions on the chemistry strongly enough to switch basins on it.
 | ft | 7RZJ | SEP | 0.71 | 1.23 | 1.73x | 1.79 | 2.16 |
 | ft | 7S79 | E7P | 0.63 | 1.11 | 1.76x | 1.38 | 1.20 |
 
-The unmodified controls inflate CA -> all-heavy by **1.35-1.68x**; the modified
-records inflate by **1.31-1.81x**. Those are the same range. P/S atoms sit at
-**0.92-1.91 A**, comparable to the CA error, not multiples of it.
+~~The unmodified controls inflate CA -> all-heavy by 1.35-1.68x; the modified
+records inflate by 1.31-1.81x. Those are the same range.~~ **WITHDRAWN** --
+`scripts/claim_checks.py::check_comparable` refuses it outright: "unmodified
+controls has 2 records, modified records has 5, and they are not the same set."
+Two records do not establish a range.
+
+P/S atoms sit at **0.92-2.16 A** across both arms (the first version said
+0.92-1.91, which omitted the fine-tune rows), and per diffusion sample the range
+is 0.65-2.47 A. Still comparable to the CA error rather than multiples of it.
 
 So the honest scope of §1 is narrower than it was written: **severe phosphate
 misplacement is specific to RRFSRSPIRR, not a general property of the model.**
-Two families, two behaviours. The 2.57 A and 6.47 A figures stand for those
-records and should be quoted as such.
+
+**The defensible version of that argument is not the one above.** Within the
+*same* seeded run, at the same settings and the same seed, EPR P/S displacement
+is **0.92-2.16 A** and RRFSRSPIRR's is **2.30-4.32 A** -- non-overlapping
+ranges, same protocol, no cross-run comparison. That is the argument to make.
+Note also that the P-to-CA *ratio* does **not** separate the families: fine-tune
+7RZJ is 2.16/0.71 = 3.03x against 7DYN's 2.57/0.86 = 2.99x. The separation is in
+the absolute displacement, not the inflation factor.
 
 ## 6. What is still not established
 
@@ -224,3 +288,123 @@ What it corrected:
   direct one: **no severe phosphate displacement occurs in the EPR family, P/S
   atoms 0.92-2.16 A across both arms, comparable to the CA error.** The
   RRFSRSPIRR-specific conclusion is unchanged.
+
+## 8. Second independent audit, 2026-12-08 (post-correction)
+
+The first auditor only ever saw the pre-correction version of this report. A
+second, independent auditor was given the corrected version, reimplemented the
+loader from scratch, and validated its own implementation three ways before
+using it: the dumped `coords.npz` atom order is the valid-chain concatenation of
+the deposited npz to 1e-6 A on all 7 records; it reproduces
+`RESULT_phosphate_placement.md` §1 independently; and at a 180-residue
+superposition it reproduces the logged `pep_rmsd_all` to 4 dp on all 14 EPR
+rows. I verified its four load-bearing claims myself before applying anything.
+
+### The premise holds
+
+All seven EPR peptides are **9-residue polymer entities on one scaffold**,
+`EPRSPSHSM` (7S79 carries E7P, which has no canonical letter). Modelled chains
+are 275 / 100 / 9 in every record and the heavy-chain residue names are
+identical position-by-position across all seven, 0 differences over 275
+residues. There is **no 7CIS-style length confound** here. "One groove, one
+scaffold, four chemistries" is clean.
+
+Two corrections to the brief I gave the auditor: **7RZC, 7S8G, 7S8H and 7S8N do
+not exist in this dataset** -- I had invented them; the family is the seven
+listed in section 2. And resolution does not cleanly separate the clusters
+(A 1.53-1.82 A, B 1.60-2.10 A), so `RESULT_phosphate_placement.md` §2's
+"resolution unexcluded" should read "resolution does not separate A from B".
+
+### The metric blind spot does not touch this family
+
+`reports/RESULT_metric_blind_spot.md` found that the default `pep_rmsd` drops one
+CA per modified residue. The auditor established **which metric each table here
+used**, by matching cell-for-cell: §3's matrix, §4's table and §5's CA column all
+reproduce under a 9-CA atom-name selection and do **not** reproduce under the
+8-CA version, so they already count the modified residue. §1 uses the logged
+`pep_rmsd`; redoing §1 with `pep_rmsd_all` moves all-99 clustered from -0.262 to
+-0.257 and leaves clean held-out at -0.248, with every CI still excluding zero in
+8 of 8 seeds. Nothing here needs restating on that account.
+
+### NEW RESULT: the A/B conformer difference is at P6, not P4
+
+Per-residue deviation, deposited 7RZD (cluster A) superposed into 7S8F
+(cluster B):
+
+```
+  position:    1      2      3      4      5      6      7      8      9
+  |d| (A):  0.06   0.04   0.16   0.27   0.25   2.17   0.40   0.04   0.06
+```
+
+and 7RZD vs 7S8A: `0.16 0.13 0.09 0.25 0.27 2.49 0.35 0.26 0.34`.
+
+At P4 alone the A-vs-B mean is **0.202 A** against within-A 0.133 and within-B
+0.173 -- so **P4 carries essentially no A/B information**. Dropping the P4 CA
+entirely leaves every basin call unchanged.
+
+This matters for how the whole family is framed. "Phosphorylation at P4 does not
+select the conformer" is not a surprising failure of the model; it is **what the
+crystallography requires**, because the thing that distinguishes the two
+conformers is two residues away. It also lines up with the deposition paper for
+the other family -- Zhao et al., *iScience* 2022;25(4):104013 -- which reports
+that P6 phosphorylation is what changes how the P4 phosphosite binds. Section 6
+should no longer say the cause of the split is unestablished: it is at P6.
+
+### Verdicts
+
+| claim | verdict |
+|---|---|
+| §0 same-seed bit-identical, 99/99 | **CONFIRMED** (md5sum identical on all 12 jsonl and all coords.npz) |
+| §0 does not claim a zero noise floor | **CONFIRMED** as written |
+| §0 "independent runs at a different seed differ by median 0.171 A" | **numbers CONFIRMED, label WEAKER.** conf_pre/conf_abrupt1 ran before seeding existed, so they were *unseeded* and their settings were never echoed. 0.171 is an upper bound mixing seed and settings, not seed-only noise. |
+| §0 3-sample spread 0.26-0.63 A | **CONFIRMED** |
+| §1 table as printed | **internally inconsistent** -- corrected above |
+| §1 peptide is the resampling unit, paired, same record set | **CONFIRMED** on all three |
+| §2 seven records, one groove, 0.81 A apart, within-A 0.11 / within-B 0.17 | **CONFIRMED**, frame-robust (0.815 at both 180 and 275 CA) |
+| §3 all 7 prefer A, wrong for 3 of 7 | **CONFIRMED** cell-for-cell |
+| §3 21 of 21 per sample | **WEAKER: 20/21** in the declared frame |
+| §3 chemistry does nothing | **CONFIRMED and strengthened** |
+| §4 7S8F decisively B | **CONFIRMED in both frames** |
+| §4 7RZD weakening | **REFUTED as stated** -- frame-dependent |
+| §4 "modified -> A" is pretrained's behaviour left alone | **CONFIRMED** |
+| §4 deposits support no chemistry rule | **CONFIRMED** |
+| §5 whole table | **CONFIRMED** to rounding |
+| §5 P/S 0.92-1.91 | **REFUTED as printed** -- 0.92-2.16 |
+| §5 "same inflation range" | **REFUTED**, `claim_checks` fires on it |
+| §5 "2.57 and 6.47 stand" | **REFUTED** -- 6.47 retracted elsewhere in this repo |
+| §7 replication at -0.311, CI [-0.564, -0.066] | **CONFIRMED exactly** |
+| §7 "18 records share a peptide with subset30" | **WEAKER: 19** |
+| §7 "8 train-peptide homologs" | **UNVERIFIABLE** -- exact peptide match gives **7**; "homolog" is undefined here. Good news it omits: `EPRSPSHSM` occurs in **zero** training records, so no §3/§4 claim carries train leakage. |
+
+### Two things this audit found that belong to other reports
+
+1. **The deposited floor's record set is 27% one family.** `deposited_floor.py`
+   reports `EPRSPSHSM 7 7 7 same 0.39` -- so **7 of the 26 same-groove
+   validation records are the EPR family**, and the 0.450 A headline mean is a
+   quarter driven by one peptide. `RESULT_deposited_floor.md`'s "not a random
+   subset" caveat does not currently say this.
+2. **The clean held-out set contains zero EPR records** (7S8A by subset30
+   membership, the other six by the peptide filter). So §1's clean row and
+   §3-5's family result are **disjoint evidence**. This report reads as though
+   they reinforce each other; they do not.
+
+### Unreconstructable, flagged for its own look
+
+`reports/RESULT_run_to_run.md` line 60 states "72 peptide clusters over 99
+records". The auditor could reproduce 70 (raw entity sequences, chain-corrected,
+and X->"?" all give 70) and 69 (X->parent, correct), but **not 72 under any
+scheme**. That report's peptide-clustered bootstrap and every CI it quotes rest
+on a clustering nobody can now reconstruct. Treat its CIs as unverified until
+that is resolved.
+
+### Two gaps in `scripts/claim_checks.py`, now filled
+
+The auditor used the checker as instructed and reported where it is blind. Both
+gaps are exactly the errors above, and both are now implemented:
+
+1. No check that the **n printed in a table row** matches the n the aggregate in
+   that row was computed over. That is the "99 / 69" beside "53/70" error, and
+   `check_comparable` cannot see it because it keys on record ids, not on a
+   printed count.
+2. No check that a **point estimate and its CI are statistics of the same
+   estimand** -- a clustered median quoted with a pooled-record-median CI.

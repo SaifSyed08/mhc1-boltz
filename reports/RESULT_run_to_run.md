@@ -1,3 +1,12 @@
+> **WARNING added 2026-12-08 (second independent audit).** This report states
+> "72 peptide clusters over 99 records". An independent reimplementation could
+> reproduce **70** (raw entity sequences, chain-corrected, and X->"?" all give
+> 70) and **69** (X normalised to the parent residue, which is correct), but
+> **72 under no scheme at all**. Every peptide-clustered bootstrap and every CI
+> below therefore rests on a clustering nobody can now reconstruct. **Treat the
+> CIs in this report as unverified** until the clustering is re-derived. The
+> correct count for these 99 records is 69.
+
 # The same checkpoint, run twice
 
 Run 2026-12-07. No new compute -- this came out of resolving which checkpoint
