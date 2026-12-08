@@ -89,7 +89,13 @@ for spec in "${CKPTS[@]}"; do
     # only ever be oracles. Confidence is the one non-oracle signal available,
     # and it is available for pretrained only.
     extra_arg=""; [ -n "${EVAL_EXTRA:-}" ] && extra_arg=" $EVAL_EXTRA"
-    RUN_DIR="$out" EXTRA_ARGS="pretrained=$ckpt validation_only=true disable_checkpoint=true$depth_arg$extra_arg" \
+    _ea="pretrained=$ckpt validation_only=true disable_checkpoint=true$depth_arg$extra_arg"
+    echo "   EVAL_MAX_SEQS=${EVAL_MAX_SEQS:-<unset>}"
+    echo "   EVAL_EXTRA=${EVAL_EXTRA:-<unset>}"
+    echo "   STRUCTURE_DUMP_IDS=${STRUCTURE_DUMP_IDS:-<unset>}"
+    echo "   BOLTZ_SEED=${BOLTZ_SEED:-<default>}"
+    echo "   EXTRA_ARGS=$_ea"
+    RUN_DIR="$out" EXTRA_ARGS="$_ea" \
         bash scripts/ls6_unfrozen.slurm || { echo "!! $name failed"; rc_all=1; }
 done
 exit $rc_all
