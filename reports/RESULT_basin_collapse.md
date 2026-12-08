@@ -43,9 +43,17 @@ whatever chemistry it is given; 1 means it moves as much as reality does.
 
 Two things follow.
 
-**It is not a dead input.** Stock ratios are 0.52 to 0.75: the output does move
-when the chemistry changes. A pure conditioning failure would sit near 0. So
-"the model doesn't see the phosphate" is not supported.
+**The input is not dead.** Ratios of 0.52 to 0.75 mean the output does move when
+the chemistry changes, so the phosphate is not discarded outright; a ratio near
+0 would say that.
+
+**This does not rule out inadequate chemical conditioning**, and an earlier
+version of this report claimed it did. A weak response that is barely separable
+from sampling noise is exactly what under-weighted conditioning looks like. All
+these numbers establish is that the response is non-zero. Distinguishing
+"conditioning too weak" from "conditioning fine, prior too strong" needs an
+intervention -- amplifying or ablating the modified-residue features -- not this
+measurement.
 
 **But the movement is barely above sampling noise.** The last column divides the
 between-chemistry displacement by the within-chemistry spread over 3 redraws of
@@ -56,6 +64,40 @@ prediction *less* than resampling the identical input.
 
 With 3 samples the noise floor is itself a 3-point estimate; the ratios are the
 robust part, the noise comparison wants more draws.
+
+## 1b. The phosphate is in the input, and it is not in the metric
+
+`pep_len` from the metrics, against the peptide's 10 residues:
+
+| record | modifications | pep_len | n_pep_ca |
+|---|---|---|---|
+| 7CIQ | none | 10 | 10 |
+| 7CIR | P4 SEP | **19** | **9** |
+| 7DYN | P4 + P6 SEP | **28** | **8** |
+| 7CIS | P4 + P6 SEP (9-mer) | **27** | **7** |
+
+SEP has 10 heavy atoms, and 9 + 10 = 19, 8 + 20 = 28 exactly. So **modified
+residues are atom-tokenized rather than residue-tokenized**: 7DYN's peptide
+enters as 28 tokens, not 10.
+
+Two consequences.
+
+**The information is present, emphatically.** The distinguishing feature is not
+a subtle flag -- it nearly triples the peptide's token count. So "the model was
+never given the difference" is not available as an explanation for this family.
+Whether that representation is *handled* well is a separate question, and
+atom-tokenized residues are a far rarer path through the network than standard
+ones, which is a better conditioning hypothesis than anything above.
+
+**The phosphorylated residues are excluded from the RMSD metric.** They
+contribute no CA token, so `n_pep_ca` drops to 8 for 7DYN. Every `pep_rmsd` for
+these records omits the exact residues the study is about -- 7DYN is scored on 8
+of 10 positions, and the two missing ones are P4 and P6. This is the mechanism
+behind the 8/10 and 9/10 coverage already noted; it is not missing density, it
+is tokenization. It means the reassuring "7DYN is predicted well, 0.86 A" is
+measured over the eight positions that were never in question, and the
+`pep_rmsd_all` columns are not a tidiness fix but a prerequisite for any claim
+about these records.
 
 ## 2. The movement goes to the wrong place
 
@@ -68,8 +110,12 @@ Each prediction against *both* deposited structures, groove frame, stock:
 ```
 
 Given the **unphosphorylated** peptide, the model returns something twice as
-close to the **phosphorylated** crystal as to its own. Same for 7CIR. So the
-chemical signal arrives, and the structural prior overrules its direction.
+close to the **phosphorylated** crystal as to its own. Same for 7CIR.
+
+One reading is that the chemical signal arrives and a structural prior overrules
+its direction. That is a hypothesis, not a result -- nothing here measures a
+prior or shows it competing with anything. What is measured is that the output
+moves, and lands in the wrong basin.
 
 Fine-tuning deepens it rather than fixing it: `pred(7CIR)` moves from 1.44 to
 **0.65 A** from the wrong crystal while its own truth recedes from 1.88 to 2.32.
@@ -95,17 +141,49 @@ pulled to the same deposited entry, and only the attractor's own row is correct
 -- 5 of 13 rows overall, which is what you get if the model emits one
 conformation per sequence and the identity of the entry is discarded.
 
-Three of these families contain no modified residue anywhere. The KRAS pair
-differ by a single **somatic substitution** (G12D vs wild-type G12) and the two
-wild-type entries are 2.15 A apart; predictions for both collapse onto 7OW3.
-So whatever is being discarded is not phosphorylation specifically -- it is
-whatever distinguishes co-deposited entries of one sequence: the modification,
-the bound TCR, the crystal form.
+### CORRECTION (2026-12-07, after review): the KRAS rows are not failures
 
-This also absorbs the earlier TCR observation. 8 of 9 VVVGADGVGK predictions
-landing nearest 7OW4 was read as a TCR effect; 7OW4 is simply this family's
-unanimous attractor, and the same pattern appears in families with no TCR
-anywhere. The TCR reading is unnecessary.
+The paragraph that stood here claimed the collapse was general and that the
+earlier TCR reading was unnecessary. **Both claims were wrong**, and the
+reason is that I never checked what the model was given.
+
+Deposited chain counts against model input (`n_protein_chains` in the metrics):
+
+| record | chains deposited | TCR present | chains in model input |
+|---|---|---|---|
+| 7OW4 | 3 | no | 3 |
+| 7OW6 | 7 | yes (203 + 246 res) | **3** |
+| 7PB2 | 5 | yes (203 + 245 res) | **3** |
+| 7OW3 | 3 | no | 3 |
+| 7OW5 | 8 | yes (203 + 246 res) | **3** |
+
+The TCR chains carry `valid: false` in the manifest and never reach the model.
+So **within each KRAS family the model input is identical** -- same peptide
+sequence, same allele cluster, same three chains. The entries differ only in a
+TCR that the model never sees.
+
+Predicting one conformation from one input is therefore **correct behaviour,
+not collapse.** The "penalty" I tabulated for those rows is an irreducible
+property of the benchmark, not a model defect: the task has co-deposited
+entries with identical inputs whose peptides sit up to 2.55 A apart, so some
+validation error cannot be removed by any model.
+
+Worse for my framing, the direction is the opposite of what I wrote. In **both**
+KRAS families the attractor is the **TCR-free** entry -- 7OW4 and 7OW3. A model
+given no TCR predicting the unliganded conformation is exactly right, and that
+is *evidence for* the TCR hypothesis I dismissed, not against it. The earlier
+"8 of 9 VVVGADGVGK predictions land nearest 7OW4" observation stands.
+
+**What survives.** Only the RRFSRSPIRR family is a genuine failure, because it
+is the only family where the input does carry the distinguishing information:
+the phosphate is in the sequence. There the model has what it needs and still
+returns the wrong basin. The KRAS families are now the **control** that makes
+that claim sharper -- where the input cannot distinguish the entries the model
+behaves sensibly, and where it can, it does not.
+
+So the honest count is one failing family (n=3, two unmodified sites against
+one), not five. The generality claim is withdrawn pending families that differ
+in input.
 
 ### Honest limits
 
