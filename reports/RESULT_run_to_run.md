@@ -11,7 +11,7 @@ From the eval logs on LS6 (`logs/eval99.<job>.out`, the `== name: ckpt ->` line)
 |---|---|---|
 | `conf_pre` | 3625699 | `data/assets/boltz1_conf.ckpt` (pretrained) |
 | `conf_fam2` | 3635665 | `data/assets/boltz1_conf.ckpt` -- **the same** |
-| `conf_abrupt1` | 3625664 | `runs/ls6_msa_abrupt/last.ckpt` |
+| `conf_abrupt1` | **3625696** | `runs/ls6_msa_abrupt/last.ckpt` |
 | `conf_abrupt1b` | 3625709 | `runs/ls6_msa_abrupt/last.ckpt` -- **the same** |
 
 This closes the provenance gap flagged in `RESULT_dataset_structure.md` and
@@ -44,19 +44,38 @@ deterministically across jobs.
 
 **Two things follow, and the first one matters most.**
 
-**1. The headline effect is close to the noise.** The fine-tune's advantage over
-pretrained is 0.09 to 0.13 A on exactly these medians. Rerunning *pretrained
-against itself* moves the top-1 median by 0.083 A. So the claimed improvement is
-roughly one to one-and-a-half times the run-to-run movement of a single
-checkpoint. This is an independent route to the conclusion
-`RESULT_triage.md` reached by cluster bootstrap -- that the leak-free CIs all
-contain zero -- and it arrives there without any resampling machinery. Two
-different arguments, same answer: **matches, does not beat.**
+**1. The headline effect is below the noise.** An earlier version of this
+section set the 0.09-0.13 A figure against the 0.083 A rerun shift. That was not
+a like-for-like comparison: 0.09-0.13 is a difference of **unpaired** medians,
+the same error this project already retracted for the reranker. Paired per
+record:
+
+| comparison | unpaired median gap | **paired median** | peptide-clustered 95% CI |
+|---|---|---|---|
+| conf_abrupt1 vs pretrained, top-1 | -0.121 | **-0.069** | [-0.118, +0.026] |
+| conf_abrupt1 vs pretrained, mean-of-3 | -0.107 | **-0.055** | [-0.107, +0.006] |
+| conf_abrupt1b vs pretrained, top-1 | -0.148 | **-0.032** | [-0.089, +0.040] |
+| conf_abrupt1b vs pretrained, mean-of-3 | -0.127 | **-0.034** | [-0.126, +0.005] |
+
+(20000 bootstrap draws, peptides as the resampling unit, 72 peptide clusters over
+99 records.) The honest paired effect is **0.03 to 0.07 A**, which is *below* the
+0.083 A rerun shift rather than one-to-one-and-a-half times it. The conclusion
+is unchanged and strengthened: **matches, does not beat**, now by an independent
+route from `RESULT_triage.md`'s cluster bootstrap. Quote the paired figure.
 
 **2. The fine-tune is markedly more consistent than pretrained.** Per-record
-median \|Δ\| is 0.064 A against 0.162 A, and the worst record moves 0.619 A
-against 4.211 A. That is a ~2.5x reduction in run-to-run variability, measured
-over 99 records and two independent runs.
+median |Δ| is 0.064 A against 0.162 A, and the worst record moves 0.619 A
+against 4.211 A: a **2.5x** reduction on absolute |Δ| (median 2.52x, mean 3.15x,
+top-1 median 2.13x), over 99 records and two independent runs. Not driven by the
+worst record -- dropping 7wj3 (|Δ| = 4.211) moves the pretrained mean only 0.324
+to 0.285, and the quartiles shift wholesale (q25/q75/q90 = 0.068/0.310/0.671
+against 0.027/0.124/0.240).
+
+**But 2.5x is partly a scale effect.** The fine-tune's errors are smaller to
+begin with (top-1 median 0.698 against 1.055) and rerun noise scales with error.
+Normalising each |Δ| by that record's own local mean, the ratio is **1.60x**.
+Quote both: 2.5x on absolute |Δ|, 1.6x once normalised for scale. The direction
+survives either way; the magnitude does not.
 
 This is the defensible, set-wide version of a claim that was made and withdrawn
 earlier on a single record. `RESULT_basin_collapse.md` reported that
@@ -70,6 +89,30 @@ reading is that **fine-tuning sharpened the output distribution without moving
 its centre measurably closer to the truth.** More consistent, not more accurate.
 That is one sentence, it rests on n=99 rather than n=3, and it is the most
 defensible thing in this project right now.
+
+## 3. The result that was buried: at matched depth, the fine-tune does beat pretrained
+
+`conf_pre` is pretrained run single-sequence; `conf_abrupt1` is an MSA-free
+fine-tune. Comparing those two is the apples-to-apples comparison, and it is the
+only one in this project whose CI excludes zero:
+
+| comparison | paired median | records better | peptide-clustered 95% CI |
+|---|---|---|---|
+| conf_abrupt1 - conf_pre, top-1 | **-0.175** | 69/99 | [-0.464, -0.070] **excludes 0** |
+| conf_abrupt1 - conf_pre, mean-of-3 | **-0.261** | 78/99 | [-0.497, -0.113] **excludes 0** |
+| conf_abrupt1b - conf_pre, top-1 | -0.162 | 71/99 | [-0.576, -0.111] **excludes 0** |
+| conf_abrupt1b - conf_pre, mean-of-3 | -0.277 | 75/99 | [-0.480, -0.118] **excludes 0** |
+
+It replicates across both runs of each checkpoint. **This is the strongest
+quantitative claim available here and it had been left out**, because attention
+was on the comparison against full-MSA pretrained, where the answer is "matches".
+Both are true and they are different questions: fine-tuning buys 0.17-0.26 A at
+equal alignment depth, and that gain is about the size of what a full MSA would
+have bought pretrained -- which is why the two end up level.
+
+**Caveat:** this rests on `conf_abrupt1` also being single-sequence, which is
+*not* recorded anywhere (see below). If it ran with a full alignment the
+comparison is confounded and this table is void. Settle that before quoting it.
 
 ## Why this is an upper bound, not a clean measurement
 
@@ -93,9 +136,16 @@ effect inside a few multiples of it -- and it does not touch point 2, where the
 *comparison between* checkpoints of their own self-consistency is what carries
 the result.
 
-Settling it needs the submit commands for jobs 3625664, 3625699, 3625709 and
+Settling it needs the submit commands for jobs 3625696, 3625699, 3625709 and
 3635665. Those are in the shell history or the sbatch wrapper invocations, not
-in the logs.
+in the logs. `ls6_unfrozen.slurm:116` echoes only the torchrun line, and no run
+directory holds a config snapshot, so the logs cannot answer it.
+
+Note on job ids: three jobs targeted `conf_abrupt1`. 3625664 **failed** after
+3:19 (14-line log ending `!! conf_abrupt1 failed`), 3625679 ran but its
+`structure_dump` failed on every record, and **3625696** is the producer -- it
+ran 05:06:05-05:24:48 and the dumps are stamped 05:10:05-05:10:35, inside that
+window. `ls6_eval_val99.slurm:58` does `rm -rf "$out"`, so the last writer wins.
 
 ## What to run
 

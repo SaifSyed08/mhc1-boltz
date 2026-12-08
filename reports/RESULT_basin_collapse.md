@@ -9,10 +9,18 @@ residuals are reported and the code refuses any fit worse than 3.0 A.
 
 Scripts: `scripts/conditioning_test.py`, `scripts/basin_collapse.py`.
 
-**Checkpoint provenance.** `conf_pre` is **pretrained Boltz-1 evaluated
-single-sequence** (`data.max_seqs=1`) with the confidence head on, job 3625699 --
-documented in `scripts/confidence_test.py:8-12` and corroborated by
-`ls6_eval_val99.slurm:62`. So "stock pretrained" below means stock weights with
+**Checkpoint provenance.** `conf_pre` is pretrained Boltz-1 with the confidence
+head on, job 3625699 (verified: it is the only completed `conf_pre` job, and it
+is the only dump carrying per-sample `pep_plddt`/`pep_pde`). It is **very
+probably** evaluated single-sequence (`data.max_seqs=1`), but that part is **not
+verified**: the only source is `scripts/confidence_test.py:8-12`, which is our
+own prose asserting it, and `ls6_eval_val99.slurm:62` -- cited here in an
+earlier version -- is about the confidence head, not alignment depth (the depth
+knob is lines 59-60). `ls6_unfrozen.slurm:116` never echoes `EXTRA_ARGS` and no
+run directory holds a config snapshot. The numeric support is strong: 1.134 A
+matches 1.119 A on record for pretrained query-only (`RESULT_seed2.md:172`)
+against 0.847 A for full MSA (`RESULT_round6.md:21`). See
+`RESULT_run_to_run.md` for the same caveat. So "stock pretrained" below means stock weights with
 no alignment, which is the correct baseline for an MSA-free fine-tune. The
 separate `pretrained` dump is the same weights with a full MSA and scores 0.819
 against 1.055 top-1 median. `conf_abrupt1` and `conf_abrupt1b` are both
@@ -161,9 +169,15 @@ Deposited chain counts against model input (`n_protein_chains` in the metrics):
 | 7OW5 | 8 | yes (203 + 246 res) | **3** |
 
 The TCR chains carry `valid: false` in the manifest and never reach the model.
-So **within each KRAS family the model input is identical** -- same peptide
-sequence, same allele cluster, same three chains. The entries differ only in a
-TCR that the model never sees.
+So within each KRAS family the model input is **effectively** identical -- same
+peptide sequence, same allele cluster, same three chains -- and the entries
+differ only in a TCR the model never sees.
+
+One correction: "identical" is exact for the **G12D** family (7OW4/7OW6/7PB2,
+heavy chain 276 residues in all three) but not for the **wild-type** pair --
+7OW3's heavy chain is **275** residues against 7OW5's 276, one C-terminal
+residue short. Irrelevant to peptide conformation, but the blanket word was
+wrong.
 
 Predicting one conformation from one input is therefore **correct behaviour,
 not collapse.** The "penalty" I tabulated for those rows is an irreducible
