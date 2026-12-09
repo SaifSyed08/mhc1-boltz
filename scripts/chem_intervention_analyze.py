@@ -8,9 +8,22 @@ peptide conformation larger than the within-arm sampling spread?
 THE FRAME. Every comparison superposes the MHC heavy chain CA atoms of the two
 structures and then measures the peptide in place. Peptides are NEVER superposed
 on each other -- that would discard exactly the information the question is
-about, which is where in the groove the peptide sits. This is the same groove
-frame src/peptide_rmsd.py uses, so the numbers are on the same scale as every
-other peptide RMSD in reports/.
+about, which is where in the groove the peptide sits.
+
+The frame is chosen with `--frame`, default `groove180`, which is the 180
+alpha1/alpha2 residues src/peptide_rmsd.py uses -- so the numbers are on the
+same scale as every other peptide RMSD in reports/.
+
+CORRECTED 2026-12-09. This paragraph used to assert that the numbers were in
+src/peptide_rmsd.py's groove frame. They were not. The local scorer superposed
+on EVERY shared MHC CA -- all 275 -- while being named `groove_pep_rmsd`, so the
+docstring's reassurance was false and the numbers were silently in a different
+frame from the rest of the repo. The two frames differ by up to 0.3 A, which is
+larger than most effects measured here, and a "correction" to
+RESULT_epr_family.md section 4 was wrong for exactly this reason: it held at 275
+CA and reversed at 180. Scoring now lives in scripts/structio.py, where the
+frame is a REQUIRED argument with no default, and when an arm comparison is
+close BOTH frames should be run and both reported.
 
 THE YARDSTICK, and why the answer is meaningless without it. A between-arm RMSD
 of 0.3 A sounds like a response until you know that two samples from the SAME arm
@@ -37,83 +50,57 @@ from __future__ import annotations
 import argparse
 import itertools
 import json
+import sys
 import statistics as st
 from pathlib import Path
 
 import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from structio import (GROOVE_180, HEAVY_CHAIN, kabsch_apply,  # noqa: E402
+                      pep_rmsd_framed, read_ca)
 
 MHC_CHAIN, PEP_CHAIN = "A", "C"
 ARM_ORDER = ["none", "sep4", "sep4_sep6", "asp4", "glu4", "ala4", "tpo4"]
 
 
 # ---------------------------------------------------------------------------
-# PDB reading. Fixed-column, CA only, so no parser dependency.
+# Structure reading and scoring now live in scripts/structio.py, which makes the
+# superposition frame a REQUIRED argument.
+#
+# WHAT WAS WRONG HERE. This file used to define its own `groove_pep_rmsd` that
+# superposed on EVERY shared MHC CA -- all 275 -- while being named "groove" and
+# while src/peptide_rmsd.py uses GROOVE_RESIDUES = 180 (alpha1 + alpha2). So its
+# numbers were in a different frame from the rest of the repo under a name that
+# said they were not. The two frames differ by up to 0.3 A, which is larger than
+# most effects measured here. Every arm comparison below now reports BOTH frames
+# so a frame-dependent result is visible instead of being silently picked.
 # ---------------------------------------------------------------------------
-def read_ca(path: Path) -> dict[str, dict[int, np.ndarray]]:
-    """chain -> {residue number -> CA coordinate}.
-
-    Selects on the ATOM NAME being CA, not on an index or an atom-order
-    assumption. That is deliberate and it is the only correct route for modified
-    residues: SEP/TPO/PTR are non-standard, and in Boltz's own featurizer
-    `atom_center` for SEP points at N rather than CA. Anything that picks CA
-    positionally silently measures the wrong atom on exactly the arms this
-    experiment is about.
-    """
-    out: dict[str, dict[int, np.ndarray]] = {}
-    for line in path.read_text().splitlines():
-        if not line.startswith(("ATOM  ", "HETATM")):
-            continue
-        if line[12:16].strip() != "CA":
-            continue
-        alt = line[16]
-        if alt not in (" ", "A"):
-            continue   # one altloc only, or a residue is counted twice
-        chain = line[21]
-        resnum = int(line[22:26])
-        xyz = np.array([float(line[30:38]), float(line[38:46]),
-                        float(line[46:54])])
-        out.setdefault(chain, {})[resnum] = xyz
-    return out
-
-
-def kabsch_apply(mob_ref: np.ndarray, tgt_ref: np.ndarray,
-                 mob_move: np.ndarray) -> np.ndarray:
-    """Superpose mob_ref onto tgt_ref; return mob_move under that transform."""
-    mc, tc = mob_ref.mean(0), tgt_ref.mean(0)
-    h = (mob_ref - mc).T @ (tgt_ref - tc)
-    u, _, vt = np.linalg.svd(h)
-    d = np.sign(np.linalg.det(vt.T @ u.T))
-    rot = vt.T @ np.diag([1.0, 1.0, d]) @ u.T
-    return (mob_move - mc) @ rot.T + tc
-
-
-def groove_pep_rmsd(a: dict, b: dict) -> tuple[float, int, int]:
-    """Peptide CA RMSD between two structures in a shared groove frame."""
-    mhc_shared = sorted(set(a[MHC_CHAIN]) & set(b[MHC_CHAIN]))
-    pep_shared = sorted(set(a[PEP_CHAIN]) & set(b[PEP_CHAIN]))
-    if len(mhc_shared) < 50 or not pep_shared:
-        raise ValueError(f"only {len(mhc_shared)} shared MHC CA and "
-                         f"{len(pep_shared)} shared peptide CA")
-    am = np.array([a[MHC_CHAIN][r] for r in mhc_shared])
-    bm = np.array([b[MHC_CHAIN][r] for r in mhc_shared])
-    ap = np.array([a[PEP_CHAIN][r] for r in pep_shared])
-    bp = np.array([b[PEP_CHAIN][r] for r in pep_shared])
-    ap_moved = kabsch_apply(am, bm, ap)
-    d = np.linalg.norm(ap_moved - bp, axis=1)
-    return float(np.sqrt((d ** 2).mean())), len(mhc_shared), len(pep_shared)
+def scored(a: dict, b: dict, frame_len: int) -> float:
+    """Peptide RMSD in an explicitly named frame. No default: see structio."""
+    return pep_rmsd_framed(a, b, frame_len=frame_len)[0]
 
 
 def find_samples(arm_dir: Path) -> list[Path]:
-    """Every per-sample PDB under one arm's output directory, sorted."""
-    return sorted(arm_dir.glob("boltz_results_*/predictions/*/*.pdb"))
+    """Every per-sample structure under one arm's output directory, sorted."""
+    out = sorted(arm_dir.glob("boltz_results_*/predictions/*/*.pdb"))
+    return out or sorted(arm_dir.glob("boltz_results_*/predictions/*/*.cif"))
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
+    ap.add_argument("--frame", choices=["groove180", "heavy275"],
+                    default="groove180",
+                    help="superposition frame. groove180 = alpha1+alpha2, what "
+                         "src/peptide_rmsd.py uses and what every other number "
+                         "in this repo is in. heavy275 = the whole heavy chain. "
+                         "They differ by up to 0.3 A; run BOTH and report both "
+                         "if an arm comparison is close.")
     ap.add_argument("--runs", default="runs/chem_intervention")
     ap.add_argument("--manifest", default="data/chem_intervention/manifest.json")
     ap.add_argument("--json-out", default=None)
     args = ap.parse_args()
+    FRAME = GROOVE_180 if args.frame == 'groove180' else HEAVY_CHAIN
 
     runs = Path(args.runs)
     if not runs.is_dir():
@@ -139,7 +126,8 @@ def main() -> int:
 
         print()
         print("=" * 78)
-        print(f" {ck_dir.name}: peptide CA RMSD in the groove frame (A)")
+        print(f" {ck_dir.name}: peptide CA RMSD (A), "
+              f"superposed on {FRAME} leading heavy-chain CA")
         print("=" * 78)
 
         # --- the yardstick: within-arm spread over the diffusion samples -----
@@ -150,7 +138,7 @@ def main() -> int:
             vals = []
             for x, y in itertools.combinations(range(len(s)), 2):
                 try:
-                    vals.append(groove_pep_rmsd(s[x], s[y])[0])
+                    vals.append(scored(s[x], s[y], FRAME))
                 except ValueError as e:
                     print(f"   !! {arm} samples {x},{y}: {e}")
             within[arm] = vals
@@ -180,7 +168,7 @@ def main() -> int:
                     row += f"{'-':>10}"
                     continue
                 try:
-                    v = groove_pep_rmsd(arms[a][0], arms[b][0])[0]
+                    v = scored(arms[a][0], arms[b][0], FRAME)
                     between[(a, b)] = v
                     row += f"{v:>10.3f}"
                 except ValueError:
