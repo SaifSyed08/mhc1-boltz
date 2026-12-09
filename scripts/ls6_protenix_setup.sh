@@ -25,31 +25,44 @@ fi
 VENV="$REPO/.venv-protenix"
 MODELS="$REPO/data/assets/protenix"
 
-echo "=== 1. virtualenv (separate from .venv-ls6, on purpose) ==="
-# Protenix needs Python >= 3.11 (the git checkout asks for >= 3.11, the wheel
-# >= 3.10). LS6's default `python3` and its python3/3.9.7 module are BOTH too
-# old, and `module load python3/3.9` -- which this script used to do -- fails
-# with "Package 'protenix' requires a different Python: 3.9.7 not in '>=3.10'".
-# The usable one is `python/3.12.11`, which is also what .venv-ls6 was built
-# from (its site-packages live under python3.12). Load it by exact name rather
-# than a prefix, so a module-path change cannot silently pick 3.9 again.
-module load python/3.12.11 2>/dev/null || module load python3/3.12 2>/dev/null || true
+echo "=== 1. environment ==="
+# USE THE REPO'S OWN ENV SCRIPT. scripts/ls6_env.sh already loads cuda/12.8 and
+# python/3.12.11, which is exactly what is needed here, and I had reimplemented
+# both by hand and got them wrong twice: first `module load python3/3.9`, which
+# cannot install protenix at all, and then no CUDA at all, which makes the
+# protenix CLI die on "CUDA_HOME environment variable is not set" because torch
+# resolves its CUDA extensions at import time.
+# shellcheck disable=SC1091
+source "$REPO/scripts/ls6_env.sh" >/dev/null 2>&1 || true
+
+# CUDA_HOME is not exported by the module, and torch.utils.cpp_extension needs
+# it by name. Derive it from nvcc so it tracks whichever cuda module loaded.
+if [ -z "${CUDA_HOME:-}" ]; then
+    _nvcc="$(command -v nvcc 2>/dev/null)"
+    if [ -n "$_nvcc" ]; then
+        CUDA_HOME="$(dirname "$(dirname "$_nvcc")")"
+    elif [ -d /opt/apps/cuda/12.8 ]; then
+        CUDA_HOME=/opt/apps/cuda/12.8
+    fi
+    export CUDA_HOME
+fi
+echo "  CUDA_HOME: ${CUDA_HOME:-UNSET}"
+
 PY_BIN="$(command -v python3.12 || command -v python3)"
 PY_VER="$("$PY_BIN" -c 'import sys;print("%d.%d"%sys.version_info[:2])')"
-echo "  python: $PY_BIN ($PY_VER)"
+echo "  python:    $PY_BIN ($PY_VER)"
 case "$PY_VER" in
     3.1[1-9]|3.[2-9]*) : ;;
     *) echo "!! need Python >= 3.11 for protenix, found $PY_VER."
-       echo "!! available modules:"; module avail python 2>&1 | grep -oE "python3?/[0-9.]+" | sort -u | sed 's/^/!!   /'
+       module avail python 2>&1 | grep -oE "python3?/[0-9.]+" | sort -u | sed 's/^/!!   /'
        exit 1 ;;
 esac
-# "The directory exists" is NOT the same as "the venv works". The first run of
-# this script built .venv-protenix against python3/3.9.7; once that module was
-# swapped for python/3.12.11 the venv's own interpreter died with
-#   error while loading shared libraries: libpython3.9.so.1.0
-# and because the old check only tested -d, the script happily reused the
-# corpse and every pip call failed. So probe the interpreter and rebuild when it
-# cannot run or is the wrong version.
+
+echo "=== 2. virtualenv (separate from .venv-ls6, on purpose) ==="
+# "The directory exists" is NOT the same as "the venv works": the first run
+# built this against python 3.9, and once the module changed its own interpreter
+# died with "error while loading shared libraries: libpython3.9.so.1.0" while a
+# -d test still passed. Probe the interpreter and rebuild if it is broken.
 venv_ok=0
 if [ -x "$VENV/bin/python" ]; then
     vv="$("$VENV/bin/python" -c 'import sys;print("%d.%d"%sys.version_info[:2])' 2>/dev/null)" || vv=""
@@ -68,7 +81,7 @@ fi
 source "$VENV/bin/activate"
 python -m pip install -q --upgrade pip
 
-echo "=== 2. protenix ==="
+echo "=== 3. protenix ==="
 if ! python -c "import protenix" 2>/dev/null; then
     pip install -q protenix || {
         echo "!! pip install protenix failed; falling back to a git checkout"
@@ -79,7 +92,7 @@ fi
 python -c "import protenix, torch; print('  protenix OK | torch', torch.__version__)" \
     || { echo "!! protenix imports but torch is broken"; exit 1; }
 
-echo "=== 3. the CLI actually resolves ==="
+echo "=== 4. the CLI actually resolves ==="
 # Learned the hard way: an importable package does not mean a working CLI.
 # boltz.main imported fine as a module path while `boltz predict` died on three
 # missing import-time dependencies, once per arm, inside a queued job.
@@ -90,7 +103,7 @@ if ! protenix --help >/dev/null 2>&1; then
 fi
 echo "  protenix CLI OK"
 
-echo "=== 4. weights, pre-staged while we still have a network ==="
+echo "=== 5. weights, pre-staged while we still have a network ==="
 mkdir -p "$MODELS"
 # Protenix downloads checkpoints on first use. Force that here, on the login
 # node, by running one tiny prediction with a throwaway output directory.
@@ -99,7 +112,7 @@ echo "  model dir: $MODELS"
 echo "  (first prediction downloads the checkpoint; this is the slow step)"
 du -sh "$MODELS" 2>/dev/null || true
 
-echo "=== 5. inputs ==="
+echo "=== 6. inputs ==="
 python3 -I scripts/protenix_build_inputs.py --out runs/protenix/inputs || {
     echo "!! input build failed"; exit 1; }
 

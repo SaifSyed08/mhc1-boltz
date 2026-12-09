@@ -29,8 +29,17 @@ REPO="$WORK/mhc1-boltz"
 cd "$REPO" || exit 1
 VENV="$REPO/.venv-protenix"
 # shellcheck disable=SC1091
+source "$REPO/scripts/ls6_env.sh" >/dev/null 2>&1 || true
 source "$VENV/bin/activate" || { echo "!! no $VENV -- run scripts/ls6_protenix_setup.sh on a LOGIN node first"; exit 1; }
 export PROTENIX_MODEL_DIR="$REPO/data/assets/protenix"
+# torch resolves its CUDA extensions at import time and needs CUDA_HOME by name.
+if [ -z "${CUDA_HOME:-}" ]; then
+    _nvcc="$(command -v nvcc 2>/dev/null)"
+    [ -n "$_nvcc" ] && CUDA_HOME="$(dirname "$(dirname "$_nvcc")")"
+    [ -z "${CUDA_HOME:-}" ] && [ -d /opt/apps/cuda/12.8 ] && CUDA_HOME=/opt/apps/cuda/12.8
+    export CUDA_HOME
+fi
+echo "CUDA_HOME=${CUDA_HOME:-UNSET}"
 
 echo "=== preflight ==="
 # Fail fast and once, rather than once per job inside the run loop.
