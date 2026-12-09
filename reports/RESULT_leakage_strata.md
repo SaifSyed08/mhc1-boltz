@@ -89,16 +89,34 @@ MSA-using pretrained model rather than beating it.
 stratum for the fine-tune, on both comparisons** — only −6.5% at matched depth,
 and **60.5% worse** than pretrained-with-MSA (0.9924 → 1.5931 Å).
 
-n=7, so this is not a result. But it is the *opposite* of what memorisation
-predicts, and it is consistent across two independent run pairs, so it is worth
-chasing rather than ignoring. Two candidate explanations, untested:
+**RESOLVED 2026-12-09: it is one deposition group, so the anomaly is not a
+result and should not be mentioned.** Explanation 2 below was correct.
+
+| record | deposited | peptide | matching training records |
+|---|---|---|---|
+| 7R7V | 2021-06-25 | `QASQEVKNW` | 5im7 |
+| 7R7X | 2021-06-25 | `QASQEVKNW` | 5im7 |
+| 7R80 | 2021-06-25 | `QASQEVKNW` | 5im7 |
+| 7R7W | 2021-06-25 | `QATQEVKNW` | 5inc |
+| 7R7Y | 2021-06-25 | `QATQEVKNW` | 5inc |
+| 7WBG | 2021-12-16 | `RRREQTDY` | 6lhf, 6lhh |
+| 7DZN | 2021-01-25 | `TPQDLNTML` | 4u1h |
+
+**Five of the seven are a single deposition group** — same date, and two peptides
+differing at one position (S→T). Only 4 distinct peptides across the 7 records,
+so the effective n is about 3, not 7. Nothing can be concluded and the stratum
+should simply be reported as too small.
+
+Not the EPR family and not the Zhao family, so the specific worry that prompted
+the check (that it was EPR again) was wrong — but the general worry, that one
+family was driving it, was right.
+
+The two candidate explanations were:
 
 1. Those records may be where pretrained-with-MSA is already near the floor
-   (0.9924 Å is close to the 0.450 Å floor's neighbourhood) and the fine-tune's
-   single-sequence regime cannot match a deep MSA on an easy target.
-2. They may be dominated by one family. Given that 7 of the 26 same-groove floor
-   records are the EPR family, that is worth checking before anything is made of
-   it.
+   (0.9924 Å) and the fine-tune's single-sequence regime cannot match a deep MSA
+   on an easy target. **Still possible, now untestable at this n.**
+2. They may be dominated by one family. **Confirmed — this is the answer.**
 
 ## 5. What this licenses
 
