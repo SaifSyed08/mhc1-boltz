@@ -26,9 +26,25 @@ VENV="$REPO/.venv-protenix"
 MODELS="$REPO/data/assets/protenix"
 
 echo "=== 1. virtualenv (separate from .venv-ls6, on purpose) ==="
-module load python3/3.9 2>/dev/null || true
+# Protenix needs Python >= 3.11 (the git checkout asks for >= 3.11, the wheel
+# >= 3.10). LS6's default `python3` and its python3/3.9.7 module are BOTH too
+# old, and `module load python3/3.9` -- which this script used to do -- fails
+# with "Package 'protenix' requires a different Python: 3.9.7 not in '>=3.10'".
+# The usable one is `python/3.12.11`, which is also what .venv-ls6 was built
+# from (its site-packages live under python3.12). Load it by exact name rather
+# than a prefix, so a module-path change cannot silently pick 3.9 again.
+module load python/3.12.11 2>/dev/null || module load python3/3.12 2>/dev/null || true
+PY_BIN="$(command -v python3.12 || command -v python3)"
+PY_VER="$("$PY_BIN" -c 'import sys;print("%d.%d"%sys.version_info[:2])')"
+echo "  python: $PY_BIN ($PY_VER)"
+case "$PY_VER" in
+    3.1[1-9]|3.[2-9]*) : ;;
+    *) echo "!! need Python >= 3.11 for protenix, found $PY_VER."
+       echo "!! available modules:"; module avail python 2>&1 | grep -oE "python3?/[0-9.]+" | sort -u | sed 's/^/!!   /'
+       exit 1 ;;
+esac
 if [ ! -d "$VENV" ]; then
-    python3 -m venv "$VENV" || { echo "!! venv creation failed"; exit 1; }
+    "$PY_BIN" -m venv "$VENV" || { echo "!! venv creation failed"; exit 1; }
 fi
 # shellcheck disable=SC1091
 source "$VENV/bin/activate"
