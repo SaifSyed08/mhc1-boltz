@@ -96,12 +96,15 @@ echo "=== 4. the CLI actually resolves ==="
 # Learned the hard way: an importable package does not mean a working CLI.
 # boltz.main imported fine as a module path while `boltz predict` died on three
 # missing import-time dependencies, once per arm, inside a queued job.
-if ! protenix --help >/dev/null 2>&1; then
-    echo "!! the protenix CLI does not run. error:"
-    protenix --help 2>&1 | tail -5
+# Check the SUBCOMMAND, not just the CLI: `protenix --help` succeeds even
+# when the subcommand name is wrong, which is how I shipped `protenix predict`
+# (the command is `pred`) through a setup that reported "CLI OK".
+if ! protenix pred --help >/dev/null 2>&1; then
+    echo "!! `protenix pred` does not run. error:"
+    protenix pred --help 2>&1 | tail -6
     exit 1
 fi
-echo "  protenix CLI OK"
+echo "  protenix pred OK"
 
 echo "=== 5. weights, pre-staged while we still have a network ==="
 mkdir -p "$MODELS"
@@ -125,7 +128,7 @@ NOTE the two things that will bite:
   * the first run under sbatch must NOT need to download anything. If step 4
     printed an empty model dir, run one prediction here on the login node first:
         source .venv-protenix/bin/activate
-        protenix predict -i runs/protenix/inputs/zhao.json \
+        protenix pred -i runs/protenix/inputs/zhao.json \
             -o /tmp/px_warm --use_msa false --seeds 1 --sample 1 --step 20
     and confirm the checkpoint lands under data/assets/protenix.
   * --use_msa false is required, not a preference. Protenix pulls MSAs from the

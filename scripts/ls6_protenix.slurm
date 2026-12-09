@@ -43,8 +43,8 @@ echo "CUDA_HOME=${CUDA_HOME:-UNSET}"
 
 echo "=== preflight ==="
 # Fail fast and once, rather than once per job inside the run loop.
-if ! protenix --help >/dev/null 2>&1; then
-    echo "!! protenix CLI will not run:"; protenix --help 2>&1 | tail -5; exit 1
+if ! protenix pred --help >/dev/null 2>&1; then
+    echo "!! protenix pred will not run:"; protenix pred --help 2>&1 | tail -6; exit 1
 fi
 for f in runs/protenix/inputs/zhao.json runs/protenix/inputs/epr.json; do
     [ -s "$f" ] || { echo "!! missing input $f -- run the setup script"; exit 1; }
@@ -76,7 +76,7 @@ for model in $MODELS; do
     echo "=============================================================="
     echo " $model / $fam   seeds=$SEEDS samples=$NSAMPLE steps=$NSTEP"
     echo "=============================================================="
-    protenix predict \
+    protenix pred \
         -i "runs/protenix/inputs/${fam}.json" \
         -o "$out" \
         -n "$model" \
