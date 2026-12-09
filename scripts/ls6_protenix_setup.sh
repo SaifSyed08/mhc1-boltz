@@ -107,13 +107,29 @@ fi
 echo "  protenix pred OK"
 
 echo "=== 5. weights, pre-staged while we still have a network ==="
-mkdir -p "$MODELS"
-# Protenix downloads checkpoints on first use. Force that here, on the login
-# node, by running one tiny prediction with a throwaway output directory.
-export PROTENIX_MODEL_DIR="$MODELS"
-echo "  model dir: $MODELS"
-echo "  (first prediction downloads the checkpoint; this is the slow step)"
-du -sh "$MODELS" 2>/dev/null || true
+# Protenix downloads checkpoints on first use and caches them in
+# $HOME/checkpoint, NOT anywhere we can point it at: PROTENIX_MODEL_DIR has no
+# effect, which this script used to assume it did. Compute nodes have no
+# outbound network, so every checkpoint must be pulled HERE, on the login node,
+# by running one tiny prediction per model.
+CKPT_DIR="$HOME/checkpoint"
+echo "  cache: $CKPT_DIR"
+for model in protenix_base_default_v1.0.0 protenix_base_20250630_v1.0.0; do
+    if [ -s "$CKPT_DIR/${model}.pt" ]; then
+        echo "  have ${model}.pt ($(du -h "$CKPT_DIR/${model}.pt" | cut -f1))"
+        continue
+    fi
+    echo "  fetching ${model} (slow: ~1.5 GB)"
+    # Login nodes cap memory, so this tiny run may OOM in post-processing AFTER
+    # the download. That is fine -- we only need the .pt on disk.
+    protenix pred -i runs/protenix/inputs/zhao.json -o "$(mktemp -d)" \
+        -n "$model" --use_msa false -s 1 -e 1 -p 20 >/dev/null 2>&1 || true
+    if [ -s "$CKPT_DIR/${model}.pt" ]; then
+        echo "  got ${model}.pt ($(du -h "$CKPT_DIR/${model}.pt" | cut -f1))"
+    else
+        echo "  !! ${model}.pt did NOT land; the slurm preflight will reject this arm"
+    fi
+done
 
 echo "=== 6. inputs ==="
 python3 -I scripts/protenix_build_inputs.py --out runs/protenix/inputs || {
