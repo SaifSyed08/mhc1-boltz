@@ -43,8 +43,26 @@ case "$PY_VER" in
        echo "!! available modules:"; module avail python 2>&1 | grep -oE "python3?/[0-9.]+" | sort -u | sed 's/^/!!   /'
        exit 1 ;;
 esac
-if [ ! -d "$VENV" ]; then
+# "The directory exists" is NOT the same as "the venv works". The first run of
+# this script built .venv-protenix against python3/3.9.7; once that module was
+# swapped for python/3.12.11 the venv's own interpreter died with
+#   error while loading shared libraries: libpython3.9.so.1.0
+# and because the old check only tested -d, the script happily reused the
+# corpse and every pip call failed. So probe the interpreter and rebuild when it
+# cannot run or is the wrong version.
+venv_ok=0
+if [ -x "$VENV/bin/python" ]; then
+    vv="$("$VENV/bin/python" -c 'import sys;print("%d.%d"%sys.version_info[:2])' 2>/dev/null)" || vv=""
+    case "$vv" in
+        3.1[1-9]|3.[2-9]*) venv_ok=1; echo "  reusing existing venv (python $vv)" ;;
+        "") echo "  existing venv's interpreter will not run; rebuilding" ;;
+        *)  echo "  existing venv is python $vv, too old; rebuilding" ;;
+    esac
+fi
+if [ "$venv_ok" -ne 1 ]; then
+    rm -rf "$VENV"
     "$PY_BIN" -m venv "$VENV" || { echo "!! venv creation failed"; exit 1; }
+    echo "  created $VENV on python $PY_VER"
 fi
 # shellcheck disable=SC1091
 source "$VENV/bin/activate"
