@@ -31,7 +31,13 @@ VENV="$REPO/.venv-protenix"
 # shellcheck disable=SC1091
 source "$REPO/scripts/ls6_env.sh" >/dev/null 2>&1 || true
 source "$VENV/bin/activate" || { echo "!! no $VENV -- run scripts/ls6_protenix_setup.sh on a LOGIN node first"; exit 1; }
-export PROTENIX_MODEL_DIR="$REPO/data/assets/protenix"
+# Protenix IGNORES PROTENIX_MODEL_DIR and caches checkpoints in $HOME/checkpoint
+# (verified empirically: the warm-up left protenix_base_default_v1.0.0.pt there,
+# 1.48 GB, while the dir this used to point at stayed empty). Keeping the old
+# variable here would have made the preflight below check a path that is always
+# empty and reject a perfectly good run. $HOME is shared with the compute nodes,
+# so a login-node warm-up is visible here.
+CKPT_DIR="${PROTENIX_CKPT_DIR:-$HOME/checkpoint}"
 # torch resolves its CUDA extensions at import time and needs CUDA_HOME by name.
 if [ -z "${CUDA_HOME:-}" ]; then
     _nvcc="$(command -v nvcc 2>/dev/null)"
@@ -41,6 +47,8 @@ if [ -z "${CUDA_HOME:-}" ]; then
 fi
 echo "CUDA_HOME=${CUDA_HOME:-UNSET}"
 
+MODELS="${MODELS:-protenix_base_default_v1.0.0 protenix_base_20250630_v1.0.0}"
+
 echo "=== preflight ==="
 # Fail fast and once, rather than once per job inside the run loop.
 if ! protenix pred --help >/dev/null 2>&1; then
@@ -49,19 +57,26 @@ fi
 for f in runs/protenix/inputs/zhao.json runs/protenix/inputs/epr.json; do
     [ -s "$f" ] || { echo "!! missing input $f -- run the setup script"; exit 1; }
 done
-if [ ! -d "$PROTENIX_MODEL_DIR" ] || [ -z "$(ls -A "$PROTENIX_MODEL_DIR" 2>/dev/null)" ]; then
-    echo "!! $PROTENIX_MODEL_DIR is empty. Compute nodes have NO outbound"
-    echo "!! network, so the checkpoint cannot be fetched here. Warm it on a"
-    echo "!! login node first -- see the end of scripts/ls6_protenix_setup.sh."
-    exit 1
-fi
+# Check the EXACT checkpoint each arm will load, not merely that some directory
+# is non-empty. Compute nodes have no outbound network, so a checkpoint that is
+# missing here cannot be fetched and the arm would die after queueing.
+for model in ${MODELS:-protenix_base_default_v1.0.0 protenix_base_20250630_v1.0.0}; do
+    if [ ! -s "$CKPT_DIR/${model}.pt" ]; then
+        echo "!! missing $CKPT_DIR/${model}.pt"
+        echo "!! Compute nodes have NO outbound network, so this cannot be"
+        echo "!! fetched here. Warm it on a LOGIN node first:"
+        echo "!!   bash scripts/ls6_protenix_setup.sh"
+        echo "!! present in $CKPT_DIR:"; ls -1 "$CKPT_DIR" 2>/dev/null | sed 's/^/!!   /'
+        exit 1
+    fi
+    echo "  checkpoint OK: ${model}.pt ($(du -h "$CKPT_DIR/${model}.pt" | cut -f1))"
+done
 nvidia-smi --query-gpu=name,memory.total --format=csv,noheader || true
 echo "  preflight OK"
 
 SEEDS="${SEEDS:-1,2,3}"
 NSAMPLE="${NSAMPLE:-5}"
 NSTEP="${NSTEP:-200}"
-MODELS="${MODELS:-protenix_base_default_v1.0.0 protenix_base_20250630_v1.0.0}"
 
 rc_all=0
 for model in $MODELS; do
