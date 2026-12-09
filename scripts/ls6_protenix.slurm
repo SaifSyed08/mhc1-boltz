@@ -6,7 +6,7 @@
 #SBATCH -N 1
 #SBATCH -n 1
 #SBATCH -t 06:00:00
-#SBATCH -A CHE23010
+#SBATCH -A MCB26003                    # Kozakov group startup allocation -- the ONLY one on this account
 
 # The first non-Boltz arm of the three-model benchmark Ernest asked for.
 #
