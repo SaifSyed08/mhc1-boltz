@@ -1,0 +1,17 @@
+# Environment for the solvent-accessibility and interface-scoring analyses.
+#
+# This is pinned because load-bearing results depend on it: the P6 burial
+# figures in reports/RESULT_p6_per_deposit.md, the EPR same-chemistry control
+# in reports/RESULT_epr_p6_samestate.md (which is the deck's centrepiece), and
+# the truth-free interface features in scripts/interface_score.py.
+#
+# It previously existed only as an ad-hoc virtualenv in a scratch directory,
+# which a reboot or cleanup would have removed, taking the reproducibility of
+# those numbers with it. Recreate it with:
+#
+#   python3 -m venv .venv-sasa
+#   .venv-sasa/bin/python3 -m pip install -r requirements-sasa.txt
+#
+freesasa==2.2.1
+gemmi==0.7.5
+numpy==2.0.2
