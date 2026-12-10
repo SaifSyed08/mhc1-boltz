@@ -1,74 +1,189 @@
-# Pretrained Boltz-1 responds to substitution, not to phosphorylation
+# Boltz-1 discriminates among standard substitutions at P4 — but not phosphorylation, and it cannot build a phosphoserine
 
 Job 3661154. Scaffold **7CIQ**, peptide `RRFSRSPIRR`, position 4 varied across
 seven chemistries, 5 diffusion samples per arm, MSA-free, pretrained Boltz-1.
 
-This is the discriminating test for topic-3 question 3 -- *why* the model ignores
-phosphorylation. It needs no crystal: the scaffold and every arm share one
-peptide sequence, so nothing but the declared chemistry at P4 differs, and the
-comparison is prediction-to-prediction.
+**This report was substantially rewritten after an independent adversarial
+audit.** The four headline numbers reproduced exactly, from an independent
+parser, Kabsch and Horn-quaternion superposition. Three of the supporting
+claims did not survive, and the mechanism the audit found is stronger than the
+one this report originally argued. The history is kept in §6 rather than
+quietly removed.
 
-## The paired estimand, and why the first analysis was wrong
+## 1. The mechanism, which is the actual result
 
-`chem_intervention_analyze.py` compared the **first sample of each arm** against
-a yardstick pooled over 70 within-arm pairs, and concluded "the chemistry IS
-read." One draw against one draw is not comparable to a median over 70 pairs.
-That is the same estimand defect recorded in `AUDIT_estimand_sweep.md`.
+Boltz-1 has **33 residue token types**. `SEP`, `TPO` and `PTR` are in
+**neither** `const.tokens` **nor** `const.ref_atoms`:
 
-Redone paired: `--diffusion_samples 5` under one seed means sample *i* of every
-arm starts from the **same initial noise**, so distance(arm_X sample *i*,
-arm_Y sample *i*) holds the sampler fixed and isolates the chemistry. Five
-paired observations per arm pair instead of one.
+```
+n tokens: 33        n ref_atoms: 33
+  SEP  tokens=False ref_atoms=False      SER  tokens=True  ref_atoms=True
+  TPO  tokens=False ref_atoms=False      THR  tokens=True  ref_atoms=True
+  PTR  tokens=False ref_atoms=False      TYR  tokens=True  ref_atoms=True
+```
 
-Pooled within-arm yardstick: **median 0.433 A**, IQR 0.276-0.634, n=70.
+At `featurizer.py:741-776` the frame branch requires `res_type in
+const.ref_atoms`. A phosphoresidue therefore falls to the `else`:
+`idx_frame_a/b/c = 0,0,0` and **`mask_frame = False`**. It gets no residue-type
+token and no local frame. Only atom-level features carry the phosphate at all.
 
-## Result
+**A phosphoserine is not a residue to this model.** That is not an inference
+from a response curve; it is the vocabulary.
 
-| arm at P4 | what it tests | paired median vs `none` | x yardstick |
+## 2. Two independent observable consequences
+
+### (a) The model cannot build one
+
+Checked per arm over all 5 samples. Peptide-bond C(i)–N(i+1) lengths outside
+the physical 1.20–1.45 Å range:
+
+| arm | out-of-range bonds | spurious `OXT` on an *internal* residue | worst clash to next N |
 |---|---|---|---|
-| **sep4** | phosphoserine | **0.578 A** | 1.33x |
-| **asp4** | charge mimic, no phosphate | **0.582 A** | 1.34x |
-| **tpo4** | phosphothreonine | **0.558 A** | 1.29x |
-| **ala4** | plain substitution -- *the null* | **0.557 A** | 1.29x |
-| sep4_sep6 | two phosphates | 1.252 A | 2.89x |
-| glu4 | glutamate | 2.989 A | 6.90x |
+| none | **0** | — | — |
+| ala4 | **0** | — | — |
+| asp4 | **0** | — | — |
+| glu4 | **0** | — | — |
+| **sep4** | **3** (to 1.54 Å) | 5/5 samples | **1.81 Å** |
+| **tpo4** | **3** (1.16 and 1.57 Å) | 5/5 samples | **0.40 Å** |
+| **sep4_sep6** | **8 of 45** (1.10–1.72 Å) | 5/5 samples | 2.54 Å |
 
-**The four single-substitution arms agree to within 0.03 A.** Adding a
-phosphoserine moves the peptide exactly as much as swapping in an alanine.
-Alanine is the null -- small, neutral, no phosphate, no charge. Phosphothreonine,
-a different phosphate on a different backbone, gives the same number. Aspartate,
-which mimics the charge without the phosphate, gives the same number.
+Every phospho arm places a C-terminal carboxyl oxygen on an **internal**
+residue, in every sample, clashing with the following nitrogen — 0.40 Å in the
+worst case, which is essentially superimposed atoms. **Zero** non-phospho arm
+has a single out-of-range bond.
 
-**Reading.** The model registers that residue 4 changed identity and emits a
-generic ~0.56 A perturbation. It does not distinguish a phosphate from an
-alanine. That discriminates the mechanisms question 3 posed: this is
-**inadequate chemical conditioning** -- the chemistry is not informative to the
-model beyond "something changed" -- rather than a learned structural prior that
-would respond and then be overridden. A prior strong enough to override real
-conditioning would still have to *see* the phosphate first, and nothing here
-shows it does.
+This matters for the premise: "same peptide backbone everywhere, nothing
+differs but the declared chemistry" is **false for exactly the arms the claim
+is about**.
 
-## Two arms that are not evidence yet
+### (b) The CA response is indistinguishable from a plain swap
 
-**glu4 at 2.989 A is not credible as chemistry.** Aspartate and glutamate differ
-by one methylene, and asp4 gives 0.582 A. A 5x difference between them is not
-chemically sensible. glu4 also has the widest within-arm spread of any
-single-substitution arm (max 1.554 A), consistent with that arm finding a
-different peptide conformer rather than responding to glutamate. **Needs more
-samples before it is interpreted at all.**
+Arm-mean peptide conformations compared as 30-dim vectors in a common frame —
+an estimator that needs no pairing assumption. Null scale from within-arm
+scatter; p from a 20k-sample permutation test.
 
-**sep4_sep6 at 1.252 A is confounded by arity.** It is two phosphates, but it is
-also two substitutions. Without an `ala4_ala6` arm there is no way to tell
-"more phosphate, more response" from "more substitutions, more response." The
-control is cheap and has not been run.
+| contrast | ‖Δeffect‖ | null scale | ratio | p | cosine |
+|---|---|---|---|---|---|
+| sep4 vs ala4 | 0.293 Å | 0.195 | 1.5× | **0.20** | 0.834 |
+| tpo4 vs ala4 | 0.310 Å | 0.199 | 1.6× | **0.14** | 0.816 |
+| sep4 vs tpo4 | 0.161 Å | 0.218 | 0.7× | **0.80** | 0.940 |
+| **asp4 vs ala4** | **0.492 Å** | 0.163 | **3.0×** | **0.0039** | 0.550 |
+| sep4 vs asp4 | 0.400 Å | 0.185 | 2.2× | **0.025** | 0.648 |
+| **glu4 vs ala4** | **2.447 Å** | 0.316 | **7.8×** | **0.0083** | 0.796 |
+| sep4_sep6 vs ala4 | 0.839 Å | 0.258 | 3.3× | **0.0056** | 0.713 |
 
-## Scope
+The two phosphates are indistinguishable from the alanine swap and from each
+other. **Aspartate and glutamate are not.**
 
-One scaffold, one peptide, five samples per arm, **pretrained Boltz-1 only**.
-The fine-tuned arm produced nothing: `boltz predict` dies on our fine-tuned
-checkpoints with `KeyError: 'complex_plddt'`, so every number here is the
-pretrained model. Whether fine-tuning changes the picture is exactly the
-interesting follow-up and it is currently blocked, not answered.
+## 3. GLU is the positive control, not a problem
 
-The ala4 null is what makes this result say anything, and it was in the design
-from the start rather than added after the fact.
+This report originally withheld `glu4` as "not credible as chemistry". **That
+was wrong, and withholding it happened to protect the conclusion.**
+
+- All 25 none-vs-glu4 distances (2.595–3.221 Å) exceed **every** within-arm
+  value (max 1.554 Å). Complete separation.
+- Reproducible in 5/5 samples; confidence 0.9718 against none's 0.9768, so the
+  model is not flagging it as a failure.
+- It is a coherent alternative binding mode, not a broken structure: anchored
+  at P1–P2 (0.15, 0.19 Å) and P10, bulging in the middle (P5 5.11 Å).
+- GLU is a **standard** residue — in `ref_atoms` and `tokens`, fully framed.
+
+So `glu4` is the proof that **this design can detect a single substitution at
+P4, at 7.8× the null scale.** That is precisely what makes the phosphate null
+interpretable rather than vacuous. Without it, "the model reads nothing" is
+unfalsifiable; with it, the null is specific.
+
+The "widest internal spread" argument used to withhold it does not work: a
+median of 0.578 Å and max of 1.554 Å cannot explain a 2.85 Å effect. And "needs
+more samples" was backwards — 5/5 complete separation means more samples sharpen
+it, not remove it.
+
+## 4. What this licenses, and what it does not
+
+**Supported.** Boltz-1 does not represent phosphoresidues as residue types. It
+gives chemistry-specific structural responses to standard substitutions at P4
+(ASP p=0.004, GLU 7.8× null) and **fails to distinguish either phosphate from a
+plain alanine swap** (p=0.20, p=0.14). It also produces physically malformed
+geometry for exactly those residues. The honest framing is therefore **not**
+"the model ignores the phosphate" but **"the model is not given the phosphate as
+a residue and cannot even build it correctly."**
+
+**Refuted, and it was this report's own claim.** "The chemistry is not
+informative beyond *something changed*" and "a generic ~0.56 Å nudge" are
+**false**. A model emitting a generic substitution response cannot produce
+2.85 Å for GLU and 0.44 Å for SEP. The failure is specific to residues outside
+the token vocabulary.
+
+**Not established.** Whether fine-tuning repairs this. The fine-tuned arm
+produced nothing (items 9–11 of `UPSTREAM_PATCHES.md`). It is now queued.
+Note the sharper version of that question: if the token vocabulary has no SEP
+entry, fine-tuning cannot add one — it can only improve atom-level handling.
+That bears directly on how Phospho-Tune's gains should be read, and it is a
+question, not a finding.
+
+## 5. Scope and resolution, stated honestly
+
+One scaffold, one peptide, 5 samples per arm, **pretrained Boltz-1 only**.
+
+The design resolves differences of **≥0.18 Å** (MDE at n=5, α=0.05, 80% power,
+pooled paired SD 0.091 Å). Bootstrap 95% CIs on the four arm effects:
+SEP 0.44 [0.40, 0.56], TPO 0.47 [0.41, 0.61], ASP 0.51 [0.40, 0.62],
+ALA 0.53 [0.46, 0.64].
+
+**The "agree to within 0.03 Å" line is gone.** It was a median-of-5 artifact.
+Under an exact null, four identical arms produce a median spread of 0.096 Å, and
+P(spread ≤ 0.03 Å) = 0.028 — so 0.03 Å was a *lucky draw*, tighter than
+identical arms typically give, and quoting it overstated the design's precision
+by about 3×. On arm-mean effects the four span **0.094 Å**, not 0.03. The
+defensible statement is that they agree within the design's resolution.
+
+The design is **not** vacuously underpowered: if one arm were truly shifted by
+0.20 Å, P(all four medians landing within 0.03 Å) ≈ 0. And GLU's 7.8× detection
+settles it empirically.
+
+## 6. Three corrections to this report, kept on the record
+
+**The pairing rationale was false.** This report claimed sample *i* of every arm
+starts from the same initial noise, so pairing *i* to *i* holds the sampler
+fixed. Both halves are wrong. `writer.py:141` makes the filename suffix the
+**confidence rank**, not the generation index — verified: `confidence_score` is
+monotonically descending by file index in all 7 arms. And the initial noise is
+`randn` over a shape that includes the atom count, which differs per arm
+(3179–3190), so the RNG stream diverges; same `--seed` across separate `boltz
+predict` invocations does not give sample *i* the same draw. Empirically the
+pairing buys nothing: diagonal vs off-diagonal means of the 5×5 matrices are
+equal to three decimals, and the diagonal's mean rank is exactly chance (3.0/5)
+in 4 of 6 arms.
+
+The **numbers survive** — unpaired medians differ by ≤0.046 Å. The estimand is
+"rank-matched", not "common-noise". But the narrative "redoing it paired
+reversed the conclusion" was wrong about *why*: what changed the conclusion was
+replacing one draw with an average over five. Pairing contributed nothing.
+
+**Alanine is not a do-nothing null.** In `none`, SER4 OG hydrogen-bonds Arg62 —
+the P4 anchor — at 2.24 Å in 5/5 samples. `ala4` deletes that bond and leaves CB
+**2.75 Å** from the same guanidinium, inside C···N van der Waals. Its response
+is not even at residue 4 (0.08 Å) but downstream at residues 5–6 (0.86, 1.00 Å),
+consistent with losing the H-bond and letting the groove relax. So `sep4 ≈ ala4`
+means "two different perturbations of the Arg62 contact give similar CA
+displacement", not "the phosphate does nothing". ALA is the **minimal-substitution
+comparator**, not a null.
+
+**"ASP gives the same number" was true of the number and false of the
+structure.** ASP's response is significantly *different* from ALA's (0.492 Å,
+3.0× noise, p=0.0039, cosine 0.550) and from SEP's (p=0.025). The scalar
+magnitudes coincide; the responses do not. Quoting the magnitude as agreement
+was the error.
+
+## 7. What is still outstanding
+
+- `ala4_ala6` and `asp4_asp6` arity controls exist in
+  `chem_intervention_build.py` but have **not run**, so `sep4_sep6` stays
+  withheld. That withholding is correct.
+- The fine-tuned arm, queued.
+- `boltz predict` and the hydra validation path use **different diffusion
+  samplers** (`step_scale` 1.638 vs 1.0, plus four more parameters with no CLI
+  flag). No number in this report crosses that boundary — everything is
+  arm-vs-arm within one job, same binary, same checkpoint — but any future
+  comparison against this project's hydra numbers is invalid until the slurm
+  passes `--step_scale 1.0`.

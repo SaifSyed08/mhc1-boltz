@@ -141,8 +141,16 @@ for spec in "${CKPTS[@]}"; do
     for yaml in "$IN"/*.yaml; do
         arm=$(basename "$yaml" .yaml)
         dest="$OUT/${cname}/${arm}"
-        if compgen -G "$dest/boltz_results_*/predictions/*/*.pdb" >/dev/null; then
-            echo "== $cname/$arm: already done, skipping"; continue
+        # Count, do not just test for existence. The old guard tested for ANY
+        # .pdb, so an arm killed at the wall mid-write -- the writer emits the
+        # samples one at a time -- would be skipped as "already done" on the
+        # resume pass, silently mixing a k<SAMPLES arm into an analysis that
+        # pools arms. Found by audit before the n=20 rerun.
+        have=$(compgen -G "$dest/boltz_results_*/predictions/*/*.pdb" 2>/dev/null | wc -l | tr -d " ")
+        if [ "${have:-0}" -ge "$SAMPLES" ]; then
+            echo "== $cname/$arm: $have/$SAMPLES already there, skipping"; continue
+        elif [ "${have:-0}" -gt 0 ]; then
+            echo "== $cname/$arm: only $have/$SAMPLES present, REDOING"
         fi
         mkdir -p "$dest"
         echo
