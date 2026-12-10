@@ -29,6 +29,13 @@ cd "$REPO" || exit 1
 VENV="$REPO/.venv-mol1"
 # shellcheck disable=SC1091
 source "$REPO/scripts/ls6_env.sh" >/dev/null 2>&1 || true
+# Mol-1's bundled Fast LayerNorm CUDA extension does not build for sm80 under
+# torch 2.10.0+cu128, and the failure is at MODEL CONSTRUCTION, long before any
+# input is read -- jobs 3661087 and 3661353 both died there in ~3 minutes with
+# "Unable to load or build the Fast LayerNorm CUDA extension for sm80". The
+# error names its own fix.
+export LAYERNORM_TYPE=torch
+
 source "$VENV/bin/activate" || { echo "!! no $VENV -- run scripts/ls6_mol1_setup.sh on a LOGIN node first"; exit 1; }
 export MOL_ROOT_DIR="$REPO/data/assets/mol1"
 if [ -z "${CUDA_HOME:-}" ]; then
