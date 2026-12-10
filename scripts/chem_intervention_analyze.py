@@ -1,3 +1,18 @@
+"""SUPERSEDED -- see scripts/chem_effect_vectors.py.
+
+This script's between-arm table compares the FIRST SAMPLE of each arm against a
+yardstick pooled over 70 within-arm pairs: one draw against a median of seventy.
+On the n=5 data it concluded "the chemistry IS read", which the corrected
+estimand reverses. It also describes its pairing as holding the sampler noise
+common, which is false -- the filename suffix is the confidence RANK
+(writer.py:141), not the generation index, and the initial-noise tensor shape
+includes the per-arm atom count, so the RNG stream diverges between arms.
+
+Kept because its within-arm yardstick block is sound and because
+reports/RESULT_chem_intervention.md section 6 cites its output as the error it
+corrects. Do not use it to draw a conclusion.
+"""
+
 #!/usr/bin/env python3
 """Did changing the chemistry change the prediction? Groove-frame, arm vs arm.
 

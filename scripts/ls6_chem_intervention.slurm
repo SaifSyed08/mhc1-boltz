@@ -179,6 +179,6 @@ done
 echo
 echo "=============================================================="
 echo " finished: $(date)   rc=$rc_all"
-echo " analyse with: python3 scripts/chem_intervention_analyze.py"
+echo " analyse with: python3 -I scripts/chem_effect_vectors.py --root $OUT/pre"
 echo "=============================================================="
 exit $rc_all
