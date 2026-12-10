@@ -55,6 +55,15 @@ import gemmi
 STRUCT_DIR = pathlib.Path.home() / "work" / "structures"
 
 # (record, peptide chain, MHC heavy chain, b2m chain)
+# Families this can be pointed at. The Zhao set is the default; the EPR set is
+# the independent replication family (one 9-mer scaffold EPRSPSHSM, four
+# chemistries AT P4), where RESULT_epr_family.md finds the structural A/B split
+# sits at P6 and calls it unexplained. Measuring P6 burial there asks whether
+# that split is the same buried/exposed phenomenon seen in the Zhao family.
+FAMILIES = {
+    "zhao": ["7ciq", "7cir", "7dyn", "7cis"],
+    "epr":  ["7rzd", "7rzj", "7s79", "7s7d", "7s8f", "7s8a", "7s8e"],
+}
 RECORDS = [
     ("7ciq", "C", "A", "B"),
     ("7cir", "C", "A", "B"),
@@ -178,6 +187,12 @@ def burial(record, pep_chain, mhc_chains, position, probe, shared_only):
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--records",
+                    help="comma-separated PDB ids, or a family name: "
+                         + ", ".join(FAMILIES) + ". Default: the zhao family. "
+                         "Chains are assumed C/A/B, which holds for both "
+                         "families; a record with a different layout must be "
+                         "added to RECORDS explicitly.")
     ap.add_argument("--position", type=int, default=6,
                     help="peptide position, 1-based from the N terminus (default 6)")
     ap.add_argument("--probe", type=float, default=1.4,
@@ -193,6 +208,40 @@ def main():
                     help="every peptide position rather than one")
     args = ap.parse_args()
 
+    if args.records:
+        ids = FAMILIES.get(args.records.lower()) or [
+            r.strip().lower() for r in args.records.split(",") if r.strip()]
+    else:
+        ids = FAMILIES["zhao"]
+    # Resolve the AUTH chain ids from data/chain_selection.json rather than
+    # assuming C/A/B. In the EPR family four of the seven records put the
+    # peptide on auth chain E (7RZJ, 7S79, 7S7D, 7S8E), so the C assumption
+    # silently dropped them with "has no chain C".
+    by_id = {r[0]: r for r in RECORDS}
+    sel_path = pathlib.Path(__file__).resolve().parents[1] / "data" / "chain_selection.json"
+    sel = {}
+    if sel_path.exists():
+        import json as _json
+        sel = {k.lower(): v for k, v in _json.loads(sel_path.read_text()).items()}
+
+    def resolve(rid):
+        if rid in by_id:
+            return by_id[rid]
+        entry = sel.get(rid.lower())
+        if not entry:
+            return (rid, "C", "A", "B")
+        want = {"PEPTIDE": None, "MHC_I_HEAVY": None, "B2M": None}
+        for ch in entry.get("chains", []):
+            role = ch.get("role")
+            if role in want and want[role] is None:
+                auth = ch.get("rcsb_auth_asym_ids") or []
+                want[role] = auth[0] if auth else ch.get("auth_guess")
+        return (rid, want["PEPTIDE"] or "C",
+                     want["MHC_I_HEAVY"] or "A",
+                     want["B2M"] or "B")
+
+    records = [resolve(i) for i in ids]
+
     shared_only = not args.all_atom
     positions = range(1, 11) if args.all_positions else [args.position]
 
@@ -203,7 +252,7 @@ def main():
 
     for position in positions:
         rows = []
-        for record, pep, heavy, b2m in RECORDS:
+        for record, pep, heavy, b2m in records:
             mhc = [heavy] if args.no_b2m else [heavy, b2m]
             try:
                 rows.append(burial(record, pep, mhc, position, args.probe, shared_only))
