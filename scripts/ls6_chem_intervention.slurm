@@ -53,11 +53,18 @@
 # The failure is loud rather than silent, which is the better outcome: there
 # was never any garbage confidence to mistake for data.
 #
-# Fixed by --no_confidence_summary, our patch to boltz main.py (item 8 of
+# Fixed by --no_confidence_summary, our patch to boltz main.py (item 10 of
 # reports/UPSTREAM_PATCHES.md), passed ONLY for fine-tuned checkpoints so the
 # pretrained arm keeps its confidence and its sample ranking. The fine-tune
-# arms therefore have NO ranking -- use best-of-N or the paired estimand, never
-# "top-1", for those.
+# arms therefore have NO ranking -- use best-of-N, never "top-1", for those.
+#
+# THAT FLAG ALONE WAS NOT ENOUGH, found by audit before this job ran.
+# data/write/writer.py:76 read prediction["confidence_score"] unconditionally,
+# OUTSIDE any guard, so the flag merely moved the crash from
+# KeyError: 'complex_plddt' to KeyError: 'confidence_score' -- still after the
+# full diffusion, still zero files written. Both are now patched (items 10 and
+# 11 of reports/UPSTREAM_PATCHES.md). With confidence off, _model_N means
+# "Nth sample generated", NOT "Nth best".
 #
 # USAGE
 #   sbatch scripts/ls6_chem_intervention.slurm

@@ -12,7 +12,7 @@ reapply to a fresh checkout with
 `git -C boltz-src apply ../patches/boltz-v1.0.0-training-path.patch`. Item 2 is
 worked around in our own config and needs no source change.
 
-The patch touches **six** files: `scripts/train/train.py`,
+The patch touches **nine** files: `scripts/train/train.py`,
 `data/feature/featurizer.py`, `model/model.py`, `model/modules/diffusion.py`,
 `model/modules/trunk.py` and `model/optim/scheduler.py`.
 
@@ -337,7 +337,7 @@ where Boltz scored a harmful swap. A whole-copy swap of 7ndt or 7bh8 reads only
 
 ---
 
-## 7. `boltz predict` is hardcoded to an attention kernel it does not check for
+## 9. `boltz predict` is hardcoded to an attention kernel it does not check for
 
 **File:** `src/boltz/main.py`, `PairformerArgs` and `MSAModuleArgs`.
 
@@ -396,7 +396,7 @@ venv rather than `.venv-ls6`, and revert this default there.
 
 ---
 
-## 8. `boltz predict` cannot use a checkpoint whose confidence module was not trained
+## 10. `boltz predict` cannot use a checkpoint whose confidence module was not trained
 
 **File:** `src/boltz/main.py`, the `predict_args` dict.
 
@@ -447,3 +447,60 @@ passes it only for non-`pre` checkpoints.
 ranking at all. Any "top-1" or "top-ranked prediction" number for a fine-tune
 must come from the hydra validation path, which computes its own metrics, or
 from a paired/best-of-N estimand. It cannot come from `boltz predict`.
+
+---
+
+## 11. The structure writer reads the confidence score outside every guard
+
+**File:** `src/boltz/data/write/writer.py`, `BoltzWriter.write_on_batch_end`.
+
+As shipped, at line 76, before anything is written:
+
+```python
+# Get ranking
+argsort = torch.argsort(prediction["confidence_score"], descending=True)
+idx_to_rank = {idx.item(): rank for rank, idx in enumerate(argsort)}
+```
+
+`predict_step` sets `confidence_score` **only inside** the
+`write_confidence_summary` guard (`model.py:1196-1197`). So item 10's
+`--no_confidence_summary` flag, added to let fine-tuned checkpoints run at all,
+**did not work**: it moved the failure from `KeyError: 'complex_plddt'` at
+`model.py:1198` to `KeyError: 'confidence_score'` here. Later in the pipeline,
+still after the full diffusion, still **zero structures written** -- line 76 is
+upstream of line 141, which is the first line that writes a file.
+
+**This was caught by an independent audit while the jobs that would have hit it
+were still PENDING.** Had it run, the fine-tuned half of two jobs would have
+paid full diffusion cost for nine arms, twice, and produced nothing -- for the
+second time, with the fix believed to be in place. The lesson is specific: item
+10 was verified by checking that `boltz predict --help` showed the new flag.
+That tests that the flag exists, not that the run completes. The same mistake is
+recorded against the Protenix setup, five times.
+
+### The fix
+
+```python
+if "confidence_score" in prediction:
+    argsort = torch.argsort(prediction["confidence_score"], descending=True)
+    idx_to_rank = {idx.item(): rank for rank, idx in enumerate(argsort)}
+else:
+    idx_to_rank = {i: i for i in range(coords.shape[1])}
+```
+
+`coords` is `(1, N, atoms, 3)` after the `unsqueeze` at line 71, and `model_idx`
+runs over `range(coord.shape[0])` where `coord = coords[0]`, so
+`coords.shape[1]` is exactly the sample count and every key is covered.
+
+### The consequence that remains, and it changes how filenames must be read
+
+`idx_to_rank` is the **filename suffix** (`writer.py:141`, also 160, 200, 209,
+218). Normally `_model_0` is the confidence-ranked best. With confidence off,
+rank is the generation index, so **`_model_0` means "first sample generated",
+not "best scoring"**. Any analysis that treats `_model_0` as a top-1 pick is
+wrong for a fine-tune arm.
+
+This also corrects an assumption in `RESULT_chem_intervention.md`: because the
+suffix is normally the confidence *rank*, pairing "sample i" across arms pairs
+rank i to rank i, not noise draw i to noise draw i. See that report's own
+corrected estimand section.

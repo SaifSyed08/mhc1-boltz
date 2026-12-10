@@ -300,6 +300,120 @@ index c96beee..0628763 100644
              )
          except Exception as e:
              print(f"Featurizer failed on {record.id} with error {e}. Skipping.")
+diff --git a/src/boltz/data/write/writer.py b/src/boltz/data/write/writer.py
+index 9308221..f4e0131 100644
+--- a/src/boltz/data/write/writer.py
++++ b/src/boltz/data/write/writer.py
+@@ -73,8 +73,24 @@ class BoltzWriter(BasePredictionWriter):
+         pad_masks = prediction["masks"]
+ 
+         # Get ranking
+-        argsort = torch.argsort(prediction["confidence_score"], descending=True)
+-        idx_to_rank = {idx.item(): rank for rank, idx in enumerate(argsort)}
++        # PATCHED: upstream reads confidence_score unconditionally, OUTSIDE any
++        # guard, even though predict_step only sets it when
++        # write_confidence_summary is on (model.py:1196-1197). So
++        # --no_confidence_summary -- our fix for checkpoints whose confidence
++        # module was never trained -- merely MOVED the crash here, from
++        # KeyError: 'complex_plddt' to KeyError: 'confidence_score', still
++        # after the full diffusion and still writing zero files. Caught by
++        # audit before the jobs ran.
++        #
++        # With no confidence there is no ranking to compute, so rank == the
++        # generation index. That is the honest fallback: _model_0 then means
++        # "first sample generated", NOT "best scoring". Do not read these
++        # filenames as a confidence ordering.
++        if "confidence_score" in prediction:
++            argsort = torch.argsort(prediction["confidence_score"], descending=True)
++            idx_to_rank = {idx.item(): rank for rank, idx in enumerate(argsort)}
++        else:
++            idx_to_rank = {i: i for i in range(coords.shape[1])}
+ 
+         # Iterate over the records
+         for record, coord, pad_mask in zip(records, coords, pad_masks):
+diff --git a/src/boltz/main.py b/src/boltz/main.py
+index b0219a0..3057fb5 100644
+--- a/src/boltz/main.py
++++ b/src/boltz/main.py
+@@ -48,7 +48,17 @@ class PairformerArgs:
+     dropout: float = 0.0
+     activation_checkpointing: bool = False
+     offload_to_cpu: bool = False
+-    use_trifast: bool = True
++    # PATCHED: upstream default True, with no check that trifast is importable
++    # and no CLI flag to disable it. primitives.py guards the IMPORT on
++    # find_spec("trifast") but the use_trifast flag is independent of that, so
++    # with trifast absent -- which it is, since ls6_setup.sh installs boltz
++    # --no-deps -- _trifast_attn reaches `triangle_attention(...)` and dies with
++    # NameError: name triangle_attention is not defined. That killed all 14
++    # arms of the chemistry intervention (jobs 3655661 and 3660420) after the
++    # data pipeline had already succeeded, which is why it looked like an output
++    # problem rather than an attention-kernel problem. False selects the
++    # reference implementation: mathematically equivalent, slower.
++    use_trifast: bool = False
+ 
+ 
+ @dataclass
+@@ -63,7 +73,17 @@ class MSAModuleArgs:
+     pairwise_num_heads: int = 4
+     activation_checkpointing: bool = False
+     offload_to_cpu: bool = False
+-    use_trifast: bool = True
++    # PATCHED: upstream default True, with no check that trifast is importable
++    # and no CLI flag to disable it. primitives.py guards the IMPORT on
++    # find_spec("trifast") but the use_trifast flag is independent of that, so
++    # with trifast absent -- which it is, since ls6_setup.sh installs boltz
++    # --no-deps -- _trifast_attn reaches `triangle_attention(...)` and dies with
++    # NameError: name triangle_attention is not defined. That killed all 14
++    # arms of the chemistry intervention (jobs 3655661 and 3660420) after the
++    # data pipeline had already succeeded, which is why it looked like an output
++    # problem rather than an attention-kernel problem. False selects the
++    # reference implementation: mathematically equivalent, slower.
++    use_trifast: bool = False
+ 
+ 
+ @dataclass
+@@ -553,6 +573,15 @@ def cli() -> None:
+     is_flag=True,
+     help="Whether to dump the pae into a npz file. Default is True.",
+ )
++@click.option(
++    "--no_confidence_summary",
++    type=bool,
++    is_flag=True,
++    help="Skip the confidence summary. Required for a checkpoint whose "
++         "confidence module was not trained: predict_step would otherwise "
++         "raise KeyError: 'complex_plddt'. Note that this also removes "
++         "sample RANKING, since ranking is by confidence.",
++)
+ @click.option(
+     "--write_full_pde",
+     type=bool,
+@@ -617,6 +646,7 @@ def predict(
+     step_scale: float = 1.638,
+     write_full_pae: bool = False,
+     write_full_pde: bool = False,
++    no_confidence_summary: bool = False,
+     output_format: Literal["pdb", "mmcif"] = "mmcif",
+     num_workers: int = 2,
+     override: bool = False,
+@@ -717,7 +747,15 @@ def predict(
+         "recycling_steps": recycling_steps,
+         "sampling_steps": sampling_steps,
+         "diffusion_samples": diffusion_samples,
+-        "write_confidence_summary": True,
++        # PATCHED: upstream hardcodes True, and predict_step then reads
++        # out["complex_plddt"] unconditionally. Our fine-tuned checkpoints were
++        # trained without the confidence module, so the forward pass never
++        # produces those keys and every `boltz predict` call against a
++        # fine-tune dies with KeyError: 'complex_plddt' AFTER the diffusion has
++        # already run. That killed the abrupt1 arm of jobs 3661154 and the
++        # epr_abrupt1 arm of eval 3660868. Exposed as a flag rather than
++        # forced False so pretrained runs keep confidence and ranking.
++        "write_confidence_summary": not no_confidence_summary,
+         "write_full_pae": write_full_pae,
+         "write_full_pde": write_full_pde,
+     }
 diff --git a/src/boltz/model/model.py b/src/boltz/model/model.py
 index 1e574fd..42e89a2 100644
 --- a/src/boltz/model/model.py
