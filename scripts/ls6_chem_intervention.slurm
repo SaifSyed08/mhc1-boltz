@@ -113,6 +113,23 @@ SAMPLES="${CHEM_SAMPLES:-5}"
 IN="${CHEM_IN:-data/chem_intervention}"
 OUT="${CHEM_OUT:-runs/chem_intervention}"
 
+# WHICH DIFFUSION SAMPLER. `boltz predict` and the hydra training/eval path build
+# the model from different sources and disagree on FIVE parameters, not one:
+#   predict : rho=8  gamma_0=0.605  gamma_min=1.107  noise_scale=0.901  step_scale=1.638
+#   hydra   : rho=7  gamma_0=0.8    gamma_min=1.0    noise_scale=1.0    step_scale=1.0
+# Only step_scale was ever exposed on the CLI, so the obvious "--step_scale 1.0"
+# fix matches ONE of five and leaves the run just as incomparable while looking
+# fixed. --sampler_preset (our patch, item 12 of UPSTREAM_PATCHES.md) switches all
+# five together for that reason.
+#
+# Default stays `predict` deliberately. Every chem number already on record was
+# produced under `predict`, and all of its comparisons are arm-vs-arm WITHIN that
+# one path, which is valid. Flipping the default would silently invalidate those
+# instead of extending them. Set SAMPLER_PRESET=hydra only for a run whose numbers
+# must line up against a hydra eval, and do not pool the two -- the provenance
+# stamp written below exists to make such pooling fail loudly rather than quietly.
+SAMPLER_PRESET="${SAMPLER_PRESET:-predict}"
+
 # Checkpoints. Named, so the analysis can key on the name.
 CKPTS=(
   "pre:$REPO/data/assets/boltz1_conf.ckpt"
@@ -129,6 +146,7 @@ echo " chemical conditioning intervention"
 echo "   inputs  : $IN"
 echo "   out     : $OUT"
 echo "   seed    : $SEED   samples: $SAMPLES"
+echo "   sampler : $SAMPLER_PRESET"
 echo "   started : $(date)"
 echo "=============================================================="
 
@@ -153,6 +171,26 @@ for spec in "${CKPTS[@]}"; do
             echo "== $cname/$arm: only $have/$SAMPLES present, REDOING"
         fi
         mkdir -p "$dest"
+        # Provenance stamp. An RMSD is meaningless without the sampler that
+        # produced it, and a directory of .pdb files carries no such record.
+        # scripts/chem_effect_vectors.py refuses to pool arms whose stamps
+        # disagree, which is what turns this from a comment into a safeguard.
+        python3 - "$dest/PROVENANCE.json" "$SAMPLER_PRESET" "$cname" "$arm" \
+                 "$SEED" "$SAMPLES" <<'PROV'
+import json, sys
+dest, preset, cname, arm, seed, samples = sys.argv[1:7]
+fives = {
+    "predict": dict(rho=8, gamma_0=0.605, gamma_min=1.107,
+                    noise_scale=0.901, step_scale=1.638),
+    "hydra":   dict(rho=7, gamma_0=0.8, gamma_min=1.0,
+                    noise_scale=1.0, step_scale=1.0),
+}[preset]
+json.dump({"code_path": "boltz predict CLI", "sampler_preset": preset,
+           "diffusion_params": fives, "checkpoint_name": cname, "arm": arm,
+           "seed": int(seed), "diffusion_samples": int(samples),
+           "recycling_steps": 3, "sampling_steps": 200},
+          open(dest, "w"), indent=2, sort_keys=True)
+PROV
         echo
         echo "---- $cname / $arm ($(date +%H:%M:%S))"
         # Fine-tunes have no trained confidence module; see the note at the top.
@@ -172,6 +210,7 @@ for spec in "${CKPTS[@]}"; do
             --seed "$SEED" \
             --num_workers 2 \
             --override \
+            --sampler_preset "$SAMPLER_PRESET" \
             || { echo "!! $cname/$arm failed"; rc_all=1; }
     done
 done

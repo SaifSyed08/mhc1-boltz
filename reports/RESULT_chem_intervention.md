@@ -348,3 +348,74 @@ throughout, since both are computed within a run.
 
 What must *not* be done is quoting the §8 audit-table magnitudes alongside
 §9/§10 magnitudes as though they were the same quantity. They are not.
+
+---
+
+## 11. CORRECTION: the SEP/TPO result is *consistent with* the vocabulary mechanism, not predicted by it
+
+Raised by an independent hypothesis agent and verified against upstream source.
+
+§1 is right about the vocabulary: `const.tokens` has 33 entries, `ref_atoms`
+has 33 keys, and SEP/TPO/PTR appear in neither. §1's own careful sentence --
+"only atom-level features carry the phosphate at all" -- is also right.
+
+What is wrong is the stronger gloss that has been used in talks and summaries:
+**"a phospho-residue is not a residue to Boltz, so there is nothing to read."**
+The second clause does not follow, and `tokenize/boltz.py` refutes it. That file
+branches on `res["is_standard"]` (line 73) and the non-standard branch (lines
+115-135) emits **one token per atom**, each with `atom_num=1` and
+`res_type=unk_id`:
+
+```python
+# We use the unk protein token as res_type
+unk_token = const.unk_token["PROTEIN"]
+unk_id = const.token_ids[unk_token]
+...
+    atom_num=1,
+    res_type=unk_id,
+```
+
+So the phosphorus and its oxygens each get their own token, with full attention
+and a CCD reference conformer. This matches AF3's published scheme, where
+modified residues are tokenized per atom. The phosphate is represented; what is
+missing is the residue-level identity, the local frame, and backbone
+connectivity.
+
+### What this costs us
+
+The §9 prediction -- "fine-tuning cannot learn to tell SEP from TPO, since both
+collapse to the same unknown token" -- **is not entailed**. Under per-atom
+tokenization, SEP and TPO differ by a CG2 methyl and carry distinct reference
+conformers, so the discriminating information is present in the input. The
+observed `sep4` vs `tpo4` p=0.298 and cosine 0.937 -> 0.975 is therefore
+**consistent with** the vocabulary story but equally consistent with "too little
+phospho training signal to use information that is there". Those two have
+different fixes and must not be conflated.
+
+§9 should be read as a confirmed *expectation*, not a confirmed *prediction*,
+and the SEP/TPO non-discrimination is not evidence for the mechanism until the
+two explanations are separated. The probe described in `NEXT_experiments.md` is
+the cheap way to separate them.
+
+### What survives untouched
+
+- The 33-token vocabulary finding itself, and `mask_frame = False`.
+- Every geometry consequence: 3/3/8 out-of-range peptide bonds vs **0** in all
+  four non-phospho arms, internal `OXT` in 5/5 samples, worst clash 0.40 Å.
+  These follow from the missing residue-level entry, not from a missing
+  phosphate, and the mechanism for them is unchanged.
+- The n=20 replication (§8) and the GLU positive control (§3).
+
+## 12. FOOTNOTE: the `asp4_asp6` arity anomaly, left unresolved
+
+`asp4_asp6` produces an effect *below* the `ala4_ala6` control, with cosine
+0.353 against the single-substitution direction in the fine-tune, and it is
+unexplained in both checkpoints. A double substitution giving less displacement
+than the null comparator is not something the arity design anticipated.
+
+Recorded and **not pursued**: no GPU time is allocated to it. It is a loose end
+in the arity controls, not in any claim the project makes -- the ARITY block is
+a secondary check, and no reported result depends on it. If it is ever chased,
+the first thing to rule out is that the two ASP side chains interact with each
+other rather than independently with the groove, which would make the arity
+assumption wrong for charged residues specifically.
