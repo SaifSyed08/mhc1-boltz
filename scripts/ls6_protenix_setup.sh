@@ -112,8 +112,22 @@ echo "=== 5. weights, pre-staged while we still have a network ==="
 # effect, which this script used to assume it did. Compute nodes have no
 # outbound network, so every checkpoint must be pulled HERE, on the login node,
 # by running one tiny prediction per model.
+# Protenix hardcodes $HOME/checkpoint and ignores PROTENIX_MODEL_DIR. $HOME on
+# LS6 is a 10 GB quota, and two checkpoints at 1.48 GB each, plus pip's download
+# cache from installing torch, filled it to 100% and made sbatch refuse EVERY
+# new job with "filesystem /home1/... is over 98% allocated". So point
+# $HOME/checkpoint at $WORK (1 TB) with a symlink before anything downloads.
+CKPT_REAL="$REPO/data/assets/protenix_ckpt"
 CKPT_DIR="$HOME/checkpoint"
-echo "  cache: $CKPT_DIR"
+mkdir -p "$CKPT_REAL"
+if [ -e "$CKPT_DIR" ] && [ ! -L "$CKPT_DIR" ]; then
+    mv "$CKPT_DIR"/*.pt "$CKPT_REAL"/ 2>/dev/null || true
+    rmdir "$CKPT_DIR" 2>/dev/null || rm -rf "$CKPT_DIR"
+fi
+[ -L "$CKPT_DIR" ] || ln -s "$CKPT_REAL" "$CKPT_DIR"
+# pip's cache is the other half of the problem and is pure cache.
+export PIP_NO_CACHE_DIR=1
+echo "  cache: $CKPT_DIR -> $CKPT_REAL"
 for model in protenix_base_default_v1.0.0 protenix_base_20250630_v1.0.0; do
     if [ -s "$CKPT_DIR/${model}.pt" ]; then
         echo "  have ${model}.pt ($(du -h "$CKPT_DIR/${model}.pt" | cut -f1))"
