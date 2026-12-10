@@ -237,3 +237,72 @@ checkpoint, so this is almost certainly broader conformational coverage with
 more samples moving each arm's *mean*, but it is **not verified**, and until it
 is, magnitudes should not be quoted across the two runs. Ratios and p-values
 within one run are unaffected.
+
+---
+
+## 9. THE FINE-TUNED ARM: fine-tuning improves what atoms can carry and cannot fix what the vocabulary omits
+
+Job 3661323, COMPLETED rc=0, all 9 arms × 20 samples. **The first `boltz predict`
+run on a fine-tuned checkpoint in this project** — it required items 9, 10 and
+11 of `UPSTREAM_PATCHES.md`, the last of which was caught by audit while this
+job was still queued.
+
+| contrast | pretrained | fine-tuned (`abrupt1`) |
+|---|---|---|
+| ala4 vs **sep4** | 1.8×, p=0.0035 | **3.7×, p<0.0001** |
+| ala4 vs **tpo4** | 1.6×, p=0.0146 | **6.2×, p<0.0001** |
+| **sep4 vs tpo4** | 0.8×, p=0.68, cos 0.937 | **1.1×, p=0.298, cos 0.975** |
+| ala4 vs asp4 | 4.0×, p<0.0001 | 9.7×, p<0.0001 |
+| ala4 vs glu4 | 5.8× (‖d‖ 5.435) | 6.8× (**‖d‖ 2.094**) |
+
+### Two things happen at once, and they are the same two things as topic 2
+
+**Fine-tuning sharpens the chemical response.** Phosphoserine discrimination
+against the alanine comparator roughly doubles (1.8× → 3.7×) and
+phosphothreonine's nearly quadruples (1.6× → 6.2×). So **phospho-specific
+fine-tuning does improve conditioning** — which is evidence *for* the
+Phospho-Tune approach, not against it, and worth saying in those words.
+
+**Fine-tuning cannot make a phosphoserine distinguishable from a
+phosphothreonine.** `sep4 vs tpo4` stays non-significant (p=0.298) and the two
+effect vectors become *more* parallel, cosine 0.937 → **0.975**. Meanwhile
+`sep4 vs asp4` is highly significant. SEP and TPO differ by one methyl and a
+CCD code; SEP and ASP differ by a whole phosphate.
+
+**That is exactly the prediction from §1.** Both SEP and TPO are absent from
+`const.tokens`, so both tokenise identically and differ only in atom-level
+features. Fine-tuning improves what atom-level features can carry — hence the
+sharper response — and leaves untouched what would require a residue-type
+distinction. The vocabulary gap is not trainable. **The mechanism in §1 made a
+falsifiable prediction about the fine-tune and the fine-tune confirms it.**
+
+### The basin collapse, reproduced on a new observable
+
+GLU's effect falls from **6.511 to 1.975**, a 3.3× crush, while every other arm
+stays within ~30% of its pretrained value. The pretrained model's coherent
+alternative binding mode — anchored at P1–P2 and P10, bulging at P5 — is no
+longer reachable after fine-tuning.
+
+This independently reproduces `RESULT_basin_collapse.md` and the topic-3
+collapse slide, on a completely different measurement: not burial, not RMSD, but
+*the size of the largest chemical response the model is capable of*. The
+accuracy gain and the lost repertoire are the same behaviour, and this is the
+third observable to show it.
+
+### Arity, both checkpoints
+
+`sep4_sep6` vs `ala4_ala6`: pretrained ‖d‖ 1.363 cos 0.895; fine-tuned ‖d‖
+1.174 cos 0.897. Near-identical in both — the double-phosphate response is
+mostly the double-substitution response with a small phospho-specific
+component, and fine-tuning does not change that.
+
+`asp4_asp6` remains anomalous in both (effect *below* `ala4_ala6`, cos 0.353 in
+the fine-tune) and is still unexplained. It is the one arm I would not put on a
+slide.
+
+### Still not verified
+
+The n=5-vs-n=20 magnitude discrepancy from §8 applies here too: these are all
+n=20 numbers and internally consistent, but cross-run magnitude comparisons
+remain unsafe until that is understood. Every comparison in this section is
+within one run or between two n=20 runs on the same scaffold.
