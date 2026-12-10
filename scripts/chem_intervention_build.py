@@ -85,6 +85,16 @@ ARMS: dict[str, list[tuple[int, str]]] = {
     "glu4": [(4, "GLU")],
     "ala4": [(4, "ALA")],
     "tpo4": [(4, "TPO")],
+    # Arity control. sep4_sep6 is two phosphates but it is also two
+    # substitutions, and the first run could not tell those apart (1.252 A,
+    # 2.89x the sampler yardstick). ala4_ala6 is two substitutions with no
+    # phosphate and no charge, so it isolates arity from chemistry: if it moves
+    # as far as sep4_sep6 then the double-phosphate response is just a
+    # double-substitution response.
+    "ala4_ala6": [(4, "ALA"), (6, "ALA")],
+    # Charge control at the second site, to check that position 6 behaves like
+    # position 4 rather than being special.
+    "asp4_asp6": [(4, "ASP"), (6, "ASP")],
 }
 
 # What each arm's chemistry corresponds to in the deposits, for the analysis
@@ -97,6 +107,8 @@ ARM_DEPOSIT = {
     "glu4": None,
     "ala4": None,
     "tpo4": None,
+    "ala4_ala6": None,
+    "asp4_asp6": None,
 }
 
 
