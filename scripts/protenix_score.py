@@ -151,7 +151,14 @@ def main() -> int:
                 print(f"  !! {name}: {e}")
 
         # --- 1. accuracy against the deposit ----------------------------
-        print(f"\n ACCURACY vs deposit")
+        # "ACCURACY vs deposit" used to head this block, which reads as though it
+        # reports how good the structure is. It reports PEPTIDE RMSD, and a
+        # peptide RMSD conflates "the groove is wrong" with "the peptide sits
+        # wrongly in a correct groove". Those need opposite responses, and for
+        # job 3660583 the answer was the first while the number looked like the
+        # second. Run scripts/fold_fit_gate.py before trusting anything here.
+        print(f"\n PEPTIDE RMSD vs deposit  (run fold_fit_gate.py first:")
+        print(f"   a wrong groove makes every number below meaningless)")
         print(f" {'job':<16} {'n':>3} {'median':>8} {'best':>8}  frame/pep CA")
         for name, preds in sorted(loaded.items()):
             rid = name.split("_")[0]
