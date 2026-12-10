@@ -18,8 +18,27 @@ So: any new model arm gets this gate first. Under ~2 A, go on and score the
 peptide. Over ~5 A, the arm is invalid and the peptide numbers are meaningless
 however carefully they are computed.
 
+MEASURED BASELINE, so the threshold is empirical rather than asserted. Boltz-1
+pretrained predictions through this exact path -- same load_record, same p+1
+residue map, same Kabsch, same 180-CA frame -- score:
+
+    frame fit     0.263 - 0.814 A   (median 0.769)
+    n CA matched  180/180 every structure
+    TM-score      0.983 - 0.997
+
+and the unmodified 7CIQ arm hits 0.26-0.29 A. Protenix run single-sequence, by
+contrast, gave 10.77-24.10 A with 0/480 structures under 10 A. So "a correctly
+folded MHC fits under about 2 A" is a measurement on this pipeline, not a
+guess, and --validate re-checks it.
+
+RUN --validate FIRST on any new machine or after touching structio/retrieval_
+baseline. If Boltz does not score ~0.8 A through this code, the GATE is broken
+and every verdict it gives is meaningless -- which is the failure mode that cost
+an evening before this script existed.
+
 Usage:
-    python3 -I scripts/fold_fit_gate.py                      # all protenix arms
+    python3 -I scripts/fold_fit_gate.py --validate               # check the gate itself
+    python3 -I scripts/fold_fit_gate.py                          # all protenix arms
     python3 -I scripts/fold_fit_gate.py --root runs/mol1
 """
 
@@ -33,19 +52,38 @@ ap = __import__("argparse").ArgumentParser()
 ap.add_argument("--root", default="runs/protenix")
 ap.add_argument("--fail-over", type=float, default=5.0,
                 help="exit 1 if the median fit exceeds this")
+ap.add_argument("--record", default=None,
+                help="force every structure to be scored against this deposit, "
+                     "for runs whose filenames carry an arm name rather than a "
+                     "record id (the chemistry intervention is all one scaffold)")
+ap.add_argument("--validate", action="store_true",
+                help="score known-good Boltz output instead, and assert the "
+                     "gate itself still works (expect ~0.8 A, demand <2.0)")
 args = ap.parse_args()
+if args.validate:
+    args.root = "runs/chem_intervention_n20/pre"
+    args.fail_over = 2.0
+    args.record = args.record or "7ciq"   # that experiment's scaffold
 root = pathlib.Path(args.root)
 print("MHC groove fold accuracy -- 180 alpha1/alpha2 CA, prediction vs deposit")
 print("A correctly folded MHC fits under ~2 A. This is the FRAME, not the peptide.\n")
 print("%-34s %-6s %7s %7s %7s" % ("model", "fam", "n", "median", "best"))
 worst = []
-for model in sorted(p.name for p in root.iterdir() if p.is_dir() and p.name != "inputs"):
-    for fam in ("zhao", "epr"):
-        d = root / model / fam
+if args.validate:
+    layout = [(a, "", root / a) for a in sorted(p.name for p in root.iterdir() if p.is_dir())]
+else:
+    layout = [(m, f, root / m / f)
+              for m in sorted(p.name for p in root.iterdir()
+                              if p.is_dir() and p.name != "inputs")
+              for f in ("zhao", "epr")]
+for model, fam, d in layout:
+    if True:
         if not d.is_dir(): continue
         vals = []
-        for f in sorted(d.rglob("*.cif")):
-            rid = f.name.split("_")[0]
+        # Both suffixes: protenix writes mmCIF, our boltz runs write PDB.
+        files = sorted(list(d.rglob("*.cif")) + list(d.rglob("*.pdb")))
+        for f in files:
+            rid = args.record or f.name.split("_")[0]
             key = rid.upper()
             if key not in sel: continue
             try:
