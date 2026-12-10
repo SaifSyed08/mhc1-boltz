@@ -50,13 +50,24 @@ SEEDS="${SEEDS:-1,2,3}"
 NSAMPLE="${NSAMPLE:-5}"
 NSTEP="${NSTEP:-200}"
 
+# MSA arm. Mol-1 reads the same input JSONs as Protenix, so the _msa variants
+# written by scripts/protenix_inject_msa.py work here unchanged. Defaults keep
+# the MSA-free behaviour, and the MSA arm writes to its own OUT_TAG so the
+# MSA-free results stay intact as their own arm.
+FAMS="${FAMS:-zhao epr}"
+USE_MSA="${USE_MSA:-false}"
+INPUT_SUFFIX="${INPUT_SUFFIX:-}"
+OUT_TAG="${OUT_TAG:-}"
+echo "FAMS=$FAMS use_msa=$USE_MSA input_suffix=${INPUT_SUFFIX:-none} out_tag=${OUT_TAG:-none}"
+
 echo "=== preflight ==="
 # Check the subcommand, the inputs and the exact checkpoint file. Fail once,
 # here, rather than once per arm after the GPU is already allocated.
 if ! mol pred --help >/dev/null 2>&1; then
     echo "!! 'mol pred' will not run:"; mol pred --help 2>&1 | tail -8; exit 1
 fi
-for f in runs/protenix/inputs/zhao.json runs/protenix/inputs/epr.json; do
+for fam in $FAMS; do
+    f="runs/protenix/inputs/${fam}${INPUT_SUFFIX}.json"
     [ -s "$f" ] || { echo "!! missing input $f -- run scripts/ls6_mol1_setup.sh"; exit 1; }
 done
 CKPT="$MOL_ROOT_DIR/checkpoint/mol-1-base.pt"
@@ -71,8 +82,8 @@ nvidia-smi --query-gpu=name,memory.total --format=csv,noheader || true
 echo "  preflight OK"
 
 rc_all=0
-for fam in zhao epr; do
-    out="runs/mol1/${fam}"
+for fam in $FAMS; do
+    out="runs/mol1/${fam}${OUT_TAG}"
     if [ -d "$out" ] && [ -n "$(ls -A "$out" 2>/dev/null)" ]; then
         echo "=== $fam: already has output, skipping ==="
         continue
@@ -82,9 +93,9 @@ for fam in zhao epr; do
     # --use_msa false is REQUIRED: MSAs come from the public ColabFold MMseqs2
     # service and this node has no route to it. It is also the matched regime.
     mol pred \
-        -i "runs/protenix/inputs/${fam}.json" \
+        -i "runs/protenix/inputs/${fam}${INPUT_SUFFIX}.json" \
         -o "$out" \
-        --use_msa false \
+        --use_msa "$USE_MSA" \
         --use_template false \
         -s "$SEEDS" \
         -e "$NSAMPLE" \
