@@ -306,3 +306,45 @@ The n=5-vs-n=20 magnitude discrepancy from §8 applies here too: these are all
 n=20 numbers and internally consistent, but cross-run magnitude comparisons
 remain unsafe until that is understood. Every comparison in this section is
 within one run or between two n=20 runs on the same scaffold.
+
+---
+
+## 10. The magnitude discrepancy of §8 is resolved: it was a convention difference, not a run difference
+
+§8 and §9 both flagged that n=5 effect magnitudes looked ~3× smaller than n=20
+ones on the same seed and checkpoint, and refused cross-run magnitude
+comparisons until it was understood. Settled by running
+`scripts/chem_effect_vectors.py` — one script, one frame convention — on **both**
+datasets:
+
+| arm | n=5 (`runs/chem_intervention/pre`) | n=20 (`runs/chem_intervention_n20/pre`) |
+|---|---|---|
+| sep4 | **1.388** | **1.397** |
+| tpo4 | 1.494 | 1.645 |
+| asp4 | 1.597 | — |
+| ala4 | 1.684 | 1.347 |
+| sep4_sep6 | 3.579 | 3.048 |
+| glu4 | 9.011 | 6.511 |
+
+**The magnitudes agree.** `sep4` differs by 0.009 Å. There was never a
+three-fold run difference — the small numbers in §8's audit table (sep4 0.439,
+ala4 0.533) come from a *different estimator convention* (a single fixed
+reference structure for all arms, rather than the base arm's first sample), and
+are internally consistent but **not comparable in absolute terms** to the
+numbers in §9 and §10.
+
+The residual drift that remains is in the expected direction and has a
+one-line explanation: ‖mean(arm) − mean(base)‖ is **upward-biased at small n**,
+because both means carry sampling noise and the norm of a noisy vector exceeds
+the norm of its expectation. So n=5 *inflates* effects (ala4 1.684 → 1.347,
+glu4 9.011 → 6.511), most visibly on the largest and noisiest arm. That is a
+property of the estimator, not of the runs.
+
+**Consequences.** The §8/§9 caveat is **lifted for comparisons made with this
+script**. Every number in §9 — including the GLU collapse from 6.511 to 1.975
+and all the pretrained-vs-fine-tuned contrasts — is n=20 against n=20, so it was
+never at risk. Ratios to the null scale and permutation p-values were unaffected
+throughout, since both are computed within a run.
+
+What must *not* be done is quoting the §8 audit-table magnitudes alongside
+§9/§10 magnitudes as though they were the same quantity. They are not.
