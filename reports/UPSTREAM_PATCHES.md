@@ -334,3 +334,62 @@ where Boltz scored a harmful swap. A whole-copy swap of 7ndt or 7bh8 reads only
   `An attempt has been made to start a new process before the current process
   has finished its bootstrapping phase`. `debug: true` sidesteps this by forcing
   `num_workers = 0`.
+
+---
+
+## 7. `boltz predict` is hardcoded to an attention kernel it does not check for
+
+**File:** `src/boltz/main.py`, `PairformerArgs` and `MSAModuleArgs`.
+
+As shipped, both dataclasses set:
+
+```python
+use_trifast: bool = True
+```
+
+There is no CLI flag to turn it off and no check that `trifast` is importable.
+Meanwhile `src/boltz/model/layers/triangular_attention/primitives.py` guards only
+the **import**:
+
+```python
+trifast_is_installed = importlib.util.find_spec("trifast") is not None
+if trifast_is_installed:
+    from trifast import triangle_attention
+```
+
+The flag and the guard are independent. With `trifast` absent -- which it is
+here, because `scripts/ls6_setup.sh` installs boltz with `--no-deps` -- the
+import is skipped, `use_trifast` is still `True`, execution reaches
+`_trifast_attn` at `primitives.py:689`, and dies:
+
+```
+NameError: name 'triangle_attention' is not defined
+```
+
+### Why this was hard to see
+
+The failure is **inside the forward pass, after the data pipeline has
+succeeded**. Both failed runs of the chemistry intervention (jobs 3655661 and
+3660420) wrote complete `processed/structures/*.npz` and `manifest.json` for all
+14 arms and then produced no `predictions/` directory. The symptom reads as an
+output or permissions problem; it is an attention-kernel problem. Each arm also
+failed in ~50 seconds, which looks like a fast skip rather than a crash.
+
+It does **not** affect training or validation. Hydra-based training constructs
+the model from our own config rather than from `main.py`'s dataclasses, which is
+why every `eval_val99` job has run fine while every `boltz predict` call failed.
+That divergence is what made it look like an inference-only mystery.
+
+### The fix taken, and the one not taken
+
+Patched both defaults to `False`, which selects the reference implementation --
+mathematically equivalent, slower.
+
+**Installing `trifast` was rejected deliberately.** It is a Triton kernel
+package, and resolving it could pull a different `triton` or `torch` into
+`.venv-ls6`, which is the environment every queued evaluation job depends on.
+Changing a shared venv to fix one script, while jobs are sitting in the queue
+against it, is the wrong trade. The patch is two lines and touches no numerics.
+
+**If the reference path is ever too slow**, install `trifast` into a *separate*
+venv rather than `.venv-ls6`, and revert this default there.
