@@ -66,6 +66,11 @@ if [ "$venv_ok" -ne 1 ]; then
 fi
 # shellcheck disable=SC1091
 source "$VENV/bin/activate"
+# $HOME is a 10 GB quota on LS6 and pip's download cache filled it during the
+# Protenix install, after which sbatch refused every job with
+# "filesystem /home1/... is over 98% allocated". Installing torch without this
+# costs several GB of cache nobody reads again.
+export PIP_NO_CACHE_DIR=1
 python -m pip install -q --upgrade pip
 
 echo "=== 3. Mol-1 source ==="
