@@ -187,3 +187,53 @@ was the error.
   arm-vs-arm within one job, same binary, same checkpoint — but any future
   comparison against this project's hydra numbers is invalid until the slurm
   passes `--step_scale 1.0`.
+
+---
+
+## 8. REPLICATION AT n=20 REFUTES THE NULL IN §2(b)
+
+Job 3661305, all 9 pretrained arms at **20 samples** (180 structures), scored
+with `scripts/chem_effect_vectors.py` — the estimand that survived audit, no
+pairing assumption.
+
+| contrast | n=5 | **n=20** |
+|---|---|---|
+| ala4 vs sep4 | 1.5×, p=0.20 | **1.8×, p=0.0035** |
+| ala4 vs tpo4 | 1.6×, p=0.14 | **1.6×, p=0.0146** |
+| ala4 vs asp4 | 3.0×, p=0.0039 | 4.0×, p<0.0001 |
+| ala4 vs glu4 | 7.8×, p=0.0083 | 5.8×, p<0.0001 |
+| sep4 vs tpo4 | 0.7×, p=0.80 | 0.8×, p=0.68 |
+| sep4 vs asp4 | 2.2×, p=0.025 | 2.2×, p=0.0003 |
+
+**The model does respond to a phosphate.** The n=5 null was underpowered, and
+the design-resolution caveat in §5 was the right instinct applied to the wrong
+conclusion: I wrote down that the design resolves ≥0.18 Å and then treated a
+non-significant result as a finding anyway.
+
+### What survives
+
+- **The vocabulary fact.** Source-verified, independent of any n: SEP/TPO/PTR
+  in neither `const.tokens` nor `const.ref_atoms`, `mask_frame = False`.
+- **The malformed geometry.** 3/3/8 out-of-range peptide bonds in the phospho
+  arms against **0** in all four non-phospho arms, spurious internal `OXT` in
+  every sample. Categorical, not a p-value.
+- **A graded response, which is the honest version:** the phosphate response is
+  *smaller* than to charge-matched standard residues (1.8× vs ASP 4.0×,
+  GLU 5.8×), and the two phosphates are indistinguishable from each other
+  (p=0.68) where SEP and ASP are not (p=0.0003).
+
+### The arity controls, now run
+
+`ala4_ala6` effect 2.709, `sep4_sep6` 3.048, distance 1.363 (2.7×, p<0.0001,
+cos 0.895). So the double-phosphate response is **not** purely arity — but the
+cosine of 0.895 says the two are nearly parallel, i.e. mostly the same
+structural response with a modest phospho-specific component. `asp4_asp6` 2.078
+sits *below* `ala4_ala6`, which does not fit a simple additive picture and is
+unexplained.
+
+**Caveat on comparing the two runs:** the n=20 effect magnitudes are ~3× the
+n=5 ones (ala4 1.347 vs 0.533). Both runs used seed 20261208 and the same
+checkpoint, so this is almost certainly broader conformational coverage with
+more samples moving each arm's *mean*, but it is **not verified**, and until it
+is, magnitudes should not be quoted across the two runs. Ratios and p-values
+within one run are unaffected.
