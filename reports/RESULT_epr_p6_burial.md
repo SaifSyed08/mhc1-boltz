@@ -78,3 +78,45 @@ n = 7, clusters of 4 and 3. The direction is clean; the statistics are not there
   part of the polymer chain, so sequence position 6 is modelled index 5. Asking
   for "position 6" in those two returns HIS, which is sequence P7. Any
   per-position comparison across this family must check the residue name it got.
+
+---
+
+## CAVEATS added 2026-12-09
+
+### 1. A deposition-batch confound separates the clusters as cleanly as the structure does
+
+| record | cluster | deposited |
+|---|---|---|
+| 7RZD, 7RZJ | A | 2021-08-27 |
+| 7S79, 7S7D | A | 2021-09-15 |
+| 7S8F, 7S8E, 7S8A | **B** | **2021-09-17** |
+
+Cluster B is exactly the 2021-09-17 deposition batch, 3 of 3 against 4 of 4.
+Any claim that the A/B split is a conformational phenomenon must contend with
+the possibility that it is a batch, a crystallisation campaign or a refinement
+protocol. The split is 4 + 3; no statistic distinguishes those explanations at
+that n. **State the confound whenever the split is stated.**
+
+Two things argue against the trivial reading and should be stated with it:
+7S8F and 7S8E are isomorphous with the cluster-A structures (same space group,
+cells inside A's own range) yet take conformer B, while 7S8A is in a different
+lattice entirely and also takes conformer B. Identical lattice giving different
+conformers, and different lattice giving the same conformer, is not what a pure
+crystal-form artifact looks like.
+
+### 2. The burial numbers carry the same disorder confound as the Zhao family
+
+See the caveat appended to `RESULT_sasa.md`. The `B/meanB` column now printed by
+`scripts/pser_sasa.py` applies here too, and the 0.111 separation between
+min(A) and max(B) is a gap between side chains of differing determination.
+
+### 3. An altloc reconciliation is outstanding
+
+An independent reimplementation reproduced 9 of 11 burial values exactly and
+differed on precisely the two records with alternate conformers modelled in the
+groove -- 7S8F (0.698 here vs 0.737) and 7S8E (0.660 vs 0.695). Both differences
+are ~+0.037 and in the same direction, which points at altloc handling rather
+than at the SASA itself. `pser_sasa.py` calls `remove_alternative_conformations()`
+AND filters on altloc in two other places, so the interaction needs checking.
+It does not reverse the cluster separation -- 0.737 and 0.695 are still below
+min(A) = 0.809 -- but the exact gap is uncertain by about 0.04.
