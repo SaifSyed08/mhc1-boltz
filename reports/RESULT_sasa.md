@@ -186,3 +186,41 @@ still never been computed on a predicted structure. That is the claim that was
 withdrawn on 2026-12-07 and it stays withdrawn until the predicted coordinates
 are pulled from LS6 and run through this same script. That is the next step, and
 it is cheap.
+
+---
+
+## CAVEAT added 2026-12-09: burial is confounded with how well the side chain was determined
+
+`scripts/pser_sasa.py` now prints a `B/meanB` column -- the measured side
+chain's mean B-factor over the whole structure's -- because the two cannot
+honestly be reported apart.
+
+| record | P6 | burial | side-chain B | structure mean B | B/meanB |
+|---|---|---|---|---|---|
+| 7CIR | SER | 0.944 | 25.0 | 24.8 | **1.01** |
+| 7CIQ | SER | 0.536 | 33.5 | 20.5 | 1.63 |
+| 7CIS | SEP | 0.285 | 69.3 | 33.8 | **2.05** |
+| 7DYN | SEP | 0.043 | 75.7 | 27.9 | **2.71** |
+
+Over all eleven records in both families,
+**Spearman(P6 burial, B/meanB) = -0.636**: the less buried a P6 side chain, the
+more mobile it is. The headline contrast -- 7CIR at 0.944 against 7DYN at 0.043
+-- is also the contrast between the best-determined and the worst-determined P6
+side chain in the set.
+
+**This does not refute the finding.** A phosphate evicted from the pocket and
+projecting into solvent *should* be mobile; high B is what eviction looks like,
+not evidence against it. The direction of the effect is unchanged and the
+phosphorylated/unphosphorylated separation still holds.
+
+**What it does change is how the numbers may be stated.** 0.043 is not a
+measurement of a determined position; it is a burial computed over atoms with
+B ~ 76 in a structure whose mean is 28. Quoting it to three decimal places
+asserts a precision the crystallography does not support. Burial figures with
+B/meanB >= 2 should be given as "essentially fully exposed" rather than as a
+number, and any table carrying them must carry the B column beside them.
+
+**Open, and worth an afternoon:** real-space correlation at P6 from the PDB
+validation reports would sharpen this, and a composite-omit or polder map around
+P6 would settle whether the modelled phosphate position is supported at all.
+Neither is needed to state the result; both are needed to defend the decimals.

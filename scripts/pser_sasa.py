@@ -184,6 +184,39 @@ def burial(record, pep_chain, mhc_chains, position, probe, shared_only):
     }
 
 
+def disorder(record, pep_chain, position):
+    """B-factor of the measured side chain, relative to the whole structure.
+
+    Burial is a statement about where atoms ARE. It is only as good as how well
+    those atoms were determined. Across the eleven records here,
+    Spearman(P6 burial, side-chain B / structure mean B) = -0.64: the less
+    buried a P6 is, the more mobile its side chain. The two extremes that carry
+    the headline are the two extremes of this column -- 7CIR's buried serine
+    sits at 1.01x the structure mean while 7DYN's exposed phosphoserine sits at
+    2.71x. That does not refute "phosphorylation evicts P6", since a phosphate
+    projecting into solvent SHOULD be mobile, but it does mean the exposed
+    numbers describe poorly determined atoms and must never be quoted to three
+    decimals as if they were positions.
+    """
+    st = gemmi.read_structure(str(STRUCT_DIR / f"{record}.cif"))
+    st.remove_alternative_conformations()
+    st.remove_hydrogens()
+    model = st[0]
+    allb = [a.b_iso for ch in model for r in ch for a in r]
+    ch = next((c for c in model if c.name == pep_chain), None)
+    if ch is None or not allb:
+        return None
+    res = [r for r in ch if any(a.name == "CA" for a in r)]
+    if len(res) < position:
+        return None
+    target = res[position - 1]
+    sc = [a.b_iso for a in target if a.name not in ("N", "CA", "C", "O")]
+    if not sc:
+        return None
+    mean_all = sum(allb) / len(allb)
+    return (sum(sc) / len(sc)) / mean_all if mean_all else None
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -255,7 +288,14 @@ def main():
         for record, pep, heavy, b2m in records:
             mhc = [heavy] if args.no_b2m else [heavy, b2m]
             try:
-                rows.append(burial(record, pep, mhc, position, args.probe, shared_only))
+                row = burial(record, pep, mhc, position, args.probe, shared_only)
+                # Burial says where atoms are; this says how well they were
+                # determined. Never report one without the other.
+                try:
+                    row["bratio"] = disorder(record, pep, position)
+                except Exception:
+                    row["bratio"] = None
+                rows.append(row)
             except SystemExit as exc:
                 print(f"  {record}: {exc}")
         if not rows:
@@ -263,11 +303,14 @@ def main():
 
         print(f"position P{position}")
         print(f"  {'record':8s} {'res':5s} {'n':>3s} {'len':>4s} "
-              f"{'alone':>8s} {'complex':>8s} {'burial':>7s}")
+              f"{'alone':>8s} {'complex':>8s} {'burial':>7s} {'B/meanB':>8s}")
         for r in rows:
+            br = r.get("bratio")
+            brs = f"{br:8.2f}" if br is not None else f"{'-':>8s}"
+            flag = "  <- poorly determined" if (br is not None and br >= 2.0) else ""
             print(f"  {r['record']:8s} {r['resname']:5s} {r['n_atoms']:3d} "
                   f"{r['pep_len']:4d} {r['sasa_alone']:8.2f} "
-                  f"{r['sasa_complex']:8.2f} {r['burial']:7.3f}")
+                  f"{r['sasa_complex']:8.2f} {r['burial']:7.3f} {brs}{flag}")
 
         lens = {r["pep_len"] for r in rows}
         if len(lens) > 1:
@@ -276,6 +319,11 @@ def main():
                   f"structural register match.")
         print("  NOTE: the denominator SASA(peptide alone) is conformation-dependent "
               "and is not constant across these records; see the column.")
+        print("  NOTE: B/meanB is the measured side chain's mean B-factor over the "
+              "structure's. Across these records Spearman(burial, B/meanB) = -0.64, "
+              "so the least buried side chains are also the least well determined. "
+              "A burial figure with B/meanB >= 2 is not a position; do not quote it "
+              "to three decimals.")
         print()
 
 
