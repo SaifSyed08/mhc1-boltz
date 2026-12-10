@@ -569,3 +569,65 @@ to run when the stamps disagree. Arms predating the stamp count as one single
 unknown signature, so re-analysing an all-legacy run still works; what fails is
 a run that *mixes* stamped and unstamped arms, where the match cannot be
 verified either way.
+
+## 13. The internal-OXT violation: cause found, and it is the CCD monomer entry
+
+The geometry audit's most categorical result was a terminal carboxyl oxygen on
+an **internal** residue in 60 of 60 modified-arm samples against 0 of 120
+standard-residue samples. The cause is now read from the live CCD cache rather
+than inferred. The SEP entry's atoms are:
+
+```
+N CA CB OG C O OXT P O1P O2P O3P H H2 HA HB2 HB3 HXT HOP2 HOP3
+```
+
+`OXT` and `HXT` are the **free amino acid's** terminal carboxyl. A non-standard
+residue takes its atom set from this monomer entry, and nothing prunes the
+leaving atoms when the residue sits in the middle of a chain. Standard residues
+escape only because `const.ref_atoms["SER"]` is a curated list that omits OXT.
+TPO and PTR carry OXT/HXT too.
+
+This is verified end to end by the parent-typing arms: with typing off the
+parsed SEP has **11** heavy atoms, with typing on it has **10**, and the atom
+that goes is OXT.
+
+So the violation is not a diffusion artefact and not a bug in our pipeline. It
+is what happens when a residue is represented by its free-monomer template.
+`patches/parent_typing.py` removes it by construction, because the atom lists it
+registers are curated the same way the standard ones are.
+
+## 14. ColabFold MSA client: `KeyError: 'status'` is a wrong-host error
+
+`protenix msa -m colabfold` and Mol-1's `run_mmseqs2_service` both fail with
+
+```
+File ".../protenix/web_service/colab_request_utils.py", line 218
+    while out["status"] in ["UNKNOWN", "RATELIMIT"]:
+KeyError: 'status'
+```
+
+The cause is **not** the request shape. Probed directly against
+`api.colabfold.com`, every mode the wrapper can construct (`env`, `all`,
+`env-nofilter`, `nofilter`, `pairgreedy`) returns HTTP 200 with a `status`
+field, with or without a FASTA header and with or without the empty HTTP basic
+auth the wrapper attaches.
+
+The cause is the host. `colab_request_parser.py:39` reads
+
+```python
+"MMSEQS_SERVICE_HOST_URL", "https://protenix-server.com/api/msa"
+```
+
+so the default target is Protenix's own MSA server, and `-m colabfold` does not
+redirect it. That server returns an error body with no `status` key, which the
+wrapper indexes unguarded.
+
+Fix, no code change needed:
+
+```
+export MMSEQS_SERVICE_HOST_URL=https://api.colabfold.com
+```
+
+The upstream bug worth reporting is the unguarded index: a non-JSON or
+error-JSON reply from any host should be reported as a server error, not raised
+as a KeyError three frames below the call.
