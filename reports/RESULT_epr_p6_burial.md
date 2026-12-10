@@ -1,0 +1,80 @@
+# The EPR family's unexplained A/B split is a P6 burial split — and P4 chemistry does not cause it
+
+Crystals only, computed 2026-12-09 on the backup machine with `scripts/pser_sasa.py`
+(extended this session with `--records` and auth-chain resolution). Burial =
+1 − SASA(residue, in complex) / SASA(residue, peptide alone), Lee–Richards,
+probe 1.4 Å, shared SER/SEP atom set, heavy chain + b2m. Identical method and
+atom set to `RESULT_sasa.md`, so these numbers are comparable to the Zhao table.
+
+Regression check: the Zhao four reproduce 0.536 / 0.944 / 0.043 / 0.285 exactly.
+
+## P6 burial, all seven EPR records
+
+Scaffold `EPRSPSHSM`, one groove, 275 heavy-chain residues identical
+position-by-position. P6 is SER in **all seven** — the chemistry is at P4.
+
+| record | P4 chemistry | cluster (`RESULT_epr_family.md` §4) | P6 burial |
+|---|---|---|---|
+| 7RZD | SER | A | 0.821 |
+| 7RZJ | SEP | A | 0.822 |
+| 7S79 | E7P | A | 0.813 |
+| 7S7D | OSE | A | 0.809 |
+| 7S8F | SER | B | 0.698 |
+| 7S8E | SEP | B | 0.660 |
+| 7S8A | SEP | B | 0.563 |
+
+**The split separates perfectly on P6 burial.** min(A) = 0.809 > max(B) = 0.698,
+a gap of 0.111. Cluster A is remarkably tight — spread 0.013 across four
+records and four different P4 chemistries — while B spreads 0.135.
+
+`RESULT_epr_family.md` §6 recorded the A/B split as sitting at P6 (per-residue
+CA deviation 2.17 Å at P6 against 0.04–0.27 elsewhere) and listed its cause as
+unexplained. It is a burial difference at that residue.
+
+## P4 chemistry does not predict the cluster
+
+Cluster A contains **all four** chemistries — SER, SEP, E7P and OSE. Cluster B
+contains SER, SEP, SEP. Whatever sets P6 burial here, it is not the P4
+substituent: the same chemistry appears on both sides and all four chemistries
+appear on one side.
+
+## P4 burial independently replicates the Zhao P4 control
+
+| P4 residue | records | P4 burial |
+|---|---|---|
+| SER | 7RZD, 7S8F | 0.385, 0.283 |
+| SEP | 7RZJ, 7S8A, 7S8E | 0.459, 0.453, 0.432 |
+
+**Phosphorylating P4 makes P4 more buried, not less** — every SEP record exceeds
+every SER record. This is the same direction found in the Zhao family and is now
+replicated on an independent scaffold, groove and allele. The intuitive story,
+"a phosphate pushes its own residue out of the groove", is false in both
+families. (7S79 and 7S7D are excluded here: E7P and OSE lack the shared OG atom,
+and the script refuses rather than reporting a non-comparable column.)
+
+## What this does and does not establish
+
+**Does:** P6 burial is bimodal in a second, independent peptide family, on the
+same residue and the same axis as the Zhao finding, with perfect cluster
+separation. The phenomenon is not peculiar to one deposition group.
+
+**Does not:** this is a smaller effect than Zhao's. Both EPR clusters are
+*fairly buried* (0.56–0.82); the Zhao family spans 0.043 to 0.944. EPR is a
+shift along the axis, not the buried-to-exposed swing. Nor does this show the
+models fail on it — **no predictions were measured**, because
+`runs/eval_val99/*/structures/` holds coordinate dumps only for the Zhao four
+and three exact-match records. The EPR arm was never dumped. Testing whether
+Boltz reproduces this split needs a re-run of the eval with dumps enabled for
+these seven records.
+
+n = 7, clusters of 4 and 3. The direction is clean; the statistics are not there.
+
+## Landmines found while doing this
+
+- **Four of the seven put the peptide on auth chain E**, not C. The hardcoded
+  C/A/B assumption dropped them silently with "has no chain C". Chains are now
+  resolved from `data/chain_selection.json`.
+- **7S79 and 7S7D model only 8 peptide residues**, the modified P4 not being
+  part of the polymer chain, so sequence position 6 is modelled index 5. Asking
+  for "position 6" in those two returns HIS, which is sequence P7. Any
+  per-position comparison across this family must check the residue name it got.
