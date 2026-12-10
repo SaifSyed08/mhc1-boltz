@@ -504,3 +504,68 @@ This also corrects an assumption in `RESULT_chem_intervention.md`: because the
 suffix is normally the confidence *rank*, pairing "sample i" across arms pairs
 rank i to rank i, not noise draw i to noise draw i. See that report's own
 corrected estimand section.
+
+## 12. `boltz predict` and the hydra path disagree on five sampler parameters, and only one is reachable
+
+`boltz predict` builds the model from the dataclasses in `main.py`; the hydra
+training and eval path builds it from this project's own yaml. The two disagree
+on the whole diffusion sampler, not on one knob:
+
+| | `boltz predict` (`BoltzDiffusionParams`, `main.py:90-100`) | hydra (`configs/*.yaml`, `scripts/train/configs/*.yaml`) |
+|---|---|---|
+| `rho` | 8 | 7 |
+| `gamma_0` | 0.605 | 0.8 |
+| `gamma_min` | 1.107 | 1.0 |
+| `noise_scale` | 0.901 | 1.0 |
+| `step_scale` | 1.638 | 1.0 |
+
+`sigma_data` agrees at 16.0. A third set of defaults again sits in
+`model/modules/diffusion.py:299-305` (`noise_scale=1.003`, `step_scale=1.5`),
+reached by neither path, which is how a reader comes to believe the values are
+whatever that file says.
+
+Consequence: a coordinate RMSD, an effect size or a ratio produced by
+`boltz predict` is **not numerically comparable** to one produced by a hydra
+eval. The sampler sets the noise distribution the structures are drawn from, so
+a difference between two such numbers is part chemistry and part sampler, in
+unknown proportion, with no way to separate them afterwards.
+
+### Why this one is a trap rather than merely a bug
+
+Of the five, **`step_scale` is the only one the CLI exposes** (`main.py:564`).
+So the obvious remedy -- pass `--step_scale 1.0` -- matches one parameter in
+five and leaves the run exactly as incomparable, while *looking* like the fix
+has been applied. It is worse than doing nothing, because it retires the
+concern. This note exists because that one-line fix was proposed in this repo
+and would have been believed.
+
+### The fix
+
+A single `--sampler_preset [predict|hydra]` option, not five flags. The failure
+mode being guarded against is a *partial* match, and five independent flags
+invite exactly that. The preset sets all five together and echoes the resulting
+values at the top of the run, so the log carries its own provenance:
+
+```python
+if sampler_preset == "hydra":
+    diffusion_params.rho = 7
+    diffusion_params.gamma_0 = 0.8
+    diffusion_params.gamma_min = 1.0
+    diffusion_params.noise_scale = 1.0
+    diffusion_params.step_scale = 1.0
+```
+
+Default stays `predict`. Every chem number on record was produced under
+`predict`, and all of its comparisons are arm-vs-arm *within* that one path,
+which is valid; flipping the default would have silently invalidated them
+rather than extended them.
+
+### The safeguard that outlives the flag
+
+A directory of `.pdb` files carries no record of the sampler that produced it,
+so the next person to pool two output directories cannot tell. The slurm now
+writes a `PROVENANCE.json` per arm, and `scripts/chem_effect_vectors.py` refuses
+to run when the stamps disagree. Arms predating the stamp count as one single
+unknown signature, so re-analysing an all-legacy run still works; what fails is
+a run that *mixes* stamped and unstamped arms, where the match cannot be
+verified either way.

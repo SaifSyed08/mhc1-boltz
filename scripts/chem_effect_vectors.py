@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import argparse
 import itertools
+import json
 import pathlib
 import sys
 
@@ -69,11 +70,69 @@ def common_frame(samples: list[dict], ref: dict) -> np.ndarray:
     return np.stack(out)              # (n_samples, n_pep, 3)
 
 
+def check_sampler_agreement(
+    root: pathlib.Path, arms: list[str], allow_mixed: bool
+) -> None:
+    """Refuse to pool arms that were sampled differently.
+
+    `boltz predict` and the hydra path disagree on five diffusion parameters.
+    Two arms drawn from different samplers have different noise distributions,
+    so the difference between their mean conformations is partly sampler and
+    partly chemistry, with no way to separate the two after the fact. That is
+    not a small bias: step_scale alone differs by 1.638 vs 1.0.
+
+    Arms produced before scripts/ls6_chem_intervention.slurm started stamping
+    carry no PROVENANCE.json. Those count as one single unknown signature, so
+    re-analysing an all-legacy run still works; what fails is a run that MIXES
+    stamped and unstamped arms, because there the match cannot be verified.
+    """
+    sigs: dict[str, list[str]] = {}
+    for arm in arms:
+        f = root / arm / "PROVENANCE.json"
+        if f.is_file():
+            try:
+                d = json.loads(f.read_text())
+                key = json.dumps(d.get("diffusion_params", {}), sort_keys=True)
+                key = f"{d.get('sampler_preset', '?')} {key}"
+            except (json.JSONDecodeError, OSError) as e:
+                key = f"UNREADABLE PROVENANCE.json ({e})"
+        else:
+            key = "unstamped (pre-dates sampler provenance)"
+        sigs.setdefault(key, []).append(arm)
+
+    if len(sigs) == 1:
+        print(f"sampler: {next(iter(sigs))}")
+        return
+
+    lines = ["", "!! ARMS WERE NOT SAMPLED THE SAME WAY -- refusing to pool them."]
+    for key, members in sorted(sigs.items()):
+        lines.append(f"   {key}")
+        lines.append(f"      arms: {', '.join(members)}")
+    lines.append(
+        "   An effect size across these is part chemistry, part sampler, and the"
+    )
+    lines.append("   two cannot be separated afterwards. Re-run the odd arms, or")
+    lines.append("   pass --allow_mixed_sampler if you can justify it.")
+    msg = "\n".join(lines)
+    if allow_mixed:
+        print(msg)
+        print("   --allow_mixed_sampler given: CONTINUING ANYWAY.\n")
+        return
+    raise SystemExit(msg)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", default="runs/chem_intervention_n20/pre")
     ap.add_argument("--base", default="none")
     ap.add_argument("--perm", type=int, default=20000)
+    ap.add_argument(
+        "--allow_mixed_sampler",
+        action="store_true",
+        help="Pool arms whose PROVENANCE.json disagree. Almost always wrong: "
+        "an effect size is only meaningful against a common sampler. Use it "
+        "only when you can state why the mismatch does not matter.",
+    )
     a = ap.parse_args()
     root = pathlib.Path(a.root)
 
@@ -85,6 +144,8 @@ def main() -> None:
             raw[arm] = s
     if a.base not in raw:
         raise SystemExit(f"no {a.base} arm under {root}")
+
+    check_sampler_agreement(root, sorted(raw), a.allow_mixed_sampler)
 
     ref = raw[a.base][0]
     coords = {arm: common_frame(s, ref) for arm, s in raw.items()}

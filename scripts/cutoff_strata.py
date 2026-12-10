@@ -1,10 +1,38 @@
-"""Stratify the fine-tuning gain by whether the record predates the SHARED
-2021-09-30 pretraining cutoff of Boltz-1, AlphaFold3 and Protenix-base.
+"""Stratify the fine-tuning gain by DEPOSITION date against 2021-09-30.
 
-"Held-out" in this project has meant "held out from OUR fine-tuning". It does
-NOT mean the pretrained model never saw the structure. 70 of 99 validation
-records were deposited before 2021-09-30 and are therefore inside the
-pretraining window of every model we would benchmark.
+!! CORRECTED 2026-12-10. READ THIS BEFORE QUOTING ANY NUMBER BELOW. !!
+
+This script splits on `deposit_date` (see `dep()`), and that is NOT the
+criterion Boltz-1, AlphaFold3 or Protenix-base use. They filter the PDB by
+RELEASE date. Measured over data/processed/validation_ids.txt (n=99):
+
+    deposit_date  <= 2021-09-30 :  70
+    initial_release_date <= 2021-09-30 :   0
+
+All 70 "pre-cutoff" records were deposited before the cutoff and released
+after it. 7CIQ/7CIR/7CIS were deposited 2020-07-08 and released 2022-03-09;
+7S79/7RZD/7S8F/7S8A were released 2022-11-02. By the release-date criterion
+**zero** of the 99 validation records are inside any of these models'
+training windows, and the phospho records sit in Boltz-1's VALIDATION window
+(2021-09-30 to 2023-01-13), which reports/RESULT_basin_collapse.md:231 already
+stated correctly and which contradicted this file.
+
+So the following are all WRONG and must not be repeated:
+  - "70 of 99 validation records are inside the pretraining window"
+  - "only 29 records are genuinely unseen"
+  - "7CIQ and 7CIR are in Boltz-1's training set / it has seen the answer"
+
+The split is deliberately NOT changed to release date. The stratification it
+produces is a real and reproducible effect -- pretrained degrades on
+later-deposited records while the fine-tune is flat -- and re-splitting would
+discard that measurement rather than correct it. What has to change is the
+INTERPRETATION: this measures a transfer gap across a deposition boundary,
+with no training-window claim attached to it. A deposition boundary may still
+correlate with something real (subject matter, method, era), but it is not
+evidence of memorisation and cannot be described as one.
+
+"Held-out" in this project means "held out from OUR fine-tuning", and nothing
+more.
 """
 import glob, json, statistics as st, pathlib
 REPO = pathlib.Path(".")
