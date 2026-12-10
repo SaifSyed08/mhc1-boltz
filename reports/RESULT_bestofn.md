@@ -69,9 +69,14 @@ The clean version of this experiment reports minimum distance to each deposit
 separately. Not yet done, and it could soften the DeepRank verdict -- though it
 cannot change the 0.180 Å set-wide gain, which is target-independent.
 
-## 4. Sampling is not uniformly useless, and that is interesting
+## 4. CORRECTED: there is no high-gain subpopulation. The tail is headroom.
 
-Pretrained, gain from K=3 to K=100:
+**This section originally said the opposite and it was wrong.** It read: "for a
+minority of records the correct pose *is* in the distribution and ranking really
+is the bottleneck -- 7wj3 moves nine and a half Ångströms." That inference does
+not survive looking at where 7wj3 lands.
+
+Pretrained, gain from K=3 to K=100 in absolute Å:
 
 | gain | records |
 |---|---|
@@ -80,18 +85,51 @@ Pretrained, gain from K=3 to K=100:
 | 0.25 to 0.50 Å | 24 |
 | under 0.10 Å | 6 |
 
-Largest: **7wj3 +9.46 Å**, 7t5m +4.79, 7ow3 +1.87, 8d5n +1.47.
+Largest: 7wj3 +9.46, 7t5m +4.79, 7ow3 +1.87, 8d5n +1.47.
 
-So for a minority of records the correct pose *is* in the distribution and
-ranking really is the bottleneck -- 7wj3 moves nine and a half Ångströms. The
-sampling-vs-scoring question has **no single answer across the set**; it is
-record-dependent, and the phospho family happens to sit on the bad side of it.
-A rescorer targeted at the high-gain tail is a defensible idea. A rescorer
-aimed at the phosphopeptide problem is not.
+Now the predictor (`scripts/bestofn_tail.py`):
 
-On the fine-tune the tail is far thinner (1 record over 1 Å, 24 under 0.10 Å),
-which is consistent with the basin collapse seen on three other observables:
-fine-tuning narrows the repertoire, so there is less for any reranker to find.
+| predictor | Spearman with gain, pretrained | fine-tuned |
+|---|---|---|
+| **best-of-1 RMSD (headroom)** | **+0.940** | +0.690 |
+| peptide length | +0.132 | +0.210 |
+| resolution | +0.112 | −0.181 |
+
+**Spearman +0.940.** The high-gain records are simply the records the model is
+already worst on, and they stay bad: 7wj3 goes 16.29 → **5.78 Å**, 7t5m
+11.59 → **5.70 Å**. A nine-Ångström "gain" that ends at 5.78 Å is not a pose
+being recovered; it is a catastrophic prediction becoming a merely useless one.
+Reading the tail in absolute Å made headroom look like a discovery.
+
+### The rate, which is the quantity that actually answers the question
+
+Gain divided by best-of-1 removes headroom:
+
+| | median fractional gain | Spearman(fractional gain, best-of-1) |
+|---|---|---|
+| pretrained | 0.250 | +0.300 |
+| fine-tuned | 0.214 | **−0.078** |
+
+**More sampling buys a roughly constant ~21-25% of whatever error you already
+have, and on the fine-tune nothing predicts who benefits** (−0.078, i.e. no
+relationship). There is no subpopulation for a rescorer to target. Thirty-three
+times the budget is a fixed-rate discount on existing error, not a lottery with
+winners worth finding.
+
+### What this does to the DeepRank verdict: strengthens it
+
+The honest version of Ernest's question was "can you predict in advance which
+records a rescorer would help?" The answer is **yes, and the prediction is
+useless**: the records that gain most are the ones already worst, you can rank
+them by best-of-1 RMSD without running anything, and they remain unusable after
+the gain. Pointing a rescorer at them buys a fraction of a large error.
+
+So the earlier conclusion -- a rescorer is the wrong next move -- holds, and now
+holds for the whole set rather than just the phospho family. The one caveat
+worth keeping: **peptide length is a weak real signal** (+0.13 pretrained,
++0.21 fine-tuned; 7t5m is a 20-mer, 8d5n a 16-mer), so long peptides are
+genuinely harder and genuinely sample-limited. That is a conditioning problem,
+not a ranking one.
 
 ## 5. Why this was nearly reported as missing
 
