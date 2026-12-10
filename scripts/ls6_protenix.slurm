@@ -49,12 +49,22 @@ echo "CUDA_HOME=${CUDA_HOME:-UNSET}"
 
 MODELS="${MODELS:-protenix_base_default_v1.0.0 protenix_base_20250630_v1.0.0}"
 
+# MSA arm. The MSA-free results already on disk stay valid as their own arm;
+# this must not overwrite them, so an MSA run gets its own OUT_TAG. Defaults
+# reproduce the MSA-free behaviour exactly.
+FAMS="${FAMS:-zhao epr}"
+USE_MSA="${USE_MSA:-false}"
+INPUT_SUFFIX="${INPUT_SUFFIX:-}"
+OUT_TAG="${OUT_TAG:-}"
+echo "FAMS=$FAMS use_msa=$USE_MSA input_suffix=${INPUT_SUFFIX:-none} out_tag=${OUT_TAG:-none}"
+
 echo "=== preflight ==="
 # Fail fast and once, rather than once per job inside the run loop.
 if ! protenix pred --help >/dev/null 2>&1; then
     echo "!! protenix pred will not run:"; protenix pred --help 2>&1 | tail -6; exit 1
 fi
-for f in runs/protenix/inputs/zhao.json runs/protenix/inputs/epr.json; do
+for fam in $FAMS; do
+    f="runs/protenix/inputs/${fam}${INPUT_SUFFIX}.json"
     [ -s "$f" ] || { echo "!! missing input $f -- run the setup script"; exit 1; }
 done
 # Check the EXACT checkpoint each arm will load, not merely that some directory
@@ -80,8 +90,8 @@ NSTEP="${NSTEP:-200}"
 
 rc_all=0
 for model in $MODELS; do
-  for fam in zhao epr; do
-    out="runs/protenix/${model}/${fam}"
+  for fam in $FAMS; do
+    out="runs/protenix/${model}/${fam}${OUT_TAG}"
     if [ -d "$out" ] && [ -n "$(ls -A "$out" 2>/dev/null)" ]; then
         echo "--- $model/$fam already present, skipping"
         continue
@@ -92,10 +102,10 @@ for model in $MODELS; do
     echo " $model / $fam   seeds=$SEEDS samples=$NSAMPLE steps=$NSTEP"
     echo "=============================================================="
     protenix pred \
-        -i "runs/protenix/inputs/${fam}.json" \
+        -i "runs/protenix/inputs/${fam}${INPUT_SUFFIX}.json" \
         -o "$out" \
         -n "$model" \
-        --use_msa false \
+        --use_msa "$USE_MSA" \
         --seeds "$SEEDS" \
         --sample "$NSAMPLE" \
         --step "$NSTEP"
