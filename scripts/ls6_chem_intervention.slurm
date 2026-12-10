@@ -38,11 +38,26 @@
 #
 # NOTE ON THE FINE-TUNED CHECKPOINT. runs/ls6_msa_abrupt/last.ckpt holds ZERO
 # confidence_module keys -- every fine-tune here trained with
-# confidence_prediction false. Boltz loads with strict=False, so the predict
-# path will attach a RANDOMLY INITIALISED confidence head and emit confidence
-# numbers that look like data. IGNORE every confidence field in the fine-tune
-# arms' output. The structures are fine; the scores are noise. Checked
-# 2026-11-30 by reading the checkpoint pickles.
+# confidence_prediction false. Checked 2026-11-30 by reading the checkpoint
+# pickles.
+#
+# CORRECTED 2026-12-09. The note here used to predict that Boltz would load
+# with strict=False, attach a randomly initialised confidence head, and emit
+# confidence numbers that looked like data. That is NOT what happens. The
+# module is not constructed at all, so the forward pass never produces the
+# keys and predict_step raises
+#     KeyError: 'complex_plddt'
+# at model.py:1198, AFTER the diffusion has already run. That is why the
+# abrupt1 arm of job 3661154 produced zero structures while the pre arm
+# produced all 35, and why eval 3660868 dumped epr_pre and not epr_abrupt1.
+# The failure is loud rather than silent, which is the better outcome: there
+# was never any garbage confidence to mistake for data.
+#
+# Fixed by --no_confidence_summary, our patch to boltz main.py (item 8 of
+# reports/UPSTREAM_PATCHES.md), passed ONLY for fine-tuned checkpoints so the
+# pretrained arm keeps its confidence and its sample ranking. The fine-tune
+# arms therefore have NO ranking -- use best-of-N or the paired estimand, never
+# "top-1", for those.
 #
 # USAGE
 #   sbatch scripts/ls6_chem_intervention.slurm
@@ -125,7 +140,10 @@ for spec in "${CKPTS[@]}"; do
         mkdir -p "$dest"
         echo
         echo "---- $cname / $arm ($(date +%H:%M:%S))"
-        boltz predict "$yaml" \
+        # Fine-tunes have no trained confidence module; see the note at the top.
+        conf_flag=""
+        if [ "$cname" != "pre" ]; then conf_flag="--no_confidence_summary"; fi
+        boltz predict "$yaml" $conf_flag \
             --out_dir "$dest" \
             --checkpoint "$ckpt" \
             --cache "$REPO/data/assets/boltz_cache" \
