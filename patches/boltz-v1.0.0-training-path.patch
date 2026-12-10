@@ -214,6 +214,57 @@ index 7a6491d..64665b8 100644
      if not cfg.strict_loading:
          model_module.strict_loading = False
  
+diff --git a/src/boltz/data/const.py b/src/boltz/data/const.py
+index 5593852..3a65acb 100644
+--- a/src/boltz/data/const.py
++++ b/src/boltz/data/const.py
+@@ -308,6 +308,46 @@ res_to_center_atom_id = {
+     for res, atom in res_to_center_atom.items()
+ }
+ 
++# ---------------------------------------------------------------------------
++# LOCAL PATCH: parent-residue typing for modified residues.
++# See patches/parent_typing.py for the hypothesis, the arms, and the reason
++# OXT is pruned. Parameter-free: reuses the parent's embedding row, adds no
++# vocabulary entries, needs no retraining. Off unless BOLTZ_PARENT_TYPING is
++# set, so an unset environment reproduces upstream byte for byte.
++import os as _pt_os
++
++PARENT_TYPING_MODE = _pt_os.environ.get("BOLTZ_PARENT_TYPING", "off").lower()
++
++PARENT_TYPING_REF_ATOMS = {
++    "SEP": ["N", "CA", "C", "O", "CB", "OG", "P", "O1P", "O2P", "O3P"],
++    "TPO": ["N", "CA", "C", "O", "CB", "OG1", "CG2", "P", "O1P", "O2P", "O3P"],
++    "PTR": ["N", "CA", "C", "O", "CB", "CG", "CD1", "CD2", "CE1", "CE2", "CZ",
++            "OH", "P", "O1P", "O2P", "O3P"],
++}
++_PT_TREATMENT = {"SEP": "SER", "TPO": "THR", "PTR": "TYR"}
++_PT_SHAM = {"SEP": "TRP", "TPO": "TRP", "PTR": "TRP"}
++
++
++def parent_typing_target(code):
++    """Standard residue a modified code should be TYPED as, or None."""
++    if PARENT_TYPING_MODE == "treatment":
++        return _PT_TREATMENT.get(code)
++    if PARENT_TYPING_MODE == "sham":
++        return _PT_SHAM.get(code)
++    return None
++
++
++# Register the curated atom orders so the featurizer's standard-protein branch
++# finds them and frame indices 0/1/2 resolve to N/CA/C. The residue keeps its
++# own atom list -- only res_type changes between arms -- so treatment and sham
++# differ ONLY in declared identity, which is the point of the sham.
++if PARENT_TYPING_MODE in ("treatment", "sham"):
++    for _code, _atoms in PARENT_TYPING_REF_ATOMS.items():
++        ref_atoms[_code] = list(_atoms)
++        res_to_center_atom[_code] = "CA"
++        res_to_disto_atom[_code] = "CB"
++# ---------------------------------------------------------------------------
++
+ res_to_disto_atom_id = {
+     res: ref_atoms[res].index(atom)
+     for res, atom in res_to_disto_atom.items()
 diff --git a/src/boltz/data/feature/featurizer.py b/src/boltz/data/feature/featurizer.py
 index 8fd4379..876b9e5 100644
 --- a/src/boltz/data/feature/featurizer.py
@@ -300,6 +351,46 @@ index c96beee..0628763 100644
              )
          except Exception as e:
              print(f"Featurizer failed on {record.id} with error {e}. Skipping.")
+diff --git a/src/boltz/data/parse/schema.py b/src/boltz/data/parse/schema.py
+index 3d21bb6..36c2a13 100644
+--- a/src/boltz/data/parse/schema.py
++++ b/src/boltz/data/parse/schema.py
+@@ -573,6 +573,35 @@ def parse_ccd_residue(
+     )
+ 
+     unk_prot_id = const.unk_token_ids["PROTEIN"]
++    # LOCAL PATCH: parent-residue typing. A modified residue whose code has a
++    # declared parent is returned as a STANDARD residue typed as that parent,
++    # so tokenize/boltz.py takes the residue branch and the featurizer assigns
++    # a real N/CA/C frame. Parameter-free; see patches/parent_typing.py.
++    _pt = const.parent_typing_target(name)
++    if _pt is not None:
++        _order = {a: i for i, a in enumerate(const.ref_atoms[name])}
++        _keep = [a for a in atoms if a.name in _order]
++        _keep.sort(key=lambda a: _order[a.name])
++        _idx = {a.name: i for i, a in enumerate(_keep)}
++        if "CA" in _idx and "N" in _idx and "C" in _idx:
++            return ParsedResidue(
++                name=name,
++                type=const.token_ids[_pt],
++                atoms=_keep,
++                bonds=bonds,
++                idx=res_idx,
++                atom_center=_idx["CA"],
++                atom_disto=_idx.get("CB", _idx["CA"]),
++                orig_idx=None,
++                is_standard=True,
++                is_present=True,
++                rdkit_bounds_constraints=rdkit_bounds_constraints,
++                chiral_atom_constraints=chiral_atom_constraints,
++                stereo_bond_constraints=stereo_bond_constraints,
++                planar_bond_constraints=planar_bond_constraints,
++                planar_ring_5_constraints=planar_ring_5_constraints,
++                planar_ring_6_constraints=planar_ring_6_constraints,
++            )
+     return ParsedResidue(
+         name=name,
+         type=unk_prot_id,
 diff --git a/src/boltz/data/write/writer.py b/src/boltz/data/write/writer.py
 index 9308221..f4e0131 100644
 --- a/src/boltz/data/write/writer.py
