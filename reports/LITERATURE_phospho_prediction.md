@@ -329,10 +329,26 @@ Mahmoud & Lill, *Nat Commun* 16 (2025); the Mac1 prospective study (eLife
 TCR-pMHC inside its training set against ~0.70 outside** - the same effect, in
 this domain, at far larger n.
 
-**ACTION: verify that Boltz-2 number against the Boltz-2 paper directly.** It
-currently rests on a single secondary citation. If it holds,
-`RESULT_cutoff_transfer.md` is a replication rather than a discovery and belongs
-in Methods, not as a headline result.
+**VERIFIED 2026-12-09, and the secondary citation was imprecise.** The
+0.91/0.70 figures are *not* in the Boltz-2 paper; they come from an arXiv paper
+on fine-tuning Boltz-2 for affinity prediction, which attributes the
+unseen-complex number to a further reference. However, a 2026 *Frontiers in
+Immunology* TCR-pMHC quality-tier benchmark independently reports **Boltz-2 mean
+DockQ falling from 0.88 on pre-cutoff complexes to 0.43 on post-cutoff
+complexes** - the same phenomenon in this domain, and a *larger* effect than
+ours. A bioRxiv unified TCR-pMHC assessment agrees in direction.
+
+**Conclusion: `RESULT_cutoff_transfer.md` is a replication on its headline
+claim.** That a Boltz-family model degrades across its training cutoff on
+pMHC-like complexes is published. It belongs in Methods, not as a result.
+
+**What is not pre-empted** is the two-model contrast: those papers measure one
+model degrading, while ours measures pretrained degrading 60% *against* an
+MSA-free fine-tune that stays flat (0.702 -> 0.722) having seen nothing after
+2021-07-07. That contrast is what invalidates the earlier "matches
+pretrained-with-MSA" summary, and it is worth one slide of support. Note the
+comparisons are not exact: those benchmarks use DockQ on TCR-pMHC, ours uses
+peptide CA RMSD on pMHC.
 
 ## 4.5 Chemical insensitivity is a documented general property
 
