@@ -393,3 +393,57 @@ against it, is the wrong trade. The patch is two lines and touches no numerics.
 
 **If the reference path is ever too slow**, install `trifast` into a *separate*
 venv rather than `.venv-ls6`, and revert this default there.
+
+---
+
+## 8. `boltz predict` cannot use a checkpoint whose confidence module was not trained
+
+**File:** `src/boltz/main.py`, the `predict_args` dict.
+
+As shipped:
+
+```python
+predict_args = {
+    ...
+    "write_confidence_summary": True,   # hardcoded, no CLI flag
+    ...
+}
+```
+
+`model.py:1198` then reads `out["complex_plddt"]` unconditionally inside that
+guard. A checkpoint trained with `confidence_prediction false` -- which is every
+fine-tune in this project -- never constructs the confidence module, so the
+forward pass does not produce those keys and prediction dies with:
+
+```
+KeyError: 'complex_plddt'
+```
+
+**after the diffusion has already run.** That is the whole cost: the expensive
+part completes and is then thrown away. It killed the `abrupt1` arm of job
+3661154 (while the `pre` arm produced all 35 structures) and the `epr_abrupt1`
+arm of eval 3660868 (while `epr_pre` dumped all 11 records). Two jobs, one
+cause, and in both the *pretrained* half succeeded, which is what made it look
+like two unrelated problems.
+
+### A correction to our own note
+
+`scripts/ls6_chem_intervention.slurm` previously warned that Boltz loads with
+`strict=False` and would therefore attach a **randomly initialised confidence
+head** emitting confidence numbers that look like data, and that those fields
+must be ignored. That prediction was wrong. The module is not constructed at
+all, so there is no random head and no plausible-looking garbage -- there is a
+`KeyError`. The failure is loud rather than silent, which is the better
+outcome, and the note has been corrected rather than deleted.
+
+### The fix
+
+Added a `--no_confidence_summary` flag rather than forcing the value to
+`False`, so pretrained runs keep their confidence output. The slurm script
+passes it only for non-`pre` checkpoints.
+
+**The real consequence, which the flag does not remove:** confidence is how
+`boltz predict` *ranks* samples. A fine-tuned checkpoint here therefore has no
+ranking at all. Any "top-1" or "top-ranked prediction" number for a fine-tune
+must come from the hydra validation path, which computes its own metrics, or
+from a paired/best-of-N estimand. It cannot come from `boltz predict`.
