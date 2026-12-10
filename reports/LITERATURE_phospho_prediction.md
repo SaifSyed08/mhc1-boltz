@@ -260,3 +260,105 @@ found from the entity sequences, and it cannot carry chemistry information.
 * Different allele from ours (B*27:05 vs B*07) and a different peptide. The
   agreement is a replication across systems, which is stronger than a
   within-system confirmation, but it is not the same system.
+
+---
+
+# 4. Prior art located 2026-12-09
+
+Each claim below was checked against the source, not taken from a summary.
+
+## 4.1 MHC-Fine. Glukhov et al., *Biophys J* 123(17):2902-2909 (2024)
+
+doi 10.1016/j.bpj.2024.05.011; preprint bioRxiv 2023.11.29.569310. AlphaFold
+fine-tuned on high-resolution class I pMHC crystals. **Median peptide Ca RMSD
+0.66 A** (0.65 in the preprint), benchmarked against PANDORA and
+AlphaFold-Multimer, with no anchor-residue input required.
+
+Our fine-tune's clustered median is 0.781 A. **On peptide accuracy for class I
+pMHC, this work is not state of the art, and the margin is not small.** Peptide
+RMSD is therefore not an axis on which this project can claim a contribution.
+
+## 4.2 Phospho-Tune. Glukhov et al., bioRxiv 2024.02.29.582580
+
+AlphaFold fine-tuned on a curated phosphopeptide-protein complex set from the
+PDB. **Peptide weighted lDDT, Top-1: 52.74 -> 76.51.**
+
+Fine-tuning a folding model on phosphopeptides is therefore established. Two
+things this prior work does not cover: phospho x **pMHC** specifically, and
+whether the measured improvement reflects the model *reading the chemistry* as
+opposed to other causes. The second is the question this project is positioned
+to answer, and it requires a conditioning estimand rather than an accuracy one.
+
+## 4.3 AlphaFold 3. Abramson et al., *Nature* 630:493-500 (2024), Extended Data Fig. 6
+
+**The direct counter to any unqualified claim that these models ignore
+phosphorylation.** AF3 run with the phosphorylation modelled, against AF3 run
+with the parent residue substituted; SEP, TPO, PTR, NEP, HIP. **N = 76 clusters,
+paired two-sided Wilcoxon, p = 1.6e-4**, conclusion: *"AlphaFold 3 generally
+achieves better backbone accuracy when modelling phosphorylation."* Worked
+examples 10.261 -> 2.104 A and 9.706 -> 0.424 A. AF3 also reports lower pLDDT on
+the phosphopeptide when the phosphorylation is omitted.
+
+### Why this does not refute the present finding, stated precisely
+
+The two measure different quantities:
+
+- **AF3's estimand is an accuracy delta** - does declaring the PTM improve RMSD
+  against the crystal. Their worked examples are 9.7 and 10.3 A errors being
+  rescued: gross mispredictions avoided once the correct atoms are present.
+- **Ours is a conditioning response** - does the predicted conformer *move* when
+  the chemistry changes, scaled by the within-input sampling spread.
+
+A model can score better with the PTM declared, because the atoms exist, the
+peptide is not catastrophically misplaced and confidence rises, while still
+emitting the same conformer for both members of a matched pair. Those are
+compatible observations. Our P6 burial measurement is in any case invisible to a
+backbone-RMSD estimand by construction (`RESULT_metric_blind_spot.md`).
+
+**Consequence for how results here are worded.** "The model ignores
+phosphorylation" is not supportable as stated and conflicts with a larger,
+peer-reviewed, controlled experiment. The supportable statement is: *declaring
+the modification improves accuracy and still does not move the conformer; these
+are different questions, and only the second is about conditioning.*
+
+## 4.4 Training-window contamination is thoroughly established
+
+Runs N' Poses (bioRxiv 2025.02.03.636309, ~2,600 post-cutoff systems); Masters,
+Mahmoud & Lill, *Nat Commun* 16 (2025); the Mac1 prospective study (eLife
+110475). One secondary source further reports **Boltz-2 at DockQ ~0.91 on
+TCR-pMHC inside its training set against ~0.70 outside** - the same effect, in
+this domain, at far larger n.
+
+**ACTION: verify that Boltz-2 number against the Boltz-2 paper directly.** It
+currently rests on a single secondary citation. If it holds,
+`RESULT_cutoff_transfer.md` is a replication rather than a discovery and belongs
+in Methods, not as a headline result.
+
+## 4.5 Chemical insensitivity is a documented general property
+
+Buel & Walters, *Nat Struct Mol Biol* 2022 - AlphaFold2 does not predict the
+structural impact of missense mutations. Reported follow-up work extends this to
+invariance under mutation of a large fraction of residues. One phosphate on one
+serine failing to move the output is a special case of a documented property.
+**Cite it; do not claim it as a finding.**
+
+## 4.6 What remains unclaimed by prior art
+
+1. **The memorisation inversion.** 7CIQ and 7CIR were both deposited
+   2020-07-08, inside Boltz-1's 2021-09-30 cutoff. Both the phosphorylated and
+   unphosphorylated crystal of the same peptide are in training, and the model
+   returns the same conformer for both. The contamination literature says
+   memorisation *inflates* scores; this says memorisation does not purchase
+   chemical discrimination. n = 3.
+2. **Accuracy gain paid for in conditional coverage.** The fine-tune is
+   responsive-and-wrong where pretrained is unresponsive. No prior art found
+   measuring conformational coverage as the price of an accuracy fine-tune in a
+   co-folding model. n = 7, one groove, one decisive record frame-dependent.
+3. **The metric cannot see the atoms under study.** Modified residues are
+   atom-tokenised, emit no CA token, and the default peptide RMSD drops exactly
+   the residues a PTM study concerns. No accuracy benchmark could have detected
+   a PTM conditioning failure.
+4. **The response-ratio estimand** - predicted displacement over deposited
+   displacement, normalised by within-input sampling spread. Not found elsewhere.
+
+The limitation common to all four is n. It is not rigor.
