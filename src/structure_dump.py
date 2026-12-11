@@ -59,9 +59,19 @@ class StructureDump(Callback):
         # space-separated survives that, so accept either.
         raw = os.environ.get("STRUCTURE_DUMP_IDS", "").replace(",", " ")
         self.want = {s.strip() for s in raw.split() if s.strip()}
+        # "all" writes every validation record. Needed for the interface-feature
+        # work, where the question is whether a truth-free score ranks samples
+        # across the whole val set, not how one peptide looks in PyMOL. Listing
+        # 99 ids by hand invites a typo that silently drops a record, and a
+        # dropped record is indistinguishable from one the atom-count guard
+        # skipped.
+        self.want_all = self.want == {"all"}
         self._ids = None
         self._dirs = {}
-        if self.want:
+        if self.want_all:
+            print(f"[structure_dump] will write EVERY validation record to "
+                  f"{self.dir}")
+        elif self.want:
             print(f"[structure_dump] will write {len(self.want)} record(s) to "
                   f"{self.dir}: {' '.join(sorted(self.want))}")
 
@@ -84,7 +94,7 @@ class StructureDump(Callback):
             for b in range(bsz):
                 pos = batch_idx * bsz + b
                 rid = self._ids[pos] if self._ids and pos < len(self._ids) else None
-                if rid in self.want:
+                if rid is not None and (self.want_all or rid in self.want):
                     self._write(rid, batch, stash, b)
         except Exception as exc:  # telemetry must never break a run
             print(f"[structure_dump] failed: {type(exc).__name__}: {exc}")
