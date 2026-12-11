@@ -72,6 +72,28 @@ def read_pdb(path: pathlib.Path, chain: str):
     return [(n, res[n][0], res[n][1]) for n in order]
 
 
+def split_cif_row(row: str) -> list[str]:
+    """Split one mmCIF loop row, respecting single and double quotes."""
+    out, cur, quote = [], [], None
+    for ch in row:
+        if quote:
+            if ch == quote:
+                quote = None
+            else:
+                cur.append(ch)
+        elif ch in "'\"":
+            quote = ch
+        elif ch.isspace():
+            if cur:
+                out.append("".join(cur))
+                cur = []
+        else:
+            cur.append(ch)
+    if cur:
+        out.append("".join(cur))
+    return out
+
+
 def read_cif_chains(path: pathlib.Path):
     """chain id -> ordered list of (resnum, resname, {atom: (x,y,z)}), from mmCIF.
 
@@ -101,41 +123,75 @@ def read_cif_chains(path: pathlib.Path):
     ch_key = "auth_asym_id" if "auth_asym_id" in cols else "label_asym_id"
     seq_key = "auth_seq_id" if "auth_seq_id" in cols else "label_seq_id"
     alt_key = cols.get("label_alt_id")
+    model_key = cols.get("pdbx_PDB_model_num")
 
     chains: dict[str, dict] = {}
     order: dict[str, list] = {}
-    counters: dict[str, int] = {}
+    # Residue identity is tracked by the (comp_id, raw seq id) pair as it
+    # appears, NOT by a per-row counter. An earlier version incremented a
+    # counter on every ATOM row whose label_seq_id was '.', which fabricated
+    # one pseudo-residue per atom and, worse, could collide with a real
+    # residue number further down the chain and silently swallow that
+    # residue's atoms into the pseudo-residue. That is exactly the modified
+    # residue case the fallback was written to protect.
+    prev_key: dict[str, tuple] = {}
+    synth: dict[str, int] = {}
+    model_seen = None
+    bad_rows = 0
+
     for row in rows:
-        f = row.split()
-        if len(f) < len(cols):
+        f = split_cif_row(row)
+        if len(f) != len(cols):
+            # A row that does not match the header is never silently skipped:
+            # a quoted value containing whitespace used to make the row LONGER
+            # than the header, which passed a `len(f) < len(cols)` guard while
+            # shifting every column after it.
+            bad_rows += 1
             continue
         if alt_key is not None and f[alt_key] not in (".", "?", "A"):
             continue
-        ch = f[cols[ch_key]]
+        if model_key is not None:
+            # Keep one model. Without this, a multi-model file mixes
+            # coordinates from different models inside a single residue,
+            # because later rows overwrite earlier ones per atom name.
+            if model_seen is None:
+                model_seen = f[model_key]
+            elif f[model_key] != model_seen:
+                continue
+        ch = f[cols[ch_key]].strip("'\"")
         resn = f[cols["label_comp_id"]].strip("'\"")
         name = f[cols["label_atom_id"]].strip("'\"")
-        raw = f[cols[seq_key]]
+        raw = f[cols[seq_key]].strip("'\"")
+
+        d = chains.setdefault(ch, {})
+        o = order.setdefault(ch, [])
+        key = (resn, raw)
         try:
             num = int(raw)
         except ValueError:
-            # A modified residue can carry '.' here; keep the chain walkable by
-            # numbering it after the previous residue instead of dropping it,
-            # since dropping it would silently remove the very residue under test.
-            counters[ch] = counters.get(ch, 0) + 1
-            num = counters[ch]
-        else:
-            counters[ch] = num
+            if prev_key.get(ch) == key:
+                num = synth[ch]
+            else:
+                base = (o[-1] if o else 0)
+                num = base + 1
+                while num in d:
+                    num += 1
+                synth[ch] = num
+        prev_key[ch] = key
+
         try:
             xyz = (float(f[cols["Cartn_x"]]), float(f[cols["Cartn_y"]]),
                    float(f[cols["Cartn_z"]]))
         except ValueError:
             continue
-        d = chains.setdefault(ch, {})
-        o = order.setdefault(ch, [])
         if num not in d:
             d[num] = (resn, {})
             o.append(num)
         d[num][1][name] = xyz
+
+    if bad_rows:
+        print(f"  !! {path.name}: {bad_rows} atom row(s) did not match the "
+              f"_atom_site header and were skipped")
     return {ch: [(n, d[n][0], d[n][1]) for n in order[ch]] for ch, d in chains.items()}
 
 
@@ -166,8 +222,6 @@ def audit(residues) -> dict:
         if "OXT" in at and not last:
             out["internal_OXT"].append(f"{resn}{num}")
         for nm, (lo, hi) in (("N_CA", N_CA), ("CA_C", CA_C)):
-            a, b = nm.split("_")
-            a = a if a != "CA" else "CA"
             pair = ("N", "CA") if nm == "N_CA" else ("CA", "C")
             if pair[0] in at and pair[1] in at:
                 d = dist(at[pair[0]], at[pair[1]])
@@ -196,11 +250,15 @@ def audit(residues) -> dict:
                         f"{resn}{num}-{nxt_resn}{nxt_num} {d:.3f}")
 
     # clashes, skipping atoms in the same or adjacent residues, which are bonded
+    # Exclusion is by residue NUMBER, not list position. With list position,
+    # a numbering gap (an unresolved residue) made 5 and 7 look like bonded
+    # neighbours, so every atom pair across exactly that gap was skipped --
+    # hiding steric overlap at the one place the adjacency fix was written for.
     flat = []
     for i, (num, resn, at) in enumerate(residues):
         for nm, xyz in at.items():
             if not nm.startswith("H"):
-                flat.append((i, f"{resn}{num}:{nm}", xyz))
+                flat.append((num, f"{resn}{num}:{nm}", xyz))
     worst = None
     for a in range(len(flat)):
         for b in range(a + 1, len(flat)):
@@ -258,6 +316,7 @@ def main() -> int:
     # file, the comparison is within one arm -- same checkpoint, same scaffold
     # family, same sampling -- which is a far stronger control than comparing
     # across arms that also differ by checkpoint.
+    missing_chain: list[str] = []
     cells: dict[tuple, dict] = {}
     seen_ns: dict[tuple, set] = {}
     examples: dict[tuple, list] = {}
@@ -304,7 +363,9 @@ def main() -> int:
                 residues = read_pdb(f, a.chain or "C")
                 ch = a.chain or "C"
             if not residues:
-                print(f"  !! {f}: no peptide chain (chain={ch})")
+                # Never silently drop a file: a reduced `files` count in the
+                # table reads as a real denominator.
+                missing_chain.append(f"{f}")
                 continue
             cls, ns = classify(residues, STD)
             if f.name == "truth.cif":
@@ -326,7 +387,8 @@ def main() -> int:
                 examples[key].append(f"{f.parent.name}/{f.stem}: "
                                      + "; ".join(r["peptide_bond"][:2]))
 
-    print(f"\npeptide = shortest chain · peptide bond accepted "
+    chain_desc = (f"chain {a.chain}" if a.chain else "shortest chain")
+    print(f"\npeptide = {chain_desc} · peptide bond accepted "
           f"{PEPTIDE_BOND[0]}-{PEPTIDE_BOND[1]} A (ideal 1.329) · "
           f"clash floor {CLASH} A")
     print("cell = violating files / files in that cell\n")
@@ -385,6 +447,14 @@ def main() -> int:
     print("\n If the two prediction columns are comparable, these models are")
     print(" simply loose about backbone geometry and the residue-identity")
     print(" mechanism explains nothing.")
+
+    if missing_chain:
+        print(f"\n!! {len(missing_chain)} file(s) had no peptide chain and are "
+              f"NOT counted in any row above:")
+        for m in missing_chain[:5]:
+            print(f"   {m}")
+        print("   a row's `files` count is therefore not the number of "
+              "structures on disk; fix --chain before using this table")
 
     if examples:
         print("\n out-of-range peptide bonds, first few:")
