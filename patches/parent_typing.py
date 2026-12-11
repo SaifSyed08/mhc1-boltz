@@ -7,10 +7,15 @@ Boltz tokenizes a non-standard residue one token per atom, each typed UNK with
 `mask_frame = False` (`tokenize/boltz.py:73` branches on `res["is_standard"]`,
 `featurizer.py:745` rejects any token with `atom_num < 3`). So a phosphoserine
 has no residue identity, no local frame, and no backbone connectivity. The
-measured consequence is categorical: a terminal carboxyl oxygen on an INTERNAL
-residue in 60 of 60 modified-arm samples against 0 of 120 standard-residue
-samples, and peptide bonds outside [1.20, 1.50] A in 68% of modified samples
-against 0%.
+measured consequence, as COMMITTED in reports/RESULT_chem_intervention.md
+(table at lines 40-48, n=5 samples per arm, bond range 1.20-1.45 A): an internal
+terminal carboxyl oxygen in 5/5 samples of all three phospho arms against 0 of
+20 samples across four non-phospho arms, with 3, 3 and 8 out-of-range peptide
+bonds in those same phospho arms.
+
+Larger n=20 runs exist but their geometry is NOT tabulated in any committed
+report, so the stronger figures (60/60, 0/120, 68%) are deliberately NOT quoted
+here. Commit that audit before using them anywhere.
 
 Parent typing types SEP as a serine, TPO as a threonine, PTR as a tyrosine. It
 is PARAMETER-FREE: it reuses the parent's existing embedding row, adds no
@@ -65,14 +70,9 @@ import sys
 # Heavy atoms only, N/CA/C first so the featurizer's frame indices (0, 1, 2)
 # land on N, CA, C exactly as they do for a standard residue. OXT deliberately
 # absent. Hydrogens deliberately absent, matching const.ref_atoms convention.
-REF_ATOMS = {
-    "SEP": ["N", "CA", "C", "O", "CB", "OG", "P", "O1P", "O2P", "O3P"],
-    "TPO": ["N", "CA", "C", "O", "CB", "OG1", "CG2", "P", "O1P", "O2P", "O3P"],
-    "PTR": ["N", "CA", "C", "O", "CB", "CG", "CD1", "CD2", "CE1", "CE2", "CZ",
-            "OH", "P", "O1P", "O2P", "O3P"],
-}
-PARENT = {"SEP": "SER", "TPO": "THR", "PTR": "TYR"}
-SHAM_PARENT = {"SEP": "TRP", "TPO": "TRP", "PTR": "TRP"}
+# NOTE: the applied values live in the SHIM string below, which is what gets
+# inserted into const.py. They are deliberately NOT duplicated here: an
+# earlier version kept a second copy, and two copies of one table drift.
 
 SHIM = '''
 # ---------------------------------------------------------------------------
@@ -155,28 +155,72 @@ def patch_schema(root: pathlib.Path) -> bool:
     # a real N/CA/C frame. Parameter-free; see patches/parent_typing.py.
     _pt = const.parent_typing_target(name)
     if _pt is not None:
+        import dataclasses
         _order = {a: i for i, a in enumerate(const.ref_atoms[name])}
         _keep = [a for a in atoms if a.name in _order]
         _keep.sort(key=lambda a: _order[a.name])
         _idx = {a.name: i for i, a in enumerate(_keep)}
         if "CA" in _idx and "N" in _idx and "C" in _idx:
+            # CRITICAL: `bonds` and all six constraint families were built
+            # above against idx_map, i.e. POSITIONS IN `atoms` (the unfiltered
+            # CCD heavy-atom order). We have just dropped OXT and re-sorted
+            # into the curated order, so every one of those indices is now
+            # stale: for SEP, old index 2 meant CB and now means C, and the
+            # top index runs past the residue's new atom count. Because the
+            # parser later makes these absolute by adding atom_idx, an
+            # overflow does NOT raise -- it silently lands on the first atom
+            # of the NEXT residue, so a bounds constraint would tie this
+            # phosphate to the following residue's backbone N.
+            #
+            # That matters precisely because this experiment's readout IS
+            # peptide-bond geometry, and rdkit_bounds_constraints is what the
+            # diffusion steering potentials use to enforce bond geometry. An
+            # unremapped run would distort the quantity it set out to measure,
+            # and would distort treatment and sham DIFFERENTLY because their
+            # atom lists differ in length -- destroying the identity-only
+            # control. Remap, and drop anything touching a removed atom.
+            _remap = {}
+            for _old, _a in enumerate(atoms):
+                _new = _idx.get(_a.name)
+                if _new is not None:
+                    _remap[_old] = _new
+
+            def _remap_idxs(items):
+                if not items:
+                    return items
+                out = []
+                for it in items:
+                    old = tuple(it.atom_idxs)
+                    if any(o not in _remap for o in old):
+                        continue          # touches a dropped atom (OXT/HXT)
+                    out.append(dataclasses.replace(
+                        it, atom_idxs=tuple(_remap[o] for o in old)))
+                return out
+
+            _bonds = []
+            for _b in (bonds or []):
+                if _b.atom_1 in _remap and _b.atom_2 in _remap:
+                    _bonds.append(dataclasses.replace(
+                        _b, atom_1=_remap[_b.atom_1],
+                        atom_2=_remap[_b.atom_2]))
+
             return ParsedResidue(
                 name=name,
                 type=const.token_ids[_pt],
                 atoms=_keep,
-                bonds=bonds,
+                bonds=_bonds,
                 idx=res_idx,
                 atom_center=_idx["CA"],
                 atom_disto=_idx.get("CB", _idx["CA"]),
                 orig_idx=None,
                 is_standard=True,
                 is_present=True,
-                rdkit_bounds_constraints=rdkit_bounds_constraints,
-                chiral_atom_constraints=chiral_atom_constraints,
-                stereo_bond_constraints=stereo_bond_constraints,
-                planar_bond_constraints=planar_bond_constraints,
-                planar_ring_5_constraints=planar_ring_5_constraints,
-                planar_ring_6_constraints=planar_ring_6_constraints,
+                rdkit_bounds_constraints=_remap_idxs(rdkit_bounds_constraints),
+                chiral_atom_constraints=_remap_idxs(chiral_atom_constraints),
+                stereo_bond_constraints=_remap_idxs(stereo_bond_constraints),
+                planar_bond_constraints=_remap_idxs(planar_bond_constraints),
+                planar_ring_5_constraints=_remap_idxs(planar_ring_5_constraints),
+                planar_ring_6_constraints=_remap_idxs(planar_ring_6_constraints),
             )
     return ParsedResidue(
         name=name,

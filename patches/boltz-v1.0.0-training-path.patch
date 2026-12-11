@@ -352,10 +352,10 @@ index c96beee..0628763 100644
          except Exception as e:
              print(f"Featurizer failed on {record.id} with error {e}. Skipping.")
 diff --git a/src/boltz/data/parse/schema.py b/src/boltz/data/parse/schema.py
-index 3d21bb6..36c2a13 100644
+index 3d21bb6..066d11c 100644
 --- a/src/boltz/data/parse/schema.py
 +++ b/src/boltz/data/parse/schema.py
-@@ -573,6 +573,35 @@ def parse_ccd_residue(
+@@ -573,6 +573,79 @@ def parse_ccd_residue(
      )
  
      unk_prot_id = const.unk_token_ids["PROTEIN"]
@@ -365,28 +365,72 @@ index 3d21bb6..36c2a13 100644
 +    # a real N/CA/C frame. Parameter-free; see patches/parent_typing.py.
 +    _pt = const.parent_typing_target(name)
 +    if _pt is not None:
++        import dataclasses
 +        _order = {a: i for i, a in enumerate(const.ref_atoms[name])}
 +        _keep = [a for a in atoms if a.name in _order]
 +        _keep.sort(key=lambda a: _order[a.name])
 +        _idx = {a.name: i for i, a in enumerate(_keep)}
 +        if "CA" in _idx and "N" in _idx and "C" in _idx:
++            # CRITICAL: `bonds` and all six constraint families were built
++            # above against idx_map, i.e. POSITIONS IN `atoms` (the unfiltered
++            # CCD heavy-atom order). We have just dropped OXT and re-sorted
++            # into the curated order, so every one of those indices is now
++            # stale: for SEP, old index 2 meant CB and now means C, and the
++            # top index runs past the residue's new atom count. Because the
++            # parser later makes these absolute by adding atom_idx, an
++            # overflow does NOT raise -- it silently lands on the first atom
++            # of the NEXT residue, so a bounds constraint would tie this
++            # phosphate to the following residue's backbone N.
++            #
++            # That matters precisely because this experiment's readout IS
++            # peptide-bond geometry, and rdkit_bounds_constraints is what the
++            # diffusion steering potentials use to enforce bond geometry. An
++            # unremapped run would distort the quantity it set out to measure,
++            # and would distort treatment and sham DIFFERENTLY because their
++            # atom lists differ in length -- destroying the identity-only
++            # control. Remap, and drop anything touching a removed atom.
++            _remap = {}
++            for _old, _a in enumerate(atoms):
++                _new = _idx.get(_a.name)
++                if _new is not None:
++                    _remap[_old] = _new
++
++            def _remap_idxs(items):
++                if not items:
++                    return items
++                out = []
++                for it in items:
++                    old = tuple(it.atom_idxs)
++                    if any(o not in _remap for o in old):
++                        continue          # touches a dropped atom (OXT/HXT)
++                    out.append(dataclasses.replace(
++                        it, atom_idxs=tuple(_remap[o] for o in old)))
++                return out
++
++            _bonds = []
++            for _b in (bonds or []):
++                if _b.atom_1 in _remap and _b.atom_2 in _remap:
++                    _bonds.append(dataclasses.replace(
++                        _b, atom_1=_remap[_b.atom_1],
++                        atom_2=_remap[_b.atom_2]))
++
 +            return ParsedResidue(
 +                name=name,
 +                type=const.token_ids[_pt],
 +                atoms=_keep,
-+                bonds=bonds,
++                bonds=_bonds,
 +                idx=res_idx,
 +                atom_center=_idx["CA"],
 +                atom_disto=_idx.get("CB", _idx["CA"]),
 +                orig_idx=None,
 +                is_standard=True,
 +                is_present=True,
-+                rdkit_bounds_constraints=rdkit_bounds_constraints,
-+                chiral_atom_constraints=chiral_atom_constraints,
-+                stereo_bond_constraints=stereo_bond_constraints,
-+                planar_bond_constraints=planar_bond_constraints,
-+                planar_ring_5_constraints=planar_ring_5_constraints,
-+                planar_ring_6_constraints=planar_ring_6_constraints,
++                rdkit_bounds_constraints=_remap_idxs(rdkit_bounds_constraints),
++                chiral_atom_constraints=_remap_idxs(chiral_atom_constraints),
++                stereo_bond_constraints=_remap_idxs(stereo_bond_constraints),
++                planar_bond_constraints=_remap_idxs(planar_bond_constraints),
++                planar_ring_5_constraints=_remap_idxs(planar_ring_5_constraints),
++                planar_ring_6_constraints=_remap_idxs(planar_ring_6_constraints),
 +            )
      return ParsedResidue(
          name=name,

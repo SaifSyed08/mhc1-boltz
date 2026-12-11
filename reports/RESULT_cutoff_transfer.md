@@ -1,3 +1,22 @@
+> # RETRACTED IN PART -- READ THIS FIRST
+>
+> **The training-window interpretation in this report is WITHDRAWN.** It splits
+> records on `deposit_date`, but Boltz-1, AlphaFold 3 and Protenix all filter the
+> PDB by **release** date. By deposit date 70 of our 99 validation records are
+> pre-2021-09-30; by `initial_release_date` the number is **0**. No record in this
+> dataset is inside any of these models pretraining window, so every statement
+> here of the form "in its training set", "has seen these structures" or "inside
+> the pretraining window" is false and must not be repeated.
+>
+> What survives: the measured transfer gap across a **deposition** boundary is
+> real, and the numbers in the tables are unchanged. Only the explanation for it
+> is withdrawn -- it is not a training/not-training boundary.
+>
+> See `scripts/cutoff_strata.py` (docstring) and
+> `reports/RESULT_basin_collapse.md:231` for the correct dates. Retracted
+> 2026-12-10.
+
+
 # Pretrained Boltz-1 does not transfer past its training cutoff; the fine-tune does
 
 **Status: holds after two confound checks.** Supersedes the "an MSA-free fine-tune
