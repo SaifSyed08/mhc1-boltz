@@ -72,10 +72,30 @@ worst = []
 if args.validate:
     layout = [(a, "", root / a) for a in sorted(p.name for p in root.iterdir() if p.is_dir())]
 else:
-    layout = [(m, f, root / m / f)
-              for m in sorted(p.name for p in root.iterdir()
-                              if p.is_dir() and p.name != "inputs")
-              for f in ("zhao", "epr")]
+    # Two layouts exist and the flat one was silently unsupported, which is
+    # why runs/mol1 had never been gated: this expected root/<model>/<family>
+    # with the family hard-coded to zhao|epr, so Mol-1's flat epr_msa and
+    # zhao_msa directories matched nothing and the gate printed an empty table
+    # that reads exactly like "nothing to worry about".
+    #
+    # Families are now discovered by PREFIX, so an arm suffix (_msa) is kept
+    # as part of the family label rather than excluding the arm.
+    FAM_PREFIX = ("zhao", "epr")
+    subs = sorted(p.name for p in root.iterdir()
+                  if p.is_dir() and p.name != "inputs")
+    flat = [a for a in subs if a.startswith(FAM_PREFIX)]
+    if flat:
+        layout = [(root.name, a, root / a) for a in flat]
+    else:
+        layout = [(m, f, root / m / f)
+                  for m in subs
+                  for f in sorted(
+                      q.name for q in (root / m).iterdir()
+                      if q.is_dir() and q.name.startswith(FAM_PREFIX))]
+    if not layout:
+        print("!! no arms discovered under %s -- an empty table is not a "
+              "pass. Check the layout." % root)
+        raise SystemExit(3)
 for model, fam, d in layout:
     if True:
         if not d.is_dir(): continue
