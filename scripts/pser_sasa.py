@@ -79,7 +79,22 @@ RADII = {"C": 1.70, "N": 1.55, "O": 1.52, "S": 1.80, "P": 1.80, "SE": 1.90}
 # Atom names shared by SER and SEP. SEP adds P, O1P/O2P/O3P (or OP1/OP2/OP3).
 SHARED_SER_SEP = {"N", "CA", "C", "O", "CB", "OG"}
 
-MODIFIED = {"SEP", "TPO", "PTR"}
+# Every non-standard residue that can sit on a PEPTIDE chain in this project.
+#
+# THIS SET CAUSES A REGISTER SHIFT IF IT IS INCOMPLETE, and it was incomplete
+# until 2026-12-11. gemmi's find_tabulated_residue() returns is_amino_acid()
+# False for E7P and OSE, so polymer_residues() DELETED the modified residue from
+# the peptide, shifting every position at or after it by one. On 7S79 and 7S7D
+# "position 6" was scored as HIS, not SER -- a different residue entirely -- and
+# "position 4" as PRO rather than the modified residue. The shared-atom guard
+# below happened to refuse both records because PRO and HIS carry no OG, so no
+# wrong number reached a report through the default path; --all-atom had no such
+# protection and would have returned a burial for HIS labelled as P6.
+#
+# Keep this set identical to scripts/pred_sasa_engines.py:MODIFIED. An audit
+# found them divergent, which is exactly how the two scripts came to score
+# different residues on the same record while both claiming the same method.
+MODIFIED = {"SEP", "TPO", "PTR", "E7P", "OSE", "CIR", "FME"}
 
 
 def polymer_residues(chain):
@@ -148,13 +163,19 @@ def burial(record, pep_chain, mhc_chains, position, probe, shared_only):
         sys.exit(f"ERROR: {record} position {position} ({target.name}) contributed no "
                  f"atoms. shared_only={shared_only}")
 
-    if shared_only:
-        present = {a.name for a in target if a.altloc in ("", "A", "\0")}
-        missing = SHARED_SER_SEP - present
-        if missing:
-            sys.exit(f"ERROR: {record} position {position} ({target.name}) is missing "
-                     f"shared atoms {sorted(missing)}. The shared-atom column would "
-                     f"not be comparable across records; refusing to report it.")
+    # This guard is OUTSIDE `if shared_only`. It used to be inside it, which made
+    # --all-atom the unguarded path: a register shift that the shared-atom column
+    # refused would be scored and reported without complaint under --all-atom.
+    # The identity of the residue being measured is not a property of which atom
+    # column is being printed.
+    present = {a.name for a in target if a.altloc in ("", "A", "\0")}
+    missing = SHARED_SER_SEP - present
+    if missing:
+        sys.exit(f"ERROR: {record} position {position} ({target.name}) is missing "
+                 f"shared atoms {sorted(missing)}. Either this is not the residue "
+                 f"you think it is -- check MODIFIED for a non-standard residue "
+                 f"being dropped from the peptide and shifting the register -- or "
+                 f"the position is genuinely not SER/SEP-like. Refusing either way.")
 
     # The target residue's atoms must come first in both calculations so the same
     # indices address them. Order within the residue is identical in both calls.

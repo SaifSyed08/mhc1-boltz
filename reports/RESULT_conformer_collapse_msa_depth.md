@@ -1,4 +1,10 @@
-# Boltz-1 collapses onto one conformer whatever record it is given, and MSA depth does not relieve it
+# Boltz-1 collapses onto one conformer whatever record it is given, and deepening the MHC alignment does not relieve it
+
+**Headline corrected after audit, 2026-12-11.** This read "and MSA depth does not
+relieve it". That overstated the depth arm: the only alignment that could
+distinguish these three records is the **peptide's**, and it is depth 1 in both
+arms and cannot be deepened -- a 10-mer has no homologs. See "What the depth arm
+actually varied". The collapse finding does not rest on the depth arm.
 
 Computed 2026-12-11 with `scripts/which_conformer.py` on **coordinate dumps
 already on disk**. No new inference.
@@ -37,8 +43,45 @@ happen to be matched on everything but depth.
 | `conf_pre` | `data/assets/boltz1_conf.ckpt` | full (no `EVAL_MAX_SEQS`) | 7ciq 7cir 7cis 7dyn |
 | `epr_pre_a` | `data/assets/boltz1_conf.ckpt` | **query only** (`EVAL_MAX_SEQS=1`) | the above + 17 more |
 
-Same checkpoint, same records, same eval path. Depth provenance recovered from
-`logs/eval99.3625665/80/99.out` and `logs/eval99.3654434.out`.
+Same checkpoint, same records, same eval path.
+
+## What the depth arm actually varied
+
+Realized alignment depths, read from `data/msa/*.npz`:
+
+| chain | `msa_id` | rows |
+|---|---|---:|
+| MHC heavy -- **same id for all three records** | `4g8g_a` | **11,327** |
+| b2m -- **same id for all three records** | `2bnr_b` | 5,220 |
+| peptide 7ciq_c / 7cir_c / 7dyn_c | per record | **1 / 1 / 1** |
+
+So the 2048-vs-1 contrast (`max_seqs: 2048`, `configs/mhc1_eval_ls6_val99.yaml`)
+acted **entirely on the two chains whose `msa_id` is identical across the three
+records being discriminated**. The deepened channel carries no information that
+separates 7CIQ from 7CIR from 7DYN. The peptide alignment, the only one that
+could, is a single row in both arms.
+
+"Deepening the MHC alignment does not relieve the collapse" is therefore true but
+close to a priori for *peptide conformer selection*. It is not vacuous for the
+complex as a whole. `configs/mhc1_eval_ls6_val99.yaml:31-32` and
+`reports/MSA_ANALYSIS.md` already recorded that every peptide MSA here is depth
+1; that fact should have reached this report's framing before audit did.
+
+## Provenance, corrected
+
+`conf_pre` was produced by **job 3625699** (started 05:25:46, coords mtime
+05:31:05). The earlier citation of `logs/eval99.3625665.out` was wrong: **job
+3625665 was CANCELLED 67 seconds in** and its log holds no override echo. Job
+3625680 also attempted `conf_pre` and failed.
+
+**No log can confirm `max_seqs` for `conf_pre`.** The echo of `EVAL_MAX_SEQS` and
+`EVAL_EXTRA` was added to `scripts/ls6_eval_val99.slurm` in commit `aa3e2ba`
+(2026-12-08), after this arm's 2026-11-30 run. So "I verified the absence of an
+override" was not something those logs could support. What they do show is
+`val/MAE_pae_*`, proving the confidence head ran, which matches the slurm
+comment recording the 4-override confidence set as verified on job 3625699.
+`epr_pre_a`'s depth comes from `logs/eval99.3654434.out`, which does echo
+`EVAL_MAX_SEQS=1`.
 
 Atom-order reconstruction verified in every structure: residual after
 superposition **0.00000 Å**, proper rotation, all 10 peptide CA common to all
@@ -119,6 +162,38 @@ and the answer is collapse** — ahead of experiment 1, and without new compute.
    affect the coordinates, but the two arms differ in that one respect as well as
    in depth, and I have not isolated it.
 
-Limits 3 and 4 mean the depth contrast is **not a clean two-arm experiment**, and
-the collapse result does not depend on it: 9/9 and 8/9 are each independently
-collapsed.
+5. **The two arms ran under different RNG regimes.** `seed_everything` was added
+   in commit `aa3e2ba` (2026-12-08). `conf_pre` ran 2026-11-30, **unseeded**;
+   `epr_pre_a` ran 2026-12-08 with `BOLTZ_SEED=20261208`. Diffusion noise draws
+   from the global torch RNG (`modules/diffusion.py:489`), and `conf_pre`
+   additionally built a trunk-sized `ConfidenceModule` whose random init consumes
+   that RNG first. The two arms' noise realizations are unrelated draws, so **the
+   one flipped sample cannot be attributed to depth.** It is also a 0.03 Å
+   margin: `epr_pre_a` 7ciq sample0 is 1.33 Å from 7ciq against 1.36 Å from 7dyn.
+6. **`val_binder_pocket_conditioned_prop` differed (0.0 vs the config default
+   0.3) and is provably inert here.** `ValidationDataset` passes
+   `only_ligand_binder_pocket=True`, these records have no NONPOLYMER chain, so
+   `binder_asym_ids` is empty and `pocket_feature` stays all-UNSPECIFIED in both
+   arms. The only effect is one consumed `random.random()` draw. Stated rather
+   than left as a silent discrepancy.
+
+Limits 3 through 6 mean the depth contrast is **not a clean two-arm experiment**
+and should not be reported as one. The collapse result does not depend on it:
+**9/9 and 8/9 are each independently collapsed**, and that is what should lead.
+
+## What audit could not break
+
+Checked independently 2026-12-11. Both arms reproduce bit-for-bit. Two attacks
+failed and both make the result stronger:
+
+**7DYN is not the centroid.** Iterated-Procrustes mean shape of the three
+crystals, distance to each: 7CIQ **1.024 Å**, 7CIR 1.062 Å, 7DYN **1.317 Å**.
+The centroid is nearest 7CIQ and *farthest* from 7DYN, which is the outlier
+(mean distance to the others 2.131 Å vs 1.858 and 1.886). Predictions sit
+0.49-1.17 Å from 7DYN, closer than any averaging predictor could reach. The
+collapse is a genuine attractor, not an artifact of predicting the average.
+
+**The three inputs are not nearly identical.** Non-standard residues are
+tokenized **per atom** (`boltz-src/src/boltz/data/tokenize/boltz.py:112`), so the
+peptide token counts are **7CIQ 10, 7CIR 19, 7DYN 28**. The model collapses to
+one conformer despite inputs that differ by 18 tokens.

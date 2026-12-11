@@ -36,9 +36,14 @@ engines' output.
 
 The crystal buries P6 almost completely. **Every MSA-enabled engine places it
 essentially in solvent** -- 0.006 to 0.26 against 0.944. That miss is roughly
-**17x the largest mod-nomod delta** found anywhere in this table, so the
+**5x the largest mod-nomod delta** found anywhere in this table, so the
 differential question is being asked about a residue neither engine has put in
 the right place to begin with.
+
+*(This read "17x" until audit, 2026-12-11. 17x was the largest miss divided by
+Mol-1's own and SMALLEST delta, 0.938/0.054. Against the largest delta in the
+table -- mini-ESM's 0.171 -- it is 0.938/0.171 = 5.5x. The conclusion is
+unchanged; the multiplier was about 3x too high and used the wrong denominator.)*
 
 ### The MSA-free Protenix arms look closer and must not be quoted
 
@@ -58,11 +63,20 @@ conclusion below.
 P4 is where the chemistry is. If P4 burial does not respond, the comparison is
 inert and the P6 number means nothing.
 
-**Crystals say phosphorylation buries P4.** The matched Zhao pair -- same
-peptide, SER vs SEP at P4 -- is 7CIQ 0.333 -> 7CIR 0.353, **+0.020**. The EPR
-family replicates the direction more strongly on an independent scaffold and
-allele: SEP 0.432/0.453/0.459 against SER 0.283/0.385, **+0.05 to +0.08**. Every
-SEP record exceeds every SER record there.
+**Crystals say phosphorylation buries P4, and the EPR family is what carries
+that claim.** The matched Zhao pair -- same peptide, SER vs SEP at P4 -- is
+7CIQ 0.333 -> 7CIR 0.353, **+0.020**. The EPR family replicates the direction on
+an independent scaffold and allele: SEP 0.432/0.453/0.459 against SER
+0.283/0.385, **+0.05 to +0.18**. Every SEP record exceeds every SER record there.
+
+**The Zhao pair is not independent corroboration.** Its +0.020 is on the
+shared-atom basis; on an all-atom basis the same pair is 0.333 -> 0.288, i.e.
+**-0.045**, the opposite sign. The shared-atom basis is the correct one here
+because it is the basis the predictions are scored on, so the comparison is
+internally consistent -- but a direction that flips under the other defensible
+atom set at this magnitude is a tie-breaker, not evidence. The EPR table, where
+min(SEP) 0.432 exceeds max(SER) 0.385 across five records, is the load-bearing
+support. (Found by audit, 2026-12-11.)
 
 **Predictions, P4, mod - nomod:**
 

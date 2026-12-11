@@ -49,8 +49,25 @@ appear on one side.
 every SER record. This is the same direction found in the Zhao family and is now
 replicated on an independent scaffold, groove and allele. The intuitive story,
 "a phosphate pushes its own residue out of the groove", is false in both
-families. (7S79 and 7S7D are excluded here: E7P and OSE lack the shared OG atom,
-and the script refuses rather than reporting a non-comparable column.)
+families. (7S79 is excluded here: E7P lacks the shared CB and OG atoms, and the script
+refuses rather than reporting a non-comparable column. **7S7D is excluded for a
+different reason, and this line stated it wrongly until 2026-12-11**: OSE has
+both CB and OG and scores cleanly at **0.393**. It is left out because
+O-sulfo-serine is neither SER nor SEP, so it belongs to neither column of a
+SER-vs-SEP contrast -- not because the atom set is short. Including it changes
+nothing: 0.393 sits between the SER pair and the SEP trio and the claim is about
+those two groups.)
+
+**Register-shift note, 2026-12-11.** `scripts/pser_sasa.py` carried
+`MODIFIED = {"SEP","TPO","PTR"}`, which omitted E7P and OSE. gemmi reports those
+two as non-amino-acids, so `polymer_residues()` deleted them from the peptide and
+shifted every position at or after them by one: "P6" on 7S79 and 7S7D was scored
+as **HIS**, and "P4" as PRO. The shared-atom guard refused both records, so **no
+wrong number ever entered this report** -- but the table's 7S79 and 7S7D rows
+could not be reproduced from the committed script until the set was completed.
+With the fix all seven P6 rows reproduce exactly, including **7S79 0.813** and
+**7S7D 0.809**, both now correctly reading SER at P6. The headline is unaffected:
+min(A) = 0.809 > max(B) = 0.698.
 
 ## What this does and does not establish
 

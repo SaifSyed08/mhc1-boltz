@@ -75,7 +75,7 @@ RADII = {"C": 1.70, "N": 1.55, "O": 1.52, "S": 1.80, "P": 1.80, "SE": 1.90}
 # Atom names shared by SER and SEP. SEP adds P and O1P/O2P/O3P.
 SHARED_SER_SEP = {"N", "CA", "C", "O", "CB", "OG"}
 
-MODIFIED = {"SEP", "TPO", "PTR", "E7P", "OSE", "CIR", "FME"}
+MODIFIED = {"SEP", "TPO", "PTR", "E7P", "OSE", "CIR", "FME"}  # keep == pser_sasa.py
 
 SEED_RE = re.compile(r"seed_(\d+)")
 
