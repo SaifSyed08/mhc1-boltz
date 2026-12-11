@@ -264,7 +264,26 @@ def main() -> int:
 
     for root in a.roots:
         d = pathlib.Path(root)
+        # The arm LABEL must distinguish runs that share a basename. Passing
+        # runs/chem_typing_{off,treatment,sham}/pre/sep4 would otherwise give
+        # three arms all called "sep4", and the cells dict would silently merge
+        # them into one -- turning the typing comparison into a pool of 60
+        # samples of nothing. Prefer the typing mode recorded in the run's own
+        # PROVENANCE.json, which is why that stamp carries it.
         arm = d.name
+        prov = d / "PROVENANCE.json"
+        if prov.is_file():
+            try:
+                import json
+                typing = json.loads(prov.read_text()).get("parent_typing")
+                if typing:
+                    arm = f"{typing}/{d.name}"
+            except Exception:
+                pass
+        if arm == d.name and d.parent.name not in ("", "/"):
+            # No stamp: fall back to the parent directory, which is where the
+            # checkpoint or run tag lives.
+            arm = f"{d.parent.name}/{d.name}"
         files = sorted(d.rglob("sample*.cif"))
         if a.crystal:
             files += sorted(d.rglob("truth.cif"))
@@ -311,7 +330,7 @@ def main() -> int:
           f"{PEPTIDE_BOND[0]}-{PEPTIDE_BOND[1]} A (ideal 1.329) · "
           f"clash floor {CLASH} A")
     print("cell = violating files / files in that cell\n")
-    hdr = f"{'arm':<14}{'class':<16}{'files':>6}"
+    hdr = f"{'arm':<22}{'class':<16}{'files':>6}"
     # Full key names, abbreviated only where unambiguous. k.split("_")[0]
     # rendered both CA_CA and CA_C as "CA" and N_CA as "N", so a reader could
     # not tell which bond a column counted -- and the 20/20 column was read as
@@ -325,7 +344,7 @@ def main() -> int:
     for (arm, cls) in sorted(cells):
         c = cells[(arm, cls)]
         nfiles = c["files"]
-        row = f"{arm:<14}{cls:<16}{nfiles:>6}"
+        row = f"{arm:<22}{cls:<16}{nfiles:>6}"
         for k in KEYS:
             nf = c.get(k + "_files", 0)
             cell = "{}/{}".format(nf, nfiles) if nf else "0"
