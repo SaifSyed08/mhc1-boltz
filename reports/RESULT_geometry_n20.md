@@ -121,15 +121,44 @@ never a neighbour's:
 | abrupt1 | sep4_sep6 | SEP6 | 18/20 | 1.815 |
 | abrupt1 | tpo4 | TPO4 | 13/20 | 1.800 |
 
-Against an ideal of 1.525 Å, 1.74-1.96 Å is a 14-28% stretch. No unmodified
+Against an ideal of 1.525 A, 1.74-1.96 A is a 14-28% stretch. No unmodified
 residue anywhere in 240 samples leaves the accepted range.
 
-This is mechanistically the same finding as the OXT, seen from the other side.
-C is the carbonyl carbon that carries the spurious OXT. The residue is being
-built from its CCD **free amino acid** reference conformer -- a carboxylate
-terminus, with OXT present and a CA-C distance to match -- and nothing prunes
-the leaving atoms or re-idealises the bond for an internal position. The CA-C
-length and the OXT are one defect reported twice.
+The 1.70 A bound is conservative, not load-bearing. Full distributions:
+unmodified CA-C n=3440, min 1.482, **max 1.554**, mean 1.520; phospho n=160,
+mean 1.817, max 2.058. The control stays at **0/240 for every bound from 1.60
+to 2.00 A**, and at a 1.60 A bound the phospho count is **119/120**. A
+stricter threshold gives a stronger result.
+
+**Corrected mechanism** (the earlier "one defect reported twice" claim was
+chemically wrong and is withdrawn; found by independent audit). A free amino
+acid's CA-C is ~1.52 A. A carboxylate terminus does not lengthen CA-C, and no
+reference conformer anywhere has a CA-C of 1.74-2.06 A, so the length is not
+inherited from the CCD entry. A pasted rigid conformer would also give a
+near-constant bond; it does not:
+
+| arm | SEP4 CA-C mean | SD | neighbouring PHE3 CA-C SD |
+|---|---|---|---|
+| pre/sep4 | 1.957 | **0.0411** | 0.0026 |
+| abrupt1/sep4 | 1.838 | **0.0262** | 0.0038 |
+
+SEP4's CA-C varies 10-16x more than a neighbouring standard residue's,
+spanning 1.843-2.036 within a single arm, and its C-O ranges 0.795-1.602 A
+across samples. The two measures also dissociate: OXT is 120/120 while CA-C is
+111/120, so nine samples carry the spurious atom with an acceptable bond.
+
+So they are **two measurements, not one**. The OXT is a *topology* defect --
+the atom set comes from the free-monomer CCD entry and the leaving atoms are
+never pruned -- and it is deterministic. The CA-C stretch is a *coordinate
+prediction* defect in the diffusion output: present in most but not all
+samples and varying continuously. They share a root cause, because C carrying
+CA, O, OXT **and** the peptide N is an over-coordinated carboxylate where a
+peptide carbonyl belongs, and the sampler responds to that variably.
+
+These structures were generated with `--no_potentials`, so no bond-idealising
+steering was active in any arm. That strengthens the control rather than
+weakening it: with nothing enforcing geometry, standard residues still land at
+1.520 +/- 0.009 A.
 
 **3. The charge controls are clean.** Asp and Glu carry the phosphate's charge
 and show zero OXT and zero CA-C violations on both checkpoints. The pathology
@@ -157,17 +186,33 @@ controls.
 
 ## Why this was not committed before
 
-`scripts/geometry_audit.py` existed but could not run against any real dump: it
-read PDB only, and the `structure_dump` callback writes mmCIF. It also assumed
-peptide chain `C`, which is a PDB-era assumption the dumps do not honour (they
-label chains `A1`/`C1`). Both are fixed; the script now reads mmCIF by column
-name, picks the peptide as the shortest chain, and classifies each *file* by
-its own residues rather than classifying whole arms.
+**Corrected, after audit: the earlier account of this was wrong.** It claimed
+the script could not run against this dataset because it read PDB only while
+the dumps are mmCIF. These 360 structures *are* PDB files, in `predictions/`
+directories, with the peptide in chain `C` -- `ls6_chem_intervention.slurm`
+passes `--output_format pdb` deliberately, and the reproduce command above
+passes `--chain C`. The pre-fix script discovered `*.pdb` under `predictions`,
+defaulted `--chain` to `C`, and used `read_pdb`. **It would have run on this
+data.**
 
-That last change is what makes the control valid. The 21-record eval arms mix
-phosphorylated and unmodified peptides, so an arm-level split labels every arm
-"modified" and there is no control left. Per file, the comparison sits inside
-one arm: same checkpoint, same scaffold, same sampling.
+What actually blocked the table was the column-label bug below, and
+arm-level classification. The mmCIF reader and the shortest-chain heuristic
+were added for the `structure_dump` outputs, which are a different dataset;
+with respect to every number in this report they are **unexercised code
+paths**, and the audit found four live bugs in them (quoted-value tokenizing,
+missing model filter, a `label_seq_id == '.'` fallback that fabricates one
+pseudo-residue per atom, and chain ids not stripped of quotes). None of those
+touch this table. They must be fixed before the reader is pointed at real
+mmCIF.
+
+Per-file classification is likewise needed for the 21-record eval arms, which
+mix phosphorylated and unmodified peptides. For `chem_intervention_n20` each
+arm holds exactly one peptide sequence across its 20 samples, so per-file and
+arm-level labelling are equivalent. **The control in this report is therefore
+a cross-arm comparison** -- `sep4`/`tpo4` against `ala4`/`asp4`/`glu4`/`none`
+-- at fixed checkpoint, scaffold and sampling, with only positions 4 and 6
+differing. That is still a good control; it is just not the within-arm one
+previously described.
 
 Two bugs the first run of the fixed script exposed, both now fixed:
 
