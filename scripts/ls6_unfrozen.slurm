@@ -31,12 +31,30 @@ ls6_env_report
 # boltz-src is patched once, at clone time, so a later patch update never reaches
 # it by itself: LS6 trained for two weeks on a train.py missing a hunk. Refuse to
 # spend a 48 h allocation on code that is not what the repo says it is.
-if ! diff -q <(git -C boltz-src diff | grep -v '^index ') \
-             <(grep -v '^index ' patches/boltz-v1.0.0-training-path.patch) >/dev/null; then
-    echo "!! boltz-src does not match patches/boltz-v1.0.0-training-path.patch. Sync with:"
+# TWO patch states are legitimate since the typing arms exist: the training
+# patch alone, or the training patch plus patches/parent_typing.py. Accept
+# either BY NAME and refuse anything else -- the guard's job is to refuse
+# UNDECLARED drift, not to forbid a second declared patch. Job 3665999 died
+# here after the typing patch was applied, which was the guard working
+# correctly against a state nobody had declared.
+_bsrc=$(git -C boltz-src diff | grep -v '^index ' || true)
+_declared=""
+if [ "$_bsrc" = "$(grep -v '^index ' patches/boltz-v1.0.0-training-path.patch || true)" ]; then
+    _declared="training-path"
+elif [ -f patches/boltz-src-with-typing.expected.diff ] && \
+     [ "$_bsrc" = "$(grep -v '^index ' patches/boltz-src-with-typing.expected.diff || true)" ]; then
+    _declared="training-path + parent_typing"
+fi
+if [ -z "$_declared" ]; then
+    echo "!! boltz-src matches no declared patch state. Sync with:"
     echo "!!   git -C boltz-src checkout -- . && git -C boltz-src apply ../patches/boltz-v1.0.0-training-path.patch"
+    echo "!! and, for the typing arms, additionally:"
+    echo "!!   python3 patches/parent_typing.py ."
+    echo "!! If you changed boltz-src on purpose, regenerate the expected diff:"
+    echo "!!   git -C boltz-src diff > patches/boltz-src-with-typing.expected.diff"
     exit 1
 fi
+echo "boltz-src patch state: $_declared"
 
 # Both overridable so scripts/ls6_ddp_smoke.slurm can run this exact launch
 # path against a scratch directory with a few batches.
