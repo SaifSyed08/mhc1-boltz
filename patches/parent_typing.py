@@ -150,7 +150,11 @@ _PT_SHAM = {"SEP": "TRP", "TPO": "TRP", "PTR": "TRP"}
 
 
 def parent_typing_target(code):
-    """Standard residue a modified code should be TYPED as, or None."""
+    """Standard residue a modified code should be TYPED as, or None.
+
+    None in `prune` mode: that arm keeps upstream's unknown typing and changes
+    the ATOM SET only.
+    """
     if PARENT_TYPING_MODE == "treatment":
         return _PT_TREATMENT.get(code)
     if PARENT_TYPING_MODE == "sham":
@@ -158,11 +162,29 @@ def parent_typing_target(code):
     return None
 
 
+def parent_typing_atoms(code):
+    """Curated atom list for a modified code, or None to leave it alone.
+
+    This is what separates the two channels. The treatment and sham arms both
+    retype the residue AND prune the leaving atoms, so neither of them can say
+    which change did the work. `prune` applies the atom filter with upstream's
+    unknown typing untouched, which isolates the atom set; comparing prune
+    against treatment then isolates identity.
+
+    Without this arm the geometry result cannot be told apart from boltz issue
+    #94 (leaving atoms retained), which upstream fixed in PR #93 on 2025-05-09
+    and which the vendored v1.0.0 checkout predates.
+    """
+    if PARENT_TYPING_MODE in ("treatment", "sham", "prune"):
+        return PARENT_TYPING_REF_ATOMS.get(code)
+    return None
+
+
 # Register the curated atom orders so the featurizer's standard-protein branch
 # finds them and frame indices 0/1/2 resolve to N/CA/C. The residue keeps its
 # own atom list -- only res_type changes between arms -- so treatment and sham
 # differ ONLY in declared identity, which is the point of the sham.
-if PARENT_TYPING_MODE in ("treatment", "sham"):
+if PARENT_TYPING_MODE in ("treatment", "sham", "prune"):
     for _code, _atoms in PARENT_TYPING_REF_ATOMS.items():
         ref_atoms[_code] = list(_atoms)
         res_to_center_atom[_code] = "CA"
@@ -208,7 +230,8 @@ def patch_schema(root: pathlib.Path) -> bool:
     # so tokenize/boltz.py takes the residue branch and the featurizer assigns
     # a real N/CA/C frame. Parameter-free; see patches/parent_typing.py.
     _pt = const.parent_typing_target(name)
-    if _pt is not None:
+    _pt_atoms = const.parent_typing_atoms(name)
+    if _pt_atoms is not None:
         import dataclasses
         _order = {a: i for i, a in enumerate(const.ref_atoms[name])}
         _keep = [a for a in atoms if a.name in _order]
@@ -258,6 +281,34 @@ def patch_schema(root: pathlib.Path) -> bool:
                         _b, atom_1=_remap[_b.atom_1],
                         atom_2=_remap[_b.atom_2]))
 
+            if _pt is None:
+                # prune-only arm: upstream's unknown typing and upstream's
+                # non-standard handling (per-atom tokens, no frame), with the
+                # free-monomer leaving atoms removed and every index remapped.
+                return ParsedResidue(
+                    name=name,
+                    type=unk_prot_id,
+                    atoms=_keep,
+                    bonds=_bonds,
+                    idx=res_idx,
+                    atom_center=0,
+                    atom_disto=0,
+                    orig_idx=None,
+                    is_standard=False,
+                    is_present=True,
+                    rdkit_bounds_constraints=_remap_idxs(
+                        rdkit_bounds_constraints),
+                    chiral_atom_constraints=_remap_idxs(
+                        chiral_atom_constraints),
+                    stereo_bond_constraints=_remap_idxs(
+                        stereo_bond_constraints),
+                    planar_bond_constraints=_remap_idxs(
+                        planar_bond_constraints),
+                    planar_ring_5_constraints=_remap_idxs(
+                        planar_ring_5_constraints),
+                    planar_ring_6_constraints=_remap_idxs(
+                        planar_ring_6_constraints),
+                )
             return ParsedResidue(
                 name=name,
                 type=const.token_ids[_pt],
@@ -296,6 +347,8 @@ def main() -> int:
     print("  BOLTZ_PARENT_TYPING=off        upstream behaviour (default)")
     print("  BOLTZ_PARENT_TYPING=treatment  SEP->SER, TPO->THR, PTR->TYR")
     print("  BOLTZ_PARENT_TYPING=sham       all three -> TRP, wrong identity")
+    print("  BOLTZ_PARENT_TYPING=prune      UNK typing kept, leaving atoms "
+          "dropped")
     print("\nRegenerate patches/boltz-v1.0.0-training-path.patch afterwards, or")
     print("the repo's own recreation recipe will revert this.")
     return 0
