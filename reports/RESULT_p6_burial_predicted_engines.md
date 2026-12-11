@@ -107,7 +107,13 @@ Protenix+MSA is 2/3 (seed 2 overlaps).
 **Two reasons not to lead on this.** First, by the conservative criterion the
 script applies -- the delta must exceed the widest within-arm range -- **none of
 these is resolvable**, and the script says so for all five engines at both
-positions. Second, the mod arms are markedly more variable than the nomod arms
+positions. *(Caveat on that criterion, 2026-12-11: a range is not a valid
+yardstick, because its expectation grows without bound with n -- about 2.33 sd
+at n=5, 3.49 at n=15, 6.47 at n=1000 -- while the standard error of the mean
+shrinks. At n=15 it is roughly 13x too wide, and it gets MORE conservative the
+more data you collect, which no sound test does. It should be replaced with a
+per-seed paired test. Until that is run, "not resolvable" here means "not
+resolvable by an over-strict rule", which is weaker than it sounds.)* Second, the mod arms are markedly more variable than the nomod arms
 (Mol-1 sd 0.046 vs 0.008; mini-ESM 0.295 vs 0.108), so "mod is more buried" is
 partly "mod is less determined."
 
@@ -117,13 +123,40 @@ Both statements are true and the weaker one governs.
 
 ## The crystals cannot grade this either
 
-P6 burial across the four Zhao crystals: 7CIQ 0.536, 7CIR 0.944, 7DYN 0.043,
-7CIS 0.285.
+P6 burial across the Zhao crystals: 7CIQ 0.536, 7CIR 0.944, **7DYN 0.109**.
 
-**The two records with unmodified P6 differ by 0.41** (7CIQ 0.536 vs 7CIR 0.944),
-which is comparable to the entire claimed phosphorylation effect
-(0.944 -> 0.043). And both P6-phosphorylated records carry B/meanB of 2.71 and
-2.05, so their exposed side chains are the worst-determined atoms in the family.
+**7DYN is 0.109, not 0.043** (corrected 2026-12-11). 0.043 comes from
+`pser_sasa.py:152`, which drops SEP's own P/O1P/O2P/O3P from the system
+entirely; `pred_sasa.py:114` keeps them as occluders over OG and returns 0.109.
+`RESULT_sasa.md:105-155` had already diagnosed exactly this and concluded
+verbatim "Quote the dump figures." The 0.043 here contradicted this project's
+own resolved position. **The swing is 0.944 -> 0.109 = -0.835, not -0.90.**
+
+**7CIS is excluded: it is register-shifted, not merely uncertain.** Superposing
+on chain-A CA 1-180 (Kabsch RMSD 0.19 A) puts 7CIS's P6 CA **2.61 A from 7CIR's
+P7** and **0.51 A from 7DYN's P7 (PRO)**, against 4.03 A from 7DYN's own P6.
+From index 6 onward 7CIS is shifted by +1, so its "P6" is not the same position
+as everyone else's. Its former entry of 0.285 is withdrawn from every
+comparison. **Dropping it leaves the separation resting on a single pair.**
+
+**The two records with unmodified P6 differ by 0.41** (7CIQ 0.536 vs 7CIR
+0.944), which is half the entire phosphorylation swing -- and 7CIQ vs 7CIR
+differ **only at P4**. So roughly half the headline magnitude is reachable
+without touching P6 at all, and at n=1 per cell the P6-specific share is not
+identified.
+
+**The B-factor caveat was overstated and is corrected.** The 2.71 figure was
+computed over all SEP atoms including the phosphate, which this table does not
+measure. On the six atoms burial actually scores, 7DYN is **1.85x** mean B --
+below the 2.0 threshold this report's own method applies. The P6 CA excursion
+between 7CIR and 7DYN is ~6.8 A, roughly 9x coordinate precision at these
+resolutions. **The eversion is real**; the earlier caveat was too strong in that
+direction.
+
+**A confound to state rather than hide:** the two exposed-P6 structures are also
+the two lowest-resolution ones (1.59 / 1.81 A buried vs 2.00 / 2.10 A exposed),
+perfectly rank-correlated with the claimed burial order. This does not explain a
+6.8 A displacement, but it is the first thing a crystallographer will ask.
 
 This is the same conclusion `RESULT_mol1_signed_direction.md` reached by a
 different route: the deposited structures disagree with each other by more than
@@ -138,7 +171,22 @@ seed-consistently backwards. The MSA-free Protenix arms are unusable for burial.
 **Not supported.** That phosphorylation does or does not change P6 burial in
 these engines. All three MSA arms agree in sign and none clears its own noise.
 
-**Not addressed.** Whether burial is the right observable at all. The denominator
-is conformation-dependent -- SASA(peptide alone) is not constant across arms, so
-a residue that swings out of the groove changes its own reference. Burial is a
-ratio of two quantities that both move.
+**Tested, and it does not rescue the ratio objection.** Burial's denominator is
+conformation-dependent -- SASA(peptide alone) is not constant across arms, so a
+residue swinging out of the groove changes its own reference, and burial is a
+ratio of two moving quantities. That is a real weakness of the observable, so it
+was checked directly on the load-bearing pair: the **raw complex-state** SASA of
+P6's six atoms is **3.74 A^2 in 7CIR against 88.89 A^2 in 7DYN**. The numerator
+carries the entire effect and the ratio is not what produces it. The objection
+is therefore noted and **dismissed for this pair specifically** -- it may still
+bite elsewhere, so quote raw complex SASA alongside burial wherever the
+denominator could be doing work. (Checked by audit, 2026-12-11.)
+
+**Still not addressed.** Whether burial is the right observable in general. A
+contact census is more robust where it is available: MHC/b2m heavy atoms within
+8 A of P6's side chain, with nearest approach, is **7CIQ 91 atoms / 4.45 A,
+7CIR 108 / 3.57 A, 7DYN 10 / 6.34 A**. That is a count and a distance, immune to
+both the denominator objection and the B-factor objection. It also bounds the
+attribution problem above: the P4-only change moves P6's neighbourhood by 17
+atoms (91->108) while P6 phosphorylation moves it by 98 (108->10), so on this
+metric the P6-specific effect is ~6x the remote effect.

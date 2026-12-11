@@ -1,5 +1,5 @@
 diff --git a/src/boltz/model/modules/diffusion.py b/src/boltz/model/modules/diffusion.py
-index 7b38c4d..5ba9ebe 100644
+index 7b38c4d..f1544ea 100644
 --- a/src/boltz/model/modules/diffusion.py
 +++ b/src/boltz/model/modules/diffusion.py
 @@ -4,6 +4,9 @@ from __future__ import annotations
@@ -25,7 +25,7 @@ index 7b38c4d..5ba9ebe 100644
      compute_random_augmentation,
      default,
      log,
-@@ -481,6 +490,55 @@ class AtomDiffusion(Module):
+@@ -481,6 +490,77 @@ class AtomDiffusion(Module):
          # atom position is noise at the beginning
          init_sigma = sigmas[0]
          atom_coords = init_sigma * torch.randn(shape, device=self.device)
@@ -62,18 +62,40 @@ index 7b38c4d..5ba9ebe 100644
 +                    f"Refusing to guess which array is the crystal.")
 +            _ref = torch.as_tensor(_d["true"], dtype=atom_coords.dtype,
 +                                   device=self.device)
-+            if _ref.shape[0] != shape[1]:
++            # PADDING. src/structure_dump.py writes the UNPADDED atoms, but the
++            # batch is padded up to a multiple of 32 (3188 real -> 3200 here), so
++            # a naive shape[1] comparison always fails. Job 3670199 died on
++            # exactly that -- the guard working, not a config problem. Scatter the
++            # reference into the REAL atom slots using atom_mask rather than
++            # assuming the padding sits at the end, because a wrong assumption
++            # about padding order is precisely the silent scramble this guard
++            # exists to prevent.
++            _m = atom_mask.bool()
++            if not bool((_m == _m[0:1]).all()):
++                raise ValueError(
++                    "BOLTZ_INIT_COORDS supplies ONE record's coordinates, but "
++                    "atom_mask differs across rows of this batch, so the batch "
++                    "holds more than one record or more than one masking. Use a "
++                    "single-record split.")
++            _n_real = int(_m[0].sum())
++            if _ref.shape[0] != _n_real:
 +                raise ValueError(
 +                    f"BOLTZ_INIT_COORDS has {_ref.shape[0]} atoms but this batch "
-+                    f"has {shape[1]}. These are different records or a different "
-+                    f"masking; starting from mismatched coordinates would scramble "
-+                    f"the structure and still produce numbers.")
++                    f"has {_n_real} real atoms (padded to {shape[1]}). These are "
++                    f"different records or a different masking; starting from "
++                    f"mismatched coordinates would scramble the structure and "
++                    f"still produce numbers.")
 +            _k = int(round(_frac * (len(sigmas) - 1)))
 +            _k = max(0, min(_k, len(sigmas) - 2))
 +            init_sigma = sigmas[_k]
 +            _ref = _ref - _ref.mean(dim=-2, keepdims=True)
-+            _ref = _ref[None].expand(shape[0], -1, -1)
-+            atom_coords = _ref + init_sigma * torch.randn(shape, device=self.device)
++            _full = torch.zeros((shape[1], 3), dtype=atom_coords.dtype,
++                                device=self.device)
++            _full[_m[0]] = _ref
++            # Padded slots keep pure noise, which is what upstream puts there,
++            # so this differs from upstream ONLY at real atoms.
++            atom_coords = (_full[None].expand(shape[0], -1, -1)
++                           + init_sigma * torch.randn(shape, device=self.device))
 +            sigmas_and_gammas = sigmas_and_gammas[_k:]
 +            print(f"[basin] start from {_init_path} frac={_frac} step={_k}/"
 +                  f"{len(sigmas)-1} sigma={float(init_sigma):.3f}, "
