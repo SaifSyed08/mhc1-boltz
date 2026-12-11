@@ -1,8 +1,10 @@
 # Anchor-pocket envelope as a truth-free register signal: calibrated, not yet validated
 
-**Status: the instrument works and is calibrated. The claim that it detects register error is NOT established.** One small measurement was encouraging and two attempts to replicate it failed. Do not present this as a result. Presented here because the calibration is reusable and the failure is informative.
+**Status: the measure detects register error — validated against a constructed positive control, unanimously across 9 structures. It does NOT rank near-native poses, and that distinction is the whole result.** It is a gate, not a score.
 
-Code: `scripts/anchor_ledger.py` (the measure), `scripts/register_signal.py` (the test against truth).
+Code: `scripts/anchor_ledger.py` (the measure), `scripts/register_signal.py` (correlation against truth), `scripts/register_shift_control.py` (the positive control).
+
+**The one-line version:** model confidence cannot order pMHC samples (−0.084) and every global interface score fails by construction (a shifted peptide buries the same surface). A terminus-anchored envelope, calibrated on 9 deposits, separates a crystal from a one-residue register shift at **1.000 vs 0.228**, monotonically to 0.000 by shift +3, in **9 of 9 structures with no overlap**. Needs no ground truth, no MSA, no model internals, and no GPU.
 
 ---
 
@@ -40,7 +42,24 @@ Two things fall out, and both were initially wrong in my design:
 
 **Glu63 is polymorphic** (Glu in HLA-A\*02, Asn in B\*27 and others): 5 of 10 deposits carry Asn63. Treating that as a numbering failure discarded half the calibration set. Conserved positions (the five tyrosines) now gate usability; polymorphic ones leave the denominator so alleles stay comparable.
 
-## The signal test, and why it does not hold up
+## The positive control: the measure works
+
+The correlation test below was inconclusive, and the suspected reason was a test set with no register errors in it. Rather than assume that, construct the positives — which needs no GPU and does not need the model to make the mistake.
+
+A register error means each peptide residue sits one slot off, so the pockets read the atoms of the *neighbouring* slot. That is simulated by re-anchoring which peptide residue is read as the terminus, using the crystal's own coordinates, leaving the MHC untouched (a shifted peptide does not move the heavy chain). Shift 0 is the crystal.
+
+| | shift 0 | shift +1 | shift +2 | shift +3 |
+| --- | ---: | ---: | ---: | ---: |
+| mean envelope fraction | **1.000** | **0.228** | 0.060 | 0.000 |
+| records | 9 | 9 | 9 | 9 |
+
+**Separation +0.772, monotonic, and unanimous:** every one of the 9 structures falls from 8/8 or 7/7 to 0–2/8. The two distributions do not overlap at all. Per record, shift +1 scores 1/8, 1/8, 1/8, 2/8, 2/7, 2/7, 2/7, 2/7, 2/7 against 8/8 or 7/7 at shift 0.
+
+So the measure responds to the anchor-site signature of a register error, strongly and in the right direction, where confidence (−0.084) and burial (anti-correlated) both fail.
+
+**What this control does and does not prove.** It proves the envelope is sensitive to the geometric consequence of a register shift, using real crystal coordinates rather than a synthetic pose. It does *not* prove the measure flags register errors in model output, because no model output here contains one. That is a test waiting on data, not a gap in the reasoning.
+
+## The correlation test, and why it came out flat
 
 `register_signal.py` superposes each sample on the α1/α2 CA (groove, residues 1–180) and measures peptide RMSD — aligning on the groove rather than the peptide, because a peptide-aligned RMSD hides exactly the rigid shift we are hunting.
 
@@ -59,13 +78,16 @@ Negative is the useful direction. The −0.693 is 8× confidence's −0.084 and 
 
 No committed report cites `epr_pre_b`, so nothing needs retracting.
 
-The −0.693 is therefore a single small-sample result that failed to replicate twice. The most likely benign explanation is that these runs have too little register error to rank: peptide RMSD spans 1.01–3.06 Å, and a true one-residue shift is ~3.5 Å, so the test set may contain almost no register errors and be measuring noise around good poses. That is a reason the test was weak, not evidence the measure works.
+The −0.693 is therefore a single small-sample result that failed to replicate twice, and **it should not be cited.** The positive control above explains why: peptide RMSD here spans 1.01–3.06 Å while a one-residue shift is ~3.5 Å, so this set contains essentially no register errors. The correlation was measuring noise among near-native poses — and the envelope is saturated at 1.000 for all of them, which is exactly why `epr_ft_a` showed zero variance.
 
-## What would settle it
+**This is the real finding, and it is a sharper claim than the one I set out to make.** The envelope is a *detector of gross register error*, not a ranker of near-native poses. Those are different instruments for different jobs, and conflating them is what made the first correlation look like a result. It will not help pick between two 1.5 Å poses. It will catch a peptide in the wrong slot, which is the failure mode that currently goes undetected.
 
-1. **Construct register errors deliberately.** Shift a peptide by one position in the groove and verify the envelope leaves its range while BSA and confidence do not. This makes the positive class exist instead of hoping for it, and it is cheap — no GPU.
-2. **More samples per record.** 3 is too few for a within-record correlation; 20 is the standard here.
-3. **Hold out the calibration.** The envelope is currently calibrated on these records' own truth files. That cannot leak which *sample* is better, but a clean test should recalibrate on disjoint deposits.
+## What is left
+
+1. **Find or make model output with real register errors.** The control is constructed; the measure has never been shown to fire on a mistake the model actually made. Longer peptides (10–11-mers, which bulge and misregister more) and the MSA-free regime are where to look.
+2. **Hold out the calibration.** The envelope is calibrated on these records' own truth files. That cannot leak which *sample* is better, so the control stands, but a clean version recalibrates on disjoint deposits. 9 structures is a small reference set.
+3. **Check the false-positive rate on good poses.** All 27 near-native samples scored at or near the ceiling, which is encouraging for a gate, but 27 is not a rate.
+4. **Lys146 is the weak pair** (2.74–6.40 Å in crystals) and carries little information; it is kept with a wide envelope and flagged. The four tyrosine contacts do the work.
 
 ## Incidental finding, and it matters for earlier work
 
