@@ -1,3 +1,32 @@
+> # CORRECTED -- READ THIS FIRST
+>
+> **The OXT result is version-scoped, and the CA-C result is not yet
+> attributable.** Verified directly against `jwohlwend/boltz` `main`:
+> `src/boltz/data/parse/schema.py:852` passes `drop_leaving_atoms=True` for
+> every non-standard residue, unconditionally, and line 721 drops any atom
+> whose CCD `leaving_atom` flag is set. So current Boltz does NOT retain OXT.
+> Upstream reported this as issue #94 on 2024-12-06 -- with a poly-Ala + SEP
+> reproducer, i.e. our exact case -- and fixed it in PR #93 (merged
+> 2025-05-09), generalised in PR #349 (2025-06-11).
+>
+> Every measurement below is on the vendored **Boltz-1 v1.0.0** checkout
+> (commit `34cf560`). "120/120 internal OXT" is a true statement about
+> v1.0.0 and a false statement about Boltz today. It must never be stated
+> unqualified.
+>
+> This also puts the CA-C stretch in question. With OXT retained, the
+> carbonyl carbon carries CA, O, OXT *and* the peptide N -- an
+> over-coordinated carboxylate where a peptide carbonyl belongs -- so the
+> stretched CA-C may be a downstream consequence of the leaving-atom bug
+> rather than an independent defect. The two are not separable in the data
+> below, because every arm that prunes OXT also retypes the residue.
+>
+> **The deciding experiment is a fourth arm: prune the leaving atoms and
+> leave the residue typed UNK.** If the CA-C stretch disappears, the finding
+> collapses into issue #94 and is 19 months old. If it survives, it is an
+> independent and unreported defect. Do not present the CA-C result, to
+> Ernest or upstream, until that arm has run.
+
 # Backbone chemistry of phosphorylated residues, n=20 per arm
 
 Reproduce with:
