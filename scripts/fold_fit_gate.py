@@ -69,6 +69,7 @@ print("MHC groove fold accuracy -- 180 alpha1/alpha2 CA, prediction vs deposit")
 print("A correctly folded MHC fits under ~2 A. This is the FRAME, not the peptide.\n")
 print("%-34s %-6s %7s %7s %7s" % ("model", "fam", "n", "median", "best"))
 worst = []
+empty = []
 if args.validate:
     layout = [(a, "", root / a) for a in sorted(p.name for p in root.iterdir() if p.is_dir())]
 else:
@@ -134,6 +135,16 @@ for model, fam, d in layout:
                                           else "  <- ARM INVALID")
             print("%-34s %-6s %7d %7.2f %7.2f%s" % (model, fam, len(vals), med, min(vals), flag))
             worst.append(med)
+        else:
+            # An arm that scores nothing used to print nothing, which is the
+            # same silent pass the prefix fix removed: runs/mol1/zhao and
+            # runs/mol1/epr hold only an ERR file, and the table simply had no
+            # row for them. A missing row looks like a family that was never
+            # run; it has to be distinguishable from one that ran and failed.
+            empty.append((model, fam, len(files)))
+            print("%-34s %-6s %7d %7s %7s  <- NO SCORABLE STRUCTURES "
+                  "(%d file(s) found)"
+                  % (model, fam, 0, "-", "-", len(files)))
 
     # The gate itself: a non-zero exit so a slurm script can stop rather than
     # go on to produce peptide numbers that cannot mean anything.
@@ -142,5 +153,10 @@ if worst and max(worst) > args.fail_over:
     print("\nGATE FAILED: worst median frame fit %.2f A exceeds %.1f A." % (max(worst), args.fail_over))
     print("The groove was not built. Do not score peptides from this arm.")
     raise SystemExit(1)
+if empty:
+    print("\n%d arm(s) produced no scorable structure: %s."
+          % (len(empty), ", ".join("%s/%s" % (m, f) for m, f, _ in empty)))
+    print("That is not a pass for those arms -- it is an absence of evidence.")
 if worst:
-    print("\nGATE PASSED: worst median frame fit %.2f A." % max(worst))
+    print("\nGATE PASSED: worst median frame fit %.2f A%s."
+          % (max(worst), " (over the arms that scored)" if empty else ""))
