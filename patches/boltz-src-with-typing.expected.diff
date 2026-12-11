@@ -1,0 +1,813 @@
+diff --git a/scripts/train/train.py b/scripts/train/train.py
+index 7a6491d..64665b8 100644
+--- a/scripts/train/train.py
++++ b/scripts/train/train.py
+@@ -1,4 +1,5 @@
+ import os
++from datetime import timedelta
+ import string
+ import sys
+ from dataclasses import dataclass
+@@ -13,6 +14,7 @@ import torch
+ import torch.multiprocessing
+ from omegaconf import OmegaConf, listconfig
+ from pytorch_lightning import LightningModule
++from pytorch_lightning.callbacks import Timer
+ from pytorch_lightning.callbacks.model_checkpoint import ModelCheckpoint
+ from pytorch_lightning.loggers import WandbLogger
+ from pytorch_lightning.strategies import DDPStrategy
+@@ -72,11 +74,23 @@ class TrainConfig:
+     find_unused_parameters: Optional[bool] = False
+     save_top_k: Optional[int] = 1
+     validation_only: bool = False
++    freeze_trunk: Optional[list] = None   # LOCAL PATCH: module names to freeze
++    ckpt_every_minutes: Optional[int] = None  # LOCAL PATCH: wall-clock checkpointing
+     debug: bool = False
+     strict_loading: bool = True
+     load_confidence_from_trunk: Optional[bool] = False
+ 
+ 
++# LOCAL PATCH: seed everything. The diffusion sampler and the validation
++# pocket-conditioning draw (featurizer.py, random.random()) are otherwise
++# unseeded, so no run reproduces and run-to-run spread cannot be told apart
++# from a real effect. BOLTZ_SEED overrides; the default is fixed so two runs
++# of one checkpoint agree.
++import os as _os
++import pytorch_lightning as _pl
++_pl.seed_everything(int(_os.environ.get("BOLTZ_SEED", "20261208")), workers=True)
++
++
+ def train(raw_config: str, args: list[str]) -> None:  # noqa: C901, PLR0912, PLR0915
+     """Run training.
+ 
+@@ -161,18 +175,152 @@ def train(raw_config: str, args: list[str]) -> None:  # noqa: C901, PLR0912, PLR
+         if cfg.load_confidence_from_trunk:
+             os.remove(file_path)
+ 
++    # LOCAL PATCH (see reports/UPSTREAM_PATCHES.md): optional trunk freezing.
++    # Boltz has no built-in way to fine-tune a subset of the model. Freezing the
++    # msa and pairformer modules (150.6M of 453.6M trainable params) removes both
++    # their gradients AND the activations autograd would otherwise retain for
++    # their backward pass, which is what makes fine-tuning fit on an 8 GB card.
++    # It is also a defensible strategy for pMHC-I, where the task is largely the
++    # geometry of a peptide in a groove rather than representation learning.
++    freeze = getattr(cfg, "freeze_trunk", None)
++    if freeze:
++        frozen = trainable = 0
++        for name, p in model_module.named_parameters():
++            if name.split(".")[0] in set(freeze):
++                p.requires_grad = False
++                frozen += p.numel()
++            elif p.requires_grad:
++                trainable += p.numel()
++        print(f"[freeze_trunk] froze {freeze}: {frozen/1e6:.1f}M frozen, "
++              f"{trainable/1e6:.1f}M trainable")
++
++        # Name what is STILL trainable, not just the count. Freezing a module
++        # does not stop its activations being retained: autograd keeps them if
++        # anything upstream still needs a gradient, so a single trainable module
++        # feeding the trunk forces every frozen block's activations to be kept
++        # for the backward pass that reaches it. That cost 13 GiB and an OOM
++        # here before anyone noticed input_embedder and z_init_* were still in
++        # the graph. The count alone hid it; the names make it obvious.
++        still = sorted({n.split(".")[0] for n, q in model_module.named_parameters()
++                        if q.requires_grad})
++        print(f"[freeze_trunk] still trainable: {still}")
++
+     # Create checkpoint callback
+     callbacks = []
+     dirpath = cfg.output
++    # LOCAL PATCH (see reports/UPSTREAM_PATCHES.md): trainer.validate() keeps its
++    # running metric state only in memory and emits nothing until the epoch ends,
++    # so an interrupted validation loses every completed sample. This callback
++    # snapshots the MeanMetric sufficient statistics to disk after each batch.
++    try:
++        sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "src"))
++        from val_progress import ValProgressDump
++
++        callbacks.append(ValProgressDump(Path(cfg.output) / "val_state.json"))
++    except Exception as exc:  # never let telemetry break a run
++        print(f"[val_progress] disabled: {type(exc).__name__}: {exc}")
++
++    # LOCAL PATCH: predicted + true mmCIF and a PyMOL script for the records in
++    # STRUCTURE_DUMP_IDS. Must be registered BEFORE PeptideRMSD, which clears
++    # the validation stash. See src/structure_dump.py.
++    try:
++        from structure_dump import StructureDump
++
++        callbacks.append(StructureDump(Path(cfg.output)))
++    except Exception as exc:  # never let telemetry break a run
++        print(f"[structure_dump] disabled: {type(exc).__name__}: {exc}")
++
++    # LOCAL PATCH: gradual MSA removal (Ernest, 2026-10-12). Off unless
++    # MSA_SCHEDULE is set. See src/msa_schedule.py.
++    try:
++        from msa_schedule import MSASchedule
++
++        callbacks.append(MSASchedule(Path(cfg.output)))
++    except Exception as exc:
++        print(f"[msa_schedule] disabled: {type(exc).__name__}: {exc}")
++
++    # LOCAL PATCH: per-structure validation rows, including MHC-Fine's
++    # MHC-peptide CA RMSD, which Boltz's pooled metrics cannot show. Reads the
++    # predictions validation_step stashes (model.py). See src/peptide_rmsd.py.
++    try:
++        from peptide_rmsd import PeptideRMSD
++
++        callbacks.append(PeptideRMSD(Path(cfg.output)))
++    except Exception as exc:  # never let telemetry break a run
++        print(f"[peptide_rmsd] disabled: {type(exc).__name__}: {exc}")
++
++    # LOCAL PATCH: per-batch GPU memory telemetry. Peak VRAM is the number this
++    # project keeps getting wrong by inferring it from a dead process, so record
++    # it live. See src/mem_probe.py.
++    try:
++        from mem_probe import MemProbe
++
++        callbacks.append(MemProbe(Path(cfg.output) / "mem.jsonl"))
++    except Exception as exc:  # never let telemetry break a run
++        print(f"[mem_probe] disabled: {type(exc).__name__}: {exc}")
+     if not cfg.disable_checkpoint:
+-        mc = ModelCheckpoint(
++        # LOCAL PATCH (see reports/UPSTREAM_PATCHES.md): two changes, both about
++        # surviving a session-limited run.
++        #
++        # 1. dirpath. Upstream passes no `dirpath`, so with no logger configured
++        #    (`wandb: null`) Lightning resolves it to
++        #    `default_root_dir / "checkpoints"` (model_checkpoint.py
++        #    __resolve_ckpt_dir). Checkpoints then land one directory deeper than
++        #    `output`, every doc and every resume path in this repo pointed at
++        #    `output/last.ckpt`, and resume silently never fired -- it printed
++        #    "fresh start from the pretrained checkpoint" and threw away the
++        #    previous session's optimizer state. Pinning dirpath makes the
++        #    documented layout the real one.
++        #
++        # 2. ckpt_every_minutes. Upstream saves once per epoch. An epoch here is
++        #    ~2.4 h of training plus an expensive validation pass, against a 12 h
++        #    session cap -- so a session can end having written NOTHING, and
++        #    ModelCheckpoint has no on_train_end/on_fit_end hook in PL 2.4 to
++        #    catch it on the way out. A wall-clock interval bounds the loss from
++        #    a kill to that interval. It is mutually exclusive with
++        #    every_n_epochs (MisconfigurationException), hence the branch.
++        ckpt_kwargs = dict(
+             monitor="val/lddt",
+             save_top_k=cfg.save_top_k,
+             save_last=True,
+             mode="max",
+-            every_n_epochs=1,
++            dirpath=dirpath,
+         )
+-        callbacks = [mc]
++        every_min = getattr(cfg, "ckpt_every_minutes", None)
++        if every_min:
++            ckpt_kwargs["train_time_interval"] = timedelta(minutes=every_min)
++            print(f"[checkpoint] last.ckpt every {every_min} min -> {dirpath}")
++        else:
++            ckpt_kwargs["every_n_epochs"] = 1
++        mc = ModelCheckpoint(**ckpt_kwargs)
++
++        # LOCAL PATCH: when ckpt_every_minutes is set, the callback above runs on
++        # train_time_interval -- i.e. on TRAINING batch boundaries, where only
++        # train/* metrics exist. monitor="val/lddt" therefore never matches and
++        # Lightning warns "could not find the monitored key". That callback is
++        # doing the job it is there for (a resumable last.ckpt on a wall clock),
++        # but it cannot select a best model.
++        #
++        # So add a second callback that fires at epoch end, after validation,
++        # where val/lddt does exist. Without it a run that improves and then
++        # degrades leaves only last.ckpt -- the final, worse weights.
++        if every_min:
++            callbacks.append(
++                ModelCheckpoint(
++                    monitor="val/lddt",
++                    save_top_k=1,
++                    save_last=False,      # last.ckpt belongs to the timer callback
++                    mode="max",
++                    dirpath=dirpath,
++                    filename="best-{epoch:02d}-{step}",
++                    every_n_epochs=1,
++                )
++            )
++            print("[checkpoint] best-by-val/lddt saved at epoch end")
++        # LOCAL PATCH: was `callbacks = [mc]`, which discards anything already
++        # registered -- including the val_progress dump added above. Appending
++        # keeps both.
++        callbacks.append(mc)
+ 
+     # Create wandb logger
+     loggers = []
+@@ -214,6 +362,17 @@ def train(raw_config: str, args: list[str]) -> None:  # noqa: C901, PLR0912, PLR
+         **trainer,
+     )
+ 
++    # LOCAL PATCH: max_time here is a per-SESSION wall-clock guard -- stop
++    # cleanly, with a final validation, before the queue kills the job -- not a
++    # training budget. But Lightning's Timer saves its elapsed time in every
++    # checkpoint and restores it on resume, so a run that stopped at max_time
++    # stops again almost at once when resumed: on 2026-10-04 a 48 h job resumed
++    # at ~46 h "elapsed" and trained for 70 minutes. Ignore the restored offset
++    # so every session gets the full max_time from its own start.
++    for cb in trainer.callbacks:
++        if isinstance(cb, Timer):
++            cb.load_state_dict = lambda state_dict: None
++
+     if not cfg.strict_loading:
+         model_module.strict_loading = False
+ 
+diff --git a/src/boltz/data/const.py b/src/boltz/data/const.py
+index 5593852..787e973 100644
+--- a/src/boltz/data/const.py
++++ b/src/boltz/data/const.py
+@@ -308,6 +308,68 @@ res_to_center_atom_id = {
+     for res, atom in res_to_center_atom.items()
+ }
+ 
++# ---------------------------------------------------------------------------
++# LOCAL PATCH: parent-residue typing for modified residues.
++# See patches/parent_typing.py for the hypothesis, the arms, and the reason
++# OXT is pruned. Parameter-free: reuses the parent's embedding row, adds no
++# vocabulary entries, needs no retraining. Off unless BOLTZ_PARENT_TYPING is
++# set, so an unset environment reproduces upstream byte for byte.
++import os as _pt_os
++
++PARENT_TYPING_MODE = _pt_os.environ.get("BOLTZ_PARENT_TYPING", "off").lower()
++
++PARENT_TYPING_REF_ATOMS = {
++    "SEP": ["N", "CA", "C", "O", "CB", "OG", "P", "O1P", "O2P", "O3P"],
++    "TPO": ["N", "CA", "C", "O", "CB", "OG1", "CG2", "P", "O1P", "O2P", "O3P"],
++    "PTR": ["N", "CA", "C", "O", "CB", "CG", "CD1", "CD2", "CE1", "CE2", "CZ",
++            "OH", "P", "O1P", "O2P", "O3P"],
++}
++_PT_TREATMENT = {"SEP": "SER", "TPO": "THR", "PTR": "TYR"}
++_PT_SHAM = {"SEP": "TRP", "TPO": "TRP", "PTR": "TRP"}
++
++
++def parent_typing_target(code):
++    """Standard residue a modified code should be TYPED as, or None.
++
++    None in `prune` mode: that arm keeps upstream's unknown typing and changes
++    the ATOM SET only.
++    """
++    if PARENT_TYPING_MODE == "treatment":
++        return _PT_TREATMENT.get(code)
++    if PARENT_TYPING_MODE == "sham":
++        return _PT_SHAM.get(code)
++    return None
++
++
++def parent_typing_atoms(code):
++    """Curated atom list for a modified code, or None to leave it alone.
++
++    This is what separates the two channels. The treatment and sham arms both
++    retype the residue AND prune the leaving atoms, so neither of them can say
++    which change did the work. `prune` applies the atom filter with upstream's
++    unknown typing untouched, which isolates the atom set; comparing prune
++    against treatment then isolates identity.
++
++    Without this arm the geometry result cannot be told apart from boltz issue
++    #94 (leaving atoms retained), which upstream fixed in PR #93 on 2025-05-09
++    and which the vendored v1.0.0 checkout predates.
++    """
++    if PARENT_TYPING_MODE in ("treatment", "sham", "prune"):
++        return PARENT_TYPING_REF_ATOMS.get(code)
++    return None
++
++
++# Register the curated atom orders so the featurizer's standard-protein branch
++# finds them and frame indices 0/1/2 resolve to N/CA/C. The residue keeps its
++# own atom list -- only res_type changes between arms -- so treatment and sham
++# differ ONLY in declared identity, which is the point of the sham.
++if PARENT_TYPING_MODE in ("treatment", "sham", "prune"):
++    for _code, _atoms in PARENT_TYPING_REF_ATOMS.items():
++        ref_atoms[_code] = list(_atoms)
++        res_to_center_atom[_code] = "CA"
++        res_to_disto_atom[_code] = "CB"
++# ---------------------------------------------------------------------------
++
+ res_to_disto_atom_id = {
+     res: ref_atoms[res].index(atom)
+     for res, atom in res_to_disto_atom.items()
+diff --git a/src/boltz/data/feature/featurizer.py b/src/boltz/data/feature/featurizer.py
+index 8fd4379..876b9e5 100644
+--- a/src/boltz/data/feature/featurizer.py
++++ b/src/boltz/data/feature/featurizer.py
+@@ -1215,6 +1215,13 @@ class BoltzFeaturizer:
+ 
+         # Compute residue constraint features
+         residue_constraint_features = {}
++        # LOCAL PATCH (see reports/UPSTREAM_PATCHES.md): chain_constraint_features
++        # was only bound inside the `if` below, yet is splatted unconditionally
++        # into the return dict. compute_constraint_features is passed as True only
++        # from data/module/inference.py:202, so on the TRAINING and VALIDATION
++        # paths (data/module/training.py:282 and :426, neither of which passes it)
++        # every single sample raised UnboundLocalError.
++        chain_constraint_features = {}
+         if compute_constraint_features:
+             residue_constraint_features = process_residue_constraint_features(data)
+             chain_constraint_features = process_chain_feature_constraints(data)
+diff --git a/src/boltz/data/module/training.py b/src/boltz/data/module/training.py
+index c96beee..0628763 100644
+--- a/src/boltz/data/module/training.py
++++ b/src/boltz/data/module/training.py
+@@ -2,6 +2,8 @@ from dataclasses import dataclass
+ from pathlib import Path
+ from typing import Optional
+ 
++import json
++import os
+ import numpy as np
+ import pytorch_lightning as pl
+ import torch
+@@ -81,6 +83,32 @@ class Dataset:
+     featurizer: BoltzFeaturizer
+ 
+ 
++_VAL_POCKETS = None
++
++
++def _val_pocket(record_id) -> dict:
++    """LOCAL PATCH: inference_binder/inference_pocket for one validation record.
++
++    Read once from the JSON named by VAL_POCKET_FILE ({record id: {"binder":
++    [asym_id], "pocket": [[asym_id, res_idx], ...]}}). Unset -> {} (upstream
++    behaviour). Set but missing a record -> loud error, so a run never reports
++    "pocket-conditioned" numbers for unconditioned samples.
++    """
++    global _VAL_POCKETS  # noqa: PLW0603
++    path = os.environ.get("VAL_POCKET_FILE")
++    if not path:
++        return {}
++    if _VAL_POCKETS is None:
++        with open(path) as fh:
++            _VAL_POCKETS = json.load(fh)
++        print(f"[val_pocket] {len(_VAL_POCKETS)} pockets from {path}")
++    p = _VAL_POCKETS[str(record_id)]
++    return {
++        "inference_binder": [int(x) for x in p["binder"]],
++        "inference_pocket": [(int(a), int(r)) for a, r in p["pocket"]],
++    }
++
++
+ def load_input(record: Record, target_dir: Path, msa_dir: Path) -> Input:
+     """Load the given input data.
+ 
+@@ -418,6 +446,10 @@ class ValidationDataset(torch.utils.data.Dataset):
+             msg = "No tokens in cropped structure."
+             raise ValueError(msg)
+ 
++        # LOCAL PATCH: outside the try below, whose except silently substitutes
++        # record 0 -- a missing pocket must fail, not be swapped for another record.
++        pocket_kw = _val_pocket(record.id)
++
+         # Compute features
+         try:
+             pad_atoms = self.crop_validation and self.pad_to_max_atoms
+@@ -440,6 +472,10 @@ class ValidationDataset(torch.utils.data.Dataset):
+                 binder_pocket_cutoff=self.binder_pocket_cutoff,
+                 binder_pocket_sampling_geometric_p=1.0,  # this will only sample a single pocket token
+                 only_ligand_binder_pocket=True,
++                # LOCAL PATCH: a fixed binder + pocket per record when
++                # VAL_POCKET_FILE is set (src/make_pockets.py); otherwise None,
++                # which is upstream behaviour.
++                **pocket_kw,
+             )
+         except Exception as e:
+             print(f"Featurizer failed on {record.id} with error {e}. Skipping.")
+diff --git a/src/boltz/data/parse/schema.py b/src/boltz/data/parse/schema.py
+index 3d21bb6..1b5452c 100644
+--- a/src/boltz/data/parse/schema.py
++++ b/src/boltz/data/parse/schema.py
+@@ -573,6 +573,108 @@ def parse_ccd_residue(
+     )
+ 
+     unk_prot_id = const.unk_token_ids["PROTEIN"]
++    # LOCAL PATCH: parent-residue typing. A modified residue whose code has a
++    # declared parent is returned as a STANDARD residue typed as that parent,
++    # so tokenize/boltz.py takes the residue branch and the featurizer assigns
++    # a real N/CA/C frame. Parameter-free; see patches/parent_typing.py.
++    _pt = const.parent_typing_target(name)
++    _pt_atoms = const.parent_typing_atoms(name)
++    if _pt_atoms is not None:
++        import dataclasses
++        _order = {a: i for i, a in enumerate(const.ref_atoms[name])}
++        _keep = [a for a in atoms if a.name in _order]
++        _keep.sort(key=lambda a: _order[a.name])
++        _idx = {a.name: i for i, a in enumerate(_keep)}
++        if "CA" in _idx and "N" in _idx and "C" in _idx:
++            # CRITICAL: `bonds` and all six constraint families were built
++            # above against idx_map, i.e. POSITIONS IN `atoms` (the unfiltered
++            # CCD heavy-atom order). We have just dropped OXT and re-sorted
++            # into the curated order, so every one of those indices is now
++            # stale: for SEP, old index 2 meant CB and now means C, and the
++            # top index runs past the residue's new atom count. Because the
++            # parser later makes these absolute by adding atom_idx, an
++            # overflow does NOT raise -- it silently lands on the first atom
++            # of the NEXT residue, so a bounds constraint would tie this
++            # phosphate to the following residue's backbone N.
++            #
++            # That matters precisely because this experiment's readout IS
++            # peptide-bond geometry, and rdkit_bounds_constraints is what the
++            # diffusion steering potentials use to enforce bond geometry. An
++            # unremapped run would distort the quantity it set out to measure,
++            # and would distort treatment and sham DIFFERENTLY because their
++            # atom lists differ in length -- destroying the identity-only
++            # control. Remap, and drop anything touching a removed atom.
++            _remap = {}
++            for _old, _a in enumerate(atoms):
++                _new = _idx.get(_a.name)
++                if _new is not None:
++                    _remap[_old] = _new
++
++            def _remap_idxs(items):
++                if not items:
++                    return items
++                out = []
++                for it in items:
++                    old = tuple(it.atom_idxs)
++                    if any(o not in _remap for o in old):
++                        continue          # touches a dropped atom (OXT/HXT)
++                    out.append(dataclasses.replace(
++                        it, atom_idxs=tuple(_remap[o] for o in old)))
++                return out
++
++            _bonds = []
++            for _b in (bonds or []):
++                if _b.atom_1 in _remap and _b.atom_2 in _remap:
++                    _bonds.append(dataclasses.replace(
++                        _b, atom_1=_remap[_b.atom_1],
++                        atom_2=_remap[_b.atom_2]))
++
++            if _pt is None:
++                # prune-only arm: upstream's unknown typing and upstream's
++                # non-standard handling (per-atom tokens, no frame), with the
++                # free-monomer leaving atoms removed and every index remapped.
++                return ParsedResidue(
++                    name=name,
++                    type=unk_prot_id,
++                    atoms=_keep,
++                    bonds=_bonds,
++                    idx=res_idx,
++                    atom_center=0,
++                    atom_disto=0,
++                    orig_idx=None,
++                    is_standard=False,
++                    is_present=True,
++                    rdkit_bounds_constraints=_remap_idxs(
++                        rdkit_bounds_constraints),
++                    chiral_atom_constraints=_remap_idxs(
++                        chiral_atom_constraints),
++                    stereo_bond_constraints=_remap_idxs(
++                        stereo_bond_constraints),
++                    planar_bond_constraints=_remap_idxs(
++                        planar_bond_constraints),
++                    planar_ring_5_constraints=_remap_idxs(
++                        planar_ring_5_constraints),
++                    planar_ring_6_constraints=_remap_idxs(
++                        planar_ring_6_constraints),
++                )
++            return ParsedResidue(
++                name=name,
++                type=const.token_ids[_pt],
++                atoms=_keep,
++                bonds=_bonds,
++                idx=res_idx,
++                atom_center=_idx["CA"],
++                atom_disto=_idx.get("CB", _idx["CA"]),
++                orig_idx=None,
++                is_standard=True,
++                is_present=True,
++                rdkit_bounds_constraints=_remap_idxs(rdkit_bounds_constraints),
++                chiral_atom_constraints=_remap_idxs(chiral_atom_constraints),
++                stereo_bond_constraints=_remap_idxs(stereo_bond_constraints),
++                planar_bond_constraints=_remap_idxs(planar_bond_constraints),
++                planar_ring_5_constraints=_remap_idxs(planar_ring_5_constraints),
++                planar_ring_6_constraints=_remap_idxs(planar_ring_6_constraints),
++            )
+     return ParsedResidue(
+         name=name,
+         type=unk_prot_id,
+diff --git a/src/boltz/data/write/writer.py b/src/boltz/data/write/writer.py
+index 9308221..f4e0131 100644
+--- a/src/boltz/data/write/writer.py
++++ b/src/boltz/data/write/writer.py
+@@ -73,8 +73,24 @@ class BoltzWriter(BasePredictionWriter):
+         pad_masks = prediction["masks"]
+ 
+         # Get ranking
+-        argsort = torch.argsort(prediction["confidence_score"], descending=True)
+-        idx_to_rank = {idx.item(): rank for rank, idx in enumerate(argsort)}
++        # PATCHED: upstream reads confidence_score unconditionally, OUTSIDE any
++        # guard, even though predict_step only sets it when
++        # write_confidence_summary is on (model.py:1196-1197). So
++        # --no_confidence_summary -- our fix for checkpoints whose confidence
++        # module was never trained -- merely MOVED the crash here, from
++        # KeyError: 'complex_plddt' to KeyError: 'confidence_score', still
++        # after the full diffusion and still writing zero files. Caught by
++        # audit before the jobs ran.
++        #
++        # With no confidence there is no ranking to compute, so rank == the
++        # generation index. That is the honest fallback: _model_0 then means
++        # "first sample generated", NOT "best scoring". Do not read these
++        # filenames as a confidence ordering.
++        if "confidence_score" in prediction:
++            argsort = torch.argsort(prediction["confidence_score"], descending=True)
++            idx_to_rank = {idx.item(): rank for rank, idx in enumerate(argsort)}
++        else:
++            idx_to_rank = {i: i for i in range(coords.shape[1])}
+ 
+         # Iterate over the records
+         for record, coord, pad_mask in zip(records, coords, pad_masks):
+diff --git a/src/boltz/main.py b/src/boltz/main.py
+index b0219a0..5aefa4e 100644
+--- a/src/boltz/main.py
++++ b/src/boltz/main.py
+@@ -48,7 +48,17 @@ class PairformerArgs:
+     dropout: float = 0.0
+     activation_checkpointing: bool = False
+     offload_to_cpu: bool = False
+-    use_trifast: bool = True
++    # PATCHED: upstream default True, with no check that trifast is importable
++    # and no CLI flag to disable it. primitives.py guards the IMPORT on
++    # find_spec("trifast") but the use_trifast flag is independent of that, so
++    # with trifast absent -- which it is, since ls6_setup.sh installs boltz
++    # --no-deps -- _trifast_attn reaches `triangle_attention(...)` and dies with
++    # NameError: name triangle_attention is not defined. That killed all 14
++    # arms of the chemistry intervention (jobs 3655661 and 3660420) after the
++    # data pipeline had already succeeded, which is why it looked like an output
++    # problem rather than an attention-kernel problem. False selects the
++    # reference implementation: mathematically equivalent, slower.
++    use_trifast: bool = False
+ 
+ 
+ @dataclass
+@@ -63,7 +73,17 @@ class MSAModuleArgs:
+     pairwise_num_heads: int = 4
+     activation_checkpointing: bool = False
+     offload_to_cpu: bool = False
+-    use_trifast: bool = True
++    # PATCHED: upstream default True, with no check that trifast is importable
++    # and no CLI flag to disable it. primitives.py guards the IMPORT on
++    # find_spec("trifast") but the use_trifast flag is independent of that, so
++    # with trifast absent -- which it is, since ls6_setup.sh installs boltz
++    # --no-deps -- _trifast_attn reaches `triangle_attention(...)` and dies with
++    # NameError: name triangle_attention is not defined. That killed all 14
++    # arms of the chemistry intervention (jobs 3655661 and 3660420) after the
++    # data pipeline had already succeeded, which is why it looked like an output
++    # problem rather than an attention-kernel problem. False selects the
++    # reference implementation: mathematically equivalent, slower.
++    use_trifast: bool = False
+ 
+ 
+ @dataclass
+@@ -547,12 +567,35 @@ def cli() -> None:
+     "The lower the higher the diversity among samples (recommended between 1 and 2). Default is 1.638.",
+     default=1.638,
+ )
++@click.option(
++    "--sampler_preset",
++    type=click.Choice(["predict", "hydra"]),
++    default="predict",
++    help="Which diffusion sampler settings to use. 'predict' (default) keeps the "
++    "BoltzDiffusionParams values this CLI has always used: rho=8, gamma_0=0.605, "
++    "gamma_min=1.107, noise_scale=0.901, step_scale=1.638. 'hydra' instead uses the "
++    "values in this project's own training/eval yaml (scripts/train/configs/*.yaml and "
++    "configs/*.yaml): rho=7, gamma_0=0.8, gamma_min=1.0, noise_scale=1.0, step_scale=1.0. "
++    "The two paths build the model from different sources, so their outputs are NOT "
++    "numerically comparable unless this is set to 'hydra'. Exposed as a single preset "
++    "rather than five flags on purpose: matching only some of them is the error this "
++    "flag exists to prevent. 'hydra' overrides --step_scale.",
++)
+ @click.option(
+     "--write_full_pae",
+     type=bool,
+     is_flag=True,
+     help="Whether to dump the pae into a npz file. Default is True.",
+ )
++@click.option(
++    "--no_confidence_summary",
++    type=bool,
++    is_flag=True,
++    help="Skip the confidence summary. Required for a checkpoint whose "
++         "confidence module was not trained: predict_step would otherwise "
++         "raise KeyError: 'complex_plddt'. Note that this also removes "
++         "sample RANKING, since ranking is by confidence.",
++)
+ @click.option(
+     "--write_full_pde",
+     type=bool,
+@@ -615,8 +658,10 @@ def predict(
+     sampling_steps: int = 200,
+     diffusion_samples: int = 1,
+     step_scale: float = 1.638,
++    sampler_preset: str = "predict",
+     write_full_pae: bool = False,
+     write_full_pde: bool = False,
++    no_confidence_summary: bool = False,
+     output_format: Literal["pdb", "mmcif"] = "mmcif",
+     num_workers: int = 2,
+     override: bool = False,
+@@ -717,12 +762,37 @@ def predict(
+         "recycling_steps": recycling_steps,
+         "sampling_steps": sampling_steps,
+         "diffusion_samples": diffusion_samples,
+-        "write_confidence_summary": True,
++        # PATCHED: upstream hardcodes True, and predict_step then reads
++        # out["complex_plddt"] unconditionally. Our fine-tuned checkpoints were
++        # trained without the confidence module, so the forward pass never
++        # produces those keys and every `boltz predict` call against a
++        # fine-tune dies with KeyError: 'complex_plddt' AFTER the diffusion has
++        # already run. That killed the abrupt1 arm of jobs 3661154 and the
++        # epr_abrupt1 arm of eval 3660868. Exposed as a flag rather than
++        # forced False so pretrained runs keep confidence and ranking.
++        "write_confidence_summary": not no_confidence_summary,
+         "write_full_pae": write_full_pae,
+         "write_full_pde": write_full_pde,
+     }
+     diffusion_params = BoltzDiffusionParams()
+     diffusion_params.step_scale = step_scale
++    # The `boltz predict` CLI and the hydra training/eval path construct the model
++    # from different sources, and they disagree on FIVE sampler parameters, not one.
++    # Any RMSD or effect size from this CLI is therefore incomparable to one from a
++    # hydra run unless all five are matched. step_scale alone is not enough -- that
++    # partial match is precisely the trap, because it looks like a fix.
++    if sampler_preset == "hydra":
++        diffusion_params.rho = 7
++        diffusion_params.gamma_0 = 0.8
++        diffusion_params.gamma_min = 1.0
++        diffusion_params.noise_scale = 1.0
++        diffusion_params.step_scale = 1.0
++    click.echo(
++        f"sampler_preset={sampler_preset}: rho={diffusion_params.rho} "
++        f"gamma_0={diffusion_params.gamma_0} gamma_min={diffusion_params.gamma_min} "
++        f"noise_scale={diffusion_params.noise_scale} "
++        f"step_scale={diffusion_params.step_scale}"
++    )
+ 
+     pairformer_args = PairformerArgs()
+     msa_module_args = MSAModuleArgs()
+diff --git a/src/boltz/model/model.py b/src/boltz/model/model.py
+index 1e574fd..42e89a2 100644
+--- a/src/boltz/model/model.py
++++ b/src/boltz/model/model.py
+@@ -456,7 +456,30 @@ class Boltz1(LightningModule):
+                     **self.diffusion_loss_args,
+                 )
+             except Exception as e:
++                # LOCAL PATCH (see reports/UPSTREAM_PATCHES.md): upstream prints
++                # only str(e), which for a CUDA OOM is a size and a total and no
++                # location. Four memory diagnoses on this project were made by
++                # inferring the location from that; three were wrong. The stack
++                # and the shapes cost nothing on a path that is already failing.
+                 print(f"Skipping batch {batch_idx} due to error: {e}")
++                import traceback
++
++                traceback.print_exc()
++                try:
++                    mult = self.training_args.diffusion_multiplicity
++                    n_atoms = out["denoised_atom_coords"].shape[1]
++                    print(
++                        f"[oom-context] diffusion_multiplicity={mult} "
++                        f"n_atoms={n_atoms} "
++                        f"add_smooth_lddt_loss="
++                        f"{self.diffusion_loss_args.get('add_smooth_lddt_loss')} "
++                        f"=> smooth_lddt pair tensor is "
++                        f"[{mult}, {n_atoms}, {n_atoms}] fp32 = "
++                        f"{mult * n_atoms * n_atoms * 4 / 2**30:.2f} GiB each, "
++                        f"and it builds several"
++                    )
++                except Exception:  # context is best-effort
++                    pass
+                 return None
+ 
+         else:
+@@ -590,6 +613,9 @@ class Boltz1(LightningModule):
+         return norm
+ 
+     def validation_step(self, batch: dict[str, Tensor], batch_idx: int):
++        # LOCAL PATCH: cleared first so a batch skipped on OOM cannot leave the
++        # previous batch's predictions behind for src/peptide_rmsd.py.
++        self._val_stash = None
+         # Compute the forward pass
+         n_samples = self.validation_args.diffusion_samples
+         try:
+@@ -851,6 +877,37 @@ class Boltz1(LightningModule):
+         self.rmsd.update(rmsds)
+         self.best_rmsd.update(best_rmsds)
+ 
++        # LOCAL PATCH (see reports/UPSTREAM_PATCHES.md): hand this batch's
++        # predictions to src/peptide_rmsd.py, which scores the peptide the way
++        # MHC-Fine does and writes per-structure rows. Every metric above is
++        # summed over structures before anything reaches disk, so without this
++        # no number can be traced to the structure that produced it.
++        # References only, no copies; the callback clears the attribute.
++        # LOCAL PATCH: carry the confidence head's outputs too, when it ran
++        # (trainer config confidence_prediction: true). Without these every
++        # selection rule the project can evaluate is an oracle, because every
++        # other logged field is computed against the truth, so "best of N" and
++        # "pick the better checkpoint" cannot be turned into a usable method.
++        # Keys follow the predict path (model.py ~1193). Absent keys are simply
++        # not stashed, so this is a no-op when the head is off.
++        conf = {}
++        for k in ("plddt", "complex_plddt", "complex_iplddt", "pde",
++                  "complex_pde", "ptm", "iptm", "protein_iptm"):
++            v = out.get(k)
++            if v is not None and hasattr(v, "detach"):
++                conf[k] = v.detach()
++
++        self._val_stash = {
++            "pred": out["sample_atom_coords"].detach(),
++            "true": true_coords.detach(),
++            "true_mask": true_coords_resolved_mask.detach(),
++            "n_samples": n_samples,
++            "rmsds": rmsds,
++            "conf": conf,
++            "lddt": {k: all_lddt_dict[k].detach() for k in ("protein_protein", "intra_protein") if k in all_lddt_dict},
++            "lddt_total": {k: all_total_dict[k].detach() for k in ("protein_protein", "intra_protein") if k in all_total_dict},
++        }
++
+     def on_validation_epoch_end(self):
+         avg_lddt = {}
+         avg_disto_lddt = {}
+diff --git a/src/boltz/model/modules/diffusion.py b/src/boltz/model/modules/diffusion.py
+index 7b38c4d..ba4b08b 100644
+--- a/src/boltz/model/modules/diffusion.py
++++ b/src/boltz/model/modules/diffusion.py
+@@ -29,6 +29,12 @@ from boltz.model.modules.transformers import (
+ )
+ from boltz.model.modules.utils import (
+     LinearNoBias,
++    # LOCAL PATCH (see reports/UPSTREAM_PATCHES.md): diffusion.py:716 calls
++    # center_random_augmentation but never imported it, so the training forward
++    # dies with NameError. The function exists in this module (utils.py:61); only
++    # the import was missing. Training path only -- inference never reaches line
++    # 716, which is why this survived release alongside the other training bugs.
++    center_random_augmentation,
+     compute_random_augmentation,
+     default,
+     log,
+diff --git a/src/boltz/model/modules/trunk.py b/src/boltz/model/modules/trunk.py
+index 93caeaa..15c53ec 100644
+--- a/src/boltz/model/modules/trunk.py
++++ b/src/boltz/model/modules/trunk.py
+@@ -1,3 +1,4 @@
++import os
+ from typing import Dict, Tuple
+ 
+ from fairscale.nn.checkpoint.checkpoint_activations import checkpoint_wrapper
+@@ -226,7 +227,18 @@ class MSAModule(nn.Module):
+ 
+         """
+         # Set chunk sizes
+-        if not self.training:
++        #
++        # LOCAL PATCH (see reports/UPSTREAM_PATCHES.md): upstream gates chunking on
++        # `not self.training`, so training always materialises the full triangular
++        # attention tensor -- 2.00 GiB in a single allocation at 512 tokens, which is
++        # what every fine-tuning attempt on an 8 GB card died on. Chunking computes
++        # the same math in slices, so enabling it for training changes no numbers,
++        # only peak memory and speed.
++        #
++        # Opt in with BOLTZ_CHUNK_IN_TRAINING=1; unset, behaviour is byte-identical
++        # to upstream.
++        chunk_in_training = os.environ.get("BOLTZ_CHUNK_IN_TRAINING") == "1"
++        if (not self.training) or chunk_in_training:
+             if z.shape[1] > const.chunk_size_threshold:
+                 chunk_heads_pwa = True
+                 chunk_size_transition_z = 64
+@@ -529,7 +541,12 @@ class PairformerModule(nn.Module):
+             The updated pairwise embeddings.
+ 
+         """
+-        if not self.training:
++        # LOCAL PATCH (see reports/UPSTREAM_PATCHES.md): same inference-only chunk
++        # gate as MSAModule.forward, but this is the one that actually bites -- the
++        # pairformer has 48 blocks to the MSA module's 4, and its triangular
++        # attention is where fine-tuning OOMs with a single 2.00 GiB allocation.
++        # Chunking is numerically identical; opt in with BOLTZ_CHUNK_IN_TRAINING=1.
++        if (not self.training) or os.environ.get("BOLTZ_CHUNK_IN_TRAINING") == "1":
+             if z.shape[1] > const.chunk_size_threshold:
+                 chunk_size_tri_attn = 128
+             else:
+diff --git a/src/boltz/model/optim/scheduler.py b/src/boltz/model/optim/scheduler.py
+index 007ec71..ca31330 100644
+--- a/src/boltz/model/optim/scheduler.py
++++ b/src/boltz/model/optim/scheduler.py
+@@ -72,7 +72,17 @@ class AlphaFoldLRScheduler(torch.optim.lr_scheduler._LRScheduler):
+         self.decay_every_n_steps = decay_every_n_steps
+         self.decay_factor = decay_factor
+ 
+-        super().__init__(optimizer, last_epoch=last_epoch, verbose=verbose)
++        # LOCAL PATCH (see reports/UPSTREAM_PATCHES.md): torch deprecated the
++        # `verbose` argument of LRScheduler in 2.4 and has since removed it, so on
++        # modern torch this raised
++        #   TypeError: LRScheduler.__init__() got an unexpected keyword argument 'verbose'
++        # `self.verbose` is still set above, so state_dict() is unchanged. This
++        # fires only on the TRAINING path -- configure_optimizers() is never called
++        # by validation_only, which is why the baseline run never hit it.
++        try:
++            super().__init__(optimizer, last_epoch=last_epoch, verbose=verbose)
++        except TypeError:
++            super().__init__(optimizer, last_epoch=last_epoch)
+ 
+     def state_dict(self) -> dict:
+         state_dict = {k: v for k, v in self.__dict__.items() if k not in ["optimizer"]}
