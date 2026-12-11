@@ -1,5 +1,12 @@
 # Mol-1 responds to the modification, but the response is not systematically correct
 
+> **Extended, 2026-12-11.** `RESULT_mol1_signed_direction.md` repeats this
+> measurement at n = 10 distinct modified records (from 5) and reaches the same
+> conclusion: 5 toward the crystal, 5 away, median delta +0.022 A. It also adds
+> the three unmodified-yardstick controls that bound the measurement precision
+> at ~0.015 A, and the first two citrulline records. Read that one for the
+> current numbers; this file is kept for the n = 5 record.
+
 The open question left by `RESULT_engine_response_ordering.md` — does Mol-1's large response go in the *right direction*? — is now answered. **No.** It moves a great deal and the movement is close to a coin flip.
 
 This is the sharpest form of the project's thesis and it is more defensible than either version that came before.
