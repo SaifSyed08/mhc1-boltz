@@ -79,8 +79,30 @@ CIR5 = ["3b3i", "3b6s", "3dtx", "3ft2", "3hcv"]
 # N-formylmethionine, a third chemistry and a neutral one.
 FME6 = ["1mhc", "7lfi", "7lfj", "7lfk", "7lfl", "7lfm"]
 
+# Records runnable RIGHT NOW, grouped by which existing ColabFold alignment
+# their heavy chain matches exactly. Grouping by alignment rather than by
+# chemistry is deliberate: the MSA injection step is per-chain, so this is the
+# unit that can actually be wired without generating anything new.
+#
+# The 29-record expansion needs 6 more heavy-chain alignments (data/msa holds
+# only 2 of the 29 as _a.npz; the other 18 "_c" files are the peptide chain
+# alone, which is one sequence -- the query -- and carries no information).
+# These 9 need nothing.
+#
+# CF0 = data/assets/msa_colabfold/chain0_len276. Carries the FIRST CITRULLINE
+# records this project has ever run (3b6s, 3dtx): citrullination DELETES a
+# positive charge from arginine where phosphorylation ADDS negative charge, so
+# it tests whether a response is chemistry or phosphate pattern-matching.
+CF0 = ["3b6s", "3dtx", "7cir", "7cis", "7dyn"]
+
+# CF1 = data/assets/msa_colabfold/chain1_len275. 7rzj, 7s7f and 7s8e are new
+# phosphoserine records; 7s8a is already in the tested set and is retained
+# deliberately as a continuity check against the published ratio.
+CF1 = ["7rzj", "7s7f", "7s8a", "7s8e"]
+
 FAMILIES = {"zhao": ZHAO, "epr": EPR,
-            "sep18": SEP18, "cir5": CIR5, "fme6": FME6}
+            "sep18": SEP18, "cir5": CIR5, "fme6": FME6,
+            "cf0": CF0, "cf1": CF1}
 
 
 def _s(x) -> str:
