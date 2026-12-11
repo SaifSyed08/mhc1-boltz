@@ -1,24 +1,47 @@
-# Parent typing does not improve accuracy on the eval path, and the identity contrast is ~0.01 Å
+# Parent typing changes what the peptide metric measures; no accuracy effect survives scope-matching
 
-**Status:** result. n = **7 paired records**, with a bit-identical 92-record null
-channel. Jobs 3667892 / 3667893 / 3667894, each COMPLETED in ~20 min, exit 0:0.
+**Status:** negative result, plus a method note that matters more than the
+result. The `off → treatment` contrast was **invalid on the metric first used**;
+on every scope-matched metric there is no effect in either direction.
+`treatment → sham` is valid and shows nothing above 0.02 Å.
 
-This is the accuracy arm the project has owed itself since the geometry work. It
-answers a different question from `RESULT_typing_four_arms.md` and it answers it
-in the opposite direction, which is the point of running it.
+**Runs:** 3667892 / 3667893 / 3667894, each COMPLETED in ~20 min, exit 0:0, same
+node, same checkpoint (md5 `81c6339c7553bec981ca62c5e9e78db5`).
 
-## Read the n before the numbers
+## RETRACTION
 
-| split | records | phosphorylated |
-|---|---:|---:|
-| `validation_ids.txt` | 99 | **7** |
-| `test_ids.txt` | 71 | **0** |
-| `train_ids.txt` | 914 | 11 |
+The first version of this file led with **"typing the residue makes the peptide
+worse, median off−treatment −0.14 Å, negative on 4 of 7."** That is withdrawn.
+An independent audit found the cause and I verified it directly.
 
-The test split contains **no** phosphorylated record, so it cannot be used at
-all. The signal lives in 7 paired records. The other 92 are hard-linked by
-`retype_processed.py` and byte-identical across arms. Any sentence that says "99
-records" about this result is wrong.
+`src/peptide_rmsd.py:192` selects each CA **through the frame index**, after
+filtering on `frame_resolved_mask`. A non-standard residue has no resolved
+frame, so in the `off` arm the modified residue's CA is **dropped from the
+metric entirely**:
+
+```
+  metric       count key    off / treatment / sham, per phospho record
+  pep_rmsd     n_pep_ca     9/10/10  7/9/9  8/10/10  8/9/9  8/9/9  8/9/9  8/9/9
+  ca_rmsd      n_all_ca     385/386  383/385  383/385  383/384 ...
+  pep_rmsd_all n_pep_ca_all 10/10/10 9/9/9  10/10/10 9/9/9  9/9/9  9/9/9  9/9/9
+```
+
+`off` was scored on **7–9** peptide CA where the typed arms were scored on
+**9–10**, and the extra atoms are precisely the modified residues — the hardest
+ones. 7CIS and 7DYN carry two SEP each and were therefore missing two atoms, not
+one, which is the whole of the "the penalty scales with the number of retyped
+residues" subgroup claim. It was the artifact, doubled.
+
+**The repo already knew.** `src/peptide_rmsd.py`'s docstring names these exact
+records: *"7dyn is scored on 8 of its 10 alpha carbons, 7cir on 9 of 10, 7cis on
+7 of 9."* I scored the one contrast that invalidates on the one metric it
+invalidates, and `scripts/mod_ca_audit.py` exists in this repo for precisely
+this comparison.
+
+`scripts/typing_accuracy_arms.py` now **refuses** to print a cross-arm
+difference on a metric whose atom count differs between those arms. A
+scope-mismatched comparison is not a weak result; it is a different
+measurement, and a script that prints it anyway will be quoted.
 
 ## The three arms
 
@@ -28,121 +51,159 @@ records" about this result is wrong.
 | `treatment` | `data/processed_typed_treatment` | SER, `is_standard` True |
 | `sham` | `data/processed_typed_sham` | TRP, `is_standard` True |
 
-`retype_processed.py` rewrote 18 records / 20 residues and hard-linked 1,066,
-verifying on read-back that atoms and coordinates stay byte-identical and that
-every retyped residue reads as the intended parent with `atom_center` on CA.
-
-Each arm needed its own config file. The obvious route —
-`EVAL_EXTRA="data.datasets.0.target_dir=..."` — cannot work:
+Each arm needed its own config file.
+`EVAL_EXTRA="data.datasets.0.target_dir=..."` cannot work:
 `boltz-src/scripts/train/train.py:110` does a plain
 `OmegaConf.merge(raw_config, args)` with no hydra override grammar, so the
-dotlist key `datasets.0` is parsed as a DictConfig and the merge dies with
-`Cannot merge DictConfig with ListConfig`. Jobs 3667759–61 all failed that way
-in under four minutes. A list element is unreachable from the command line on
-this path.
+dotlist key `datasets.0` is parsed as a DictConfig and the merge raises
+`Cannot merge DictConfig with ListConfig`. Jobs 3667759–61 all died that way in
+under four minutes.
 
-## The null channel, first
+**The arms are otherwise identical** and this was checked rather than assumed:
+the three configs differ in exactly two lines (an `# ARM:` comment and
+`target_dir`); `BOLTZ_SEED=42` in all three logs; same patch state
+(`training-path + parent_typing`); the record → (rank, batch_idx) mapping is
+identical for all 99 records; 3 samples per record everywhere.
 
-```
-  metric         max |off-trt| max |off-sham|  n nonzero
-  pep_rmsd           0.0000     0.0000          0
-  groove_rmsd        0.0000     0.0000          0
-  ca_rmsd            0.0000     0.0000          0
-  pep_internal       0.0000     0.0000          0
-```
+## The null channel
 
-**Bit-identical on all 92 hard-linked records.** The run is deterministic, so
-every nonzero difference below is caused by the retyping and by nothing else.
-This is a much stronger control than the Mol-1 work had — there the sampler's
-own seed-to-seed range was 0.019–0.107 Å and swallowed most of the effects.
+**Bit-identical on all 92 non-phospho records, compared field by field over
+every key of every row — 30 fields, including all per-sample lists, not only the
+four RMSDs. 0 mismatches.** The run is deterministic, so any nonzero phospho
+difference is caused by the retyping and by nothing else.
 
-## Peptide RMSD, median over 3 diffusion samples
+It is also not vacuous: md5 over all 1,084 npz shows **1,066 byte-identical
+across the three datasets, 18 differing, and all three differing from each other
+for each of those 18** — exactly the 7 validation plus 11 train phospho records.
+`manifest.json` and all four id lists are md5-identical.
 
-```
-    record       off     treat      sham    trt-sham     off-trt   n_SEP
-    7cir      2.1685    2.4304    2.3778     +0.0526     -0.2619     1
-    7cis      0.5687    0.8587    0.9653     -0.1066     -0.2900     2
-    7dyn      0.9223    1.6329    1.7417     -0.1088     -0.7106     2
-    7rzj      0.5167    0.4627    0.4953     -0.0326     +0.0540     1
-    7s7f      0.3791    0.5206    0.5409     -0.0203     -0.1415     1
-    7s8a      0.9190    0.7790    0.7664     +0.0126     +0.1400     1
-    7s8e      0.8867    0.7370    0.7339     +0.0031     +0.1497     1
-                                             -0.0203     -0.1415   <- median
-```
+## The result
 
-**1. Typing the residue makes the peptide worse, not better.** `off → treatment`
-is negative on 4 of 7 records, median **−0.14 Å**. On whole-complex CA RMSD it is
-negative on 6 of 7. Parent typing is not an accuracy win on this path.
-
-**2. The penalty is concentrated in the doubly-phosphorylated records.** 7CIS and
-7DYN carry two SEP each and are the two largest regressions, −0.29 and −0.71 Å.
-Among the five singly-phosphorylated records the median is **+0.054 Å** — 3
-better, 2 worse, i.e. neutral. The cost scales with how many residues get
-retyped. n = 2 and n = 5, so this is a direction, not a rate.
-
-**3. Correct identity beats wrong identity, consistently in sign and trivially
-in size.** `treatment → sham` favours treatment on 4/7 for peptide RMSD, 5/7 for
-groove RMSD and **6/7** for whole-complex CA RMSD, but the median is **−0.010 to
-−0.020 Å**. That is an order of magnitude smaller than the penalty for typing at
-all. So: given that you have decided to type the residue, typing it correctly is
-better than typing it wrong — and the decision to type it is itself the costly
-one.
+Exact two-sided sign test, n = 7. **Nothing short of 7-of-7 reaches p < 0.05**
+at this n (4/7 → p = 1.0; 5/7 → 0.45; 6/7 → 0.125).
 
 ```
-  ca_rmsd   treatment beats sham on 6 of 7   median trt-sham -0.0103
-            treatment beats off  on 1 of 7   median off-trt  -0.0329
+  pep_rmsd_all (scope-matched)
+    off-trt   median  median +0.0349   treatment worse on 3/7  (p = 1.0000)
+    off-trt   best    median -0.0073   treatment worse on 4/7  (p = 1.0000)
+    trt-sham  median  median -0.0203   sham worse on 4/7       (p = 1.0000)
+  groove_rmsd (scope-matched)
+    off-trt   median  median -0.0005   treatment worse on 4/7  (p = 1.0000)
+  ca_rmsd (SCOPE MISMATCHED, off-trt refused)
+    trt-sham  median  median -0.0103   sham worse on 6/7       (p = 0.1250)
 ```
 
-## Why this does not contradict the geometry result
+**1. No accuracy effect survives, in either direction.** On the scope-matched
+peptide metric the median `off − treatment` is **+0.03 Å** (treatment nominally
+*better*), 3 of 7, p = 1.0; best-of-3 gives −0.007 Å. The groove is flat to
+0.0005 Å. The aggregation choice also mattered and the first version never said
+so: even on the *unmatched* metric, best-of-3 gives +0.004 Å rather than
+−0.14 Å, and `val/lddt` in this repo is explicitly a best-of-N metric
+(`model.py:704`).
 
-`RESULT_typing_four_arms.md` found typing takes broken peptide bonds from 22/60
-to 1/60 on the **predict** path. This arm finds typing costs 0.14 Å of peptide
-accuracy on the **eval** path. Both can be true because they are different
-channels, and `retype_processed.py`'s header says why in advance:
+Per record, scope-matched:
 
-- **There is no OXT in the preprocessed data.** A deposited SEP carries exactly
-  `N CA CB OG C O P O1P O2P O3P`. The spurious terminal oxygen is introduced at
-  parse time from the CCD monomer template and is absent here. So this arm
-  isolates the **naming channel alone**, with no leaving-atom defect to repair.
-  The geometry gain on the predict path came from repairing that defect; there is
-  nothing here for it to repair.
-- `is_standard=True` does not only change identity. It moves the residue from
-  per-atom to per-residue tokenization at the same moment, which is what the
-  geometry arms wanted and is plausibly what costs accuracy here. **v1.0.0
-  cannot separate them**, which is the same limitation already recorded in
-  `RESULT_typing_four_arms.md`.
+```
+    record       off     treat      sham     off-trt    trt-sham  n_SEP
+    7cir      2.0624    2.4304    2.3778     -0.3680     +0.0526      1
+    7cis      0.9395    0.8587    0.9653     +0.0808     -0.1066      2
+    7dyn      0.8850    1.6329    1.7417     -0.7479     -0.1088      2
+    7rzj      0.4976    0.4627    0.4953     +0.0349     -0.0326      1
+    7s7f      0.4530    0.5206    0.5409     -0.0676     -0.0203      1
+    7s8a      0.8730    0.7790    0.7664     +0.0940     +0.0126      1
+    7s8e      0.8685    0.7370    0.7339     +0.1315     +0.0031      1
+```
 
-The combined, honest statement: **parent typing repairs the geometry of the
-modified residue and does not improve — slightly harms — where the peptide is
-placed.** That is a dissociation, and it is the one the prep doc predicted in
-advance under "a dissociation we can predict in advance, in both directions".
-The predicted direction was backbone-valid / local-chemistry-worse; what came
-out is local-geometry-valid / placement-slightly-worse. Close enough in shape to
-be worth saying, and different enough in detail that it should be reported as
-what happened rather than as a confirmed prediction.
+**7DYN is the only large residual, at −0.75 Å. n = 1.** 7CIS, its fellow
+doubly-phosphorylated record, *reverses* to +0.08 Å once the scope is matched,
+so there is no dose-response in the number of retyped residues. A provenance
+confound also separates the records at least as well as SEP count does:
+{7CIR, 7CIS, 7DYN} share heavy-chain MSA/template `4g8g_a` and 2020–21 deposit
+dates, {7RZJ, 7S7F, 7S8A, 7S8E} use `7rzd_a`. Nothing here is attributable to
+chemistry at n = 2 versus n = 5.
 
-## Known weakness, not fixed
+**2. The identity contrast is the only attributable comparison, and it is below
+the detection floor.** `treatment → sham` is the one contrast that is
+scope-matched by construction — both set `is_standard=True`, so counts, token
+counts and frames are identical and only the residue's identity differs. It
+favours `treatment` on 6 of 7 for `ca_rmsd` with median −0.010 Å, but
+**p = 0.125**, and 0.010 Å on a 385-atom complex is one to two orders of
+magnitude below the coordinate uncertainty of the crystal structures being used
+as truth. On `pep_rmsd_all` it is 4 of 7, p = 1.0. **Read this as no detectable
+difference with a consistent sign, not as a result.** The first version called
+it "consistently in sign" and listed it as a finding; that was an overclaim
+across 8 looks (4 metrics × 2 contrasts).
 
-The frame. `const.ref_atoms["SER"]` is `N CA C O CB OG` while the stored atom
-order for SEP is `N CA CB OG C O ...`, and the featurizer builds the protein
-frame by position — so a typed residue yields the frame (N, CA, CB) rather than
-(N, CA, C). That is wrong. It is inert here because frames are consumed only by
-`model/loss/confidence.py` and this config sets `confidence_prediction: false`,
-which was verified before the arms were run. **If anyone turns confidence on,
-these datasets are not safe**: the residue's atoms must be reordered first, with
-a full index remap of bonds, coords, `atom_center` and `atom_disto`.
+**3. `off → treatment` bundles four changes, not two.** Identity, tokenization
+granularity, *the token's representative atom* (the non-standard branch of
+`tokenize/boltz.py` sets `center_idx` per atom and ignores `atom_center`
+entirely, so typing also moves it to CA and the distogram atom to CB), and the
+frame mask. Even if an effect had survived, it could not have been attributed.
+`treatment → sham` is unaffected by all four.
 
-Whether that mis-framing also contributes to the 0.14 Å penalty cannot be
-answered from these three arms. It would need a fourth arm with the atoms
-reordered, and that is real new code on the path that has broken most often in
-this project.
+## What this does and does not say about the geometry result
 
-## Whole-set lDDT, for completeness only
+The correct reconciliation is **not** the one the first version gave. It said
+"the geometry gain on the predict path came from repairing the leaving-atom
+defect; there is nothing here for it to repair." But
+`RESULT_typing_four_arms.md` **withdrew** the leaving-atom findings, and its
+surviving claim is `prune → treatment`: broken C–N 22/60 → 1/60 with the atom
+set held fixed, i.e. the naming channel.
 
-The config reports `lddt.protein_protein` over all 99 records, where the 7
-phospho records are 7% of the weight — a change on them is diluted ~14×. The
-numbers are in `runs/eval_val99/typed_*/val_state_epoch000_step00000.json` and
-should not be used as the headline for this experiment.
+Since no SEP in the preprocessed data carries an OXT (verified: all 20 carry
+exactly `N CA CB OG C O P O1P O2P O3P`), eval-path `off → treatment` **is**
+predict-path `prune → treatment`. The two reports measure the same intervention
+on two channels, which is a cleaner dissociation than the one I claimed:
+
+> **Parent typing repairs the modified residue's local geometry (22/60 → 1/60
+> broken peptide bonds) and has no measurable effect on where the peptide is
+> placed (+0.03 Å, p = 1.0, n = 7).**
+
+Note also that the first version's sentence "there is no OXT in the preprocessed
+data" is false as written. Scanning all 1,084 records: **117 OXT atoms across 67
+records**, on genuine C-termini and on `ACY` ligands. The load-bearing claim —
+no *SEP* carries one — holds.
+
+## Two defects in `retype_processed.py`, now fixed
+
+- It printed **"records hard-linked unchanged : 1066"** by counting the branch
+  it took, not whether `Path.hardlink_to` succeeded. On LS6's Lustre filesystem
+  it always fails and falls through to `shutil.copy2`: every file has
+  `st_nlink = 1` and a distinct inode, and each typed dataset is a full
+  **104 MB** copy. So the docstring's "costs almost no disk and cannot drift
+  from the source" was false in both halves, and this report repeated the
+  number. The counter now reads `st_nlink`.
+- `np.savez` dropped the source's compression, doubling every rewritten record
+  (79,746 → 159,144 bytes). Now `savez_compressed`.
+
+**The existing datasets were not rebuilt.** Their *content* is verified
+byte-identical where it should be (md5 over all 1,084 files, and a read-back
+check of all 18 rewritten records), so rebuilding would change nothing a result
+depends on and would only put distance between the committed numbers and the
+files that produced them.
+
+## Known weakness, unchanged
+
+`const.ref_atoms["SER"]` is `N CA C O CB OG` with `C` at index 2, while the
+stored SEP order is `N CA CB OG C O ...` — so a typed residue's frame is
+(N, CA, **CB**) rather than (N, CA, C). Position 1 is CA in both, so the CA
+selection itself is correct and the mis-framing does not reach the model under
+this config: `confidence_prediction: false` in all three configs, and both boltz
+consumers of frames (`model/loss/confidence.py` and `model/loss/validation.py`'s
+`compute_pae_mae`) are gated on it at `model.py:726`. The first version said
+frames are consumed "only by confidence.py", which missed the second file and,
+more importantly, missed that `src/peptide_rmsd.py` reads `frames_idx` and
+`frame_resolved_mask` too — which is how the mask flip became the artifact above.
+
+**If anyone turns confidence on, these datasets are not safe.** The residue's
+atoms must be reordered first, with a full index remap of bonds, coords,
+`atom_center` and `atom_disto`.
+
+## Read the n
+
+The **test split holds zero phosphorylated records**, so it cannot be used. 92
+of the 99 validation records are controls. This is **7 paired records**, and at
+n = 7 the sign test cannot resolve anything short of unanimity.
 
 ## Reproduce
 
@@ -156,5 +217,6 @@ for arm in off treatment sham; do
 EVAL_CONFIG="../configs/mhc1_eval_typed_$arm.yaml",BOLTZ_SEED=42 \
     scripts/ls6_eval_val99.slurm
 done
-python3 -I scripts/typing_accuracy_arms.py
+python3 -I scripts/typing_accuracy_arms.py     # prints the scope check first
+python3 -I scripts/mod_ca_audit.py             # the pre-existing scope tool
 ```
