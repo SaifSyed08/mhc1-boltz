@@ -631,3 +631,24 @@ export MMSEQS_SERVICE_HOST_URL=https://api.colabfold.com
 The upstream bug worth reporting is the unguarded index: a non-JSON or
 error-JSON reply from any host should be reported as a server error, not raised
 as a KeyError three frames below the call.
+
+---
+
+## 15. The CCD cache discards the declared parent residue (Boltz-2, upstream)
+
+`scripts/process/ccd.py:load_molecules` keeps only `component.component.mol`
+and tags it `PDB_NAME`. The CCD record it was read from declares
+`_chem_comp.mon_nstd_parent_comp_id` (`SER` for `SEP`) and
+`_chem_comp.type` (`"L-PEPTIDE LINKING"`); both are dropped. Confirmed on the
+built artefact: `ccd.pkl["SEP"].GetPropsAsDict()` has exactly one key.
+
+Consequence: `tokenize/boltz2.py` has no parent available and assigns
+`res_type = get_unk_token(chain)`, so every modified residue reaches the trunk
+anonymous. Boltz-2 fixed the per-atom tokenization of modified residues and
+kept the unknown token, so a fix aimed at this survived it.
+
+Boltz-2 already sets `modified=True` on the same token, so the indicator
+channel exists; only the identity is missing.
+
+Full write-up, measurements and proposed change:
+`reports/UPSTREAM_PROPOSAL_modified_residue_identity.md`. Not yet filed.
