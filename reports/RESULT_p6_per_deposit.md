@@ -11,6 +11,15 @@ absent from both this Mac and LS6. The burial pipeline reproduces its recorded
 values exactly (0.536 / 0.944 / 0.043 / 0.285), so nothing below is a
 re-derivation artefact.
 
+**Convention note added 2026-12-11.** That regression check is valid -- it
+reproduces `pser_sasa.py`'s numbers exactly, which is what a regression check
+should do. But `pser_sasa.py:152` drops SEP's own P/O1P/O2P/O3P from the system
+entirely, while `pred_sasa.py:114` keeps them as occluders over OG and returns
+**0.109** for 7DYN. `RESULT_sasa.md:105-155` adjudicated this and concluded
+verbatim "Quote the dump figures." The figure to quote is therefore **0.109**,
+and the swing is **0.944 -> 0.109 = -0.835**. Both numbers are correct for their
+own convention; only one is the one to publish.
+
 ## 1. Burial per deposit, and the spread inside each group
 
 P6, shared-atom basis (N, CA, C, O, CB, OG -- the atoms SER and SEP share, so a
@@ -20,19 +29,44 @@ phosphate's own ~150 Å² of extra surface cannot flatter the modified records):
 |---|---|---|---|
 | 7CIQ | SER | 0.536 | 1.63 |
 | 7CIR | SER | **0.944** | 1.01 |
-| 7DYN | SEP | 0.043 | 2.71 ⚠ |
-| 7CIS | SEP | 0.285 | 2.05 ⚠ |
+| 7DYN | SEP | **0.109** (0.043 on the `pser_sasa` convention) | 1.85 on the six scored atoms (2.71 over all SEP atoms, which this table does not measure) |
+| ~~7CIS~~ | ~~SEP~~ | ~~0.285~~ **WITHDRAWN** | register-shifted, see below |
 
 Note 7CIR carries SEP at **P4**, not P6; its P6 is an unmodified serine. Putting
 it in the wrong group inverts the whole result.
 
-| group | n | burial range | spread |
+**7CIS is withdrawn: it is register-shifted, not merely poorly determined.**
+Superposing on chain-A CA 1-180 (Kabsch RMSD 0.19 A) puts 7CIS's P6 CA **2.61 A
+from 7CIR's P7** and **0.51 A from 7DYN's P7 (PRO)**, against 4.03 A from
+7DYN's own P6. From index 6 onward 7CIS is offset by +1, so its "P6" is not the
+same position as the others' and it cannot sit in either group.
+
+| group | n | burial | spread |
 |---|---|---|---|
 | P6 unmodified (7CIQ, 7CIR) | 2 | 0.536 - 0.944 | **0.408** |
-| P6 phosphorylated (7DYN, 7CIS) | 2 | 0.043 - 0.285 | **0.242** |
+| P6 phosphorylated (7DYN) | **1** | 0.109 | n/a at n=1 |
 
-The ranges do not overlap, and the gap between the nearest cross-group pair
-(7CIQ 0.536 vs 7CIS 0.285) is **0.251**.
+The groups still do not overlap and the cross-group gap grows (7CIQ 0.536 vs
+7DYN 0.109 = **0.427**), but **the exposed group is now a single structure**, so
+"the ranges do not overlap" is no longer a statement about two populations.
+
+**And the attribution is not identified.** 7CIQ and 7CIR differ **only at P4** --
+P6 is unmodified SER in both -- yet their P6 burial differs by **0.408**, half
+the headline swing, from a modification two residues away. The largest backbone
+excursion between them is at **P7 (4.67 A)**, not P6. So at n=1 per cell the P6-
+specific share of the -0.835 swing cannot be separated from the remote effect.
+
+A contact census bounds it better than burial does, because it is a count and a
+distance rather than a ratio: MHC/b2m heavy atoms within 8 A of P6's side chain
+are **7CIQ 91, 7CIR 108, 7DYN 10**. The P4-only change moves it by 17 atoms; P6
+phosphorylation moves it by 98. On that metric the P6-specific effect is ~6x the
+remote one.
+
+**Resolution confound, to state rather than wait to be asked:** the exposed
+structure is also among the lowest-resolution (1.59 / 1.81 A buried vs 2.00 /
+2.10 A exposed), rank-correlated with the claimed burial order. It does not
+explain a 6.8 A displacement, but it is the first question a crystallographer
+asks.
 
 **That gap is smaller than the spread inside the unmodified group.** The split
 is real on these four structures but the margin is narrower than the
