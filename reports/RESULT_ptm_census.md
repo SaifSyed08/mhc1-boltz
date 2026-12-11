@@ -52,6 +52,51 @@ Boltz-2's protein alphabet, verified directly in `const.py`, is
 `canonical_tokens` = the twenty standard residues plus `UNK`. There is no
 `SEP`, `TPO` or `PTR` entry in either release.
 
+## Across three models: the naming channel is untouched everywhere
+
+| model | alphabet entries | non-standard residues it can name | of 1,817 |
+|---|---:|---|---:|
+| Boltz-1 v1.0.0 | 33 | `UNK` only | **1** |
+| Boltz-2 (`main`) | 33 | `UNK` only | **1** |
+| Chai-1 (`main`) | 46 | `UNK` only | **1** |
+
+Chai-1's controlling set is `standard_residue_pdb_codes`, whose own comment in
+`chai_lab/data/residue_constants.py` reads:
+
+```
+# Residue names as found in mmcif/ gemmi parsed data
+# that indicate a residue will be tokenized by residue
+# and not by atom.
+```
+
+Its members are the twenty standard residues, `UNK`, and the nucleotides.
+`SEP` does not appear anywhere in that file. Chai's `restypes` is likewise the
+bare twenty plus `X`.
+
+**This is the clean separation of the two channels, and it matters more than
+anything else in this report.** Chai-1 *fixed* the leaving-atom defect in
+[PR #62](https://github.com/chaidiscovery/chai-lab/pull/62), merged
+2024-09-18, for exactly these residues. Boltz-2 fixed the tokenization
+granularity in 2025. Both repairs landed in the geometric channel. Neither
+added a single residue name. So the field has now corrected the atom-level
+handling of modified residues twice, independently, and left the naming
+untouched both times.
+
+That makes a sharp, falsifiable prediction: **Chai-1 should produce chemically
+correct phosphopeptide geometry — no internal `OXT`, no stretched CA–C — and
+remain phosphorylation-insensitive.** If it does, geometry and naming are
+separable and naming is the live channel. If Chai *is* sensitive, the
+mechanism collapses into the atom-set bug and this project's central claim is
+wrong. That experiment has not been run and should be run before anything is
+written up.
+
+Caveat on the table, stated so the column is not misread: the census's
+"curated atom set" measure reads 0 for Chai, but that is an artefact of
+looking for a Boltz-style `ref_atoms` dictionary. Chai prunes leaving atoms in
+its parser instead, which is a different and arguably better design. The
+atom-set column is meaningful for Boltz and not for Chai; the alphabet column
+is meaningful for all three.
+
 ## The three measured residues
 
 | code | parent declared | name | in alphabet | curated atoms |
@@ -104,10 +149,12 @@ rheumatoid arthritis, `CGU` is the vitamin-K-dependent clotting modification.
 
 ## Next
 
-The census says nothing about whether other models share the gap. The same
-script takes any `const.py`-style alphabet; the comparison worth running is
-against Chai-1, which pruned leaving atoms in
-[PR #62](https://github.com/chaidiscovery/chai-lab/pull/62) (merged
-2024-09-18) and therefore separates the atom-set defect from the naming defect.
-If Chai names no more residues than Boltz while having correct atom sets, the
-two channels are cleanly separated and the naming channel is isolated.
+The vocabulary comparison above is source inspection, not measurement. It
+establishes that Chai's repair did not touch naming; it does not establish that
+Chai is insensitive. Running Chai-1 on the phospho records is the single
+highest-value remaining experiment, because it is the one that can refute the
+mechanism rather than confirm it.
+
+Protenix is not included: its residue alphabet was not located in the same
+pass and should not be guessed at. Add it with
+`--alphabet-names <whatever its collection is called>` once found.

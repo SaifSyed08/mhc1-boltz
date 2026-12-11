@@ -126,12 +126,19 @@ def iter_components(path: pathlib.Path):
 
 
 def parse_list(const_text: str, name: str) -> list[str]:
-    """Extract a flat python list-of-strings literal named `name`."""
-    m = re.search(rf"^{name}\s*=\s*\[(.*?)\n\]", const_text,
-                  re.S | re.M)
-    if not m:
-        return []
-    return re.findall(r"[\"']([^\"']+)[\"']", m.group(1))
+    """Extract a flat python collection-of-strings literal named `name`.
+
+    Accepts a list or a set literal, because the alphabets being compared are
+    written differently per project: Boltz uses `tokens = [...]`, Chai uses
+    `standard_residue_pdb_codes = {...}`. Reading both here keeps the census
+    reproducible instead of hand-counted.
+    """
+    for open_c, close_c in (("\\[", "\\]"), ("\\{", "\\}")):
+        m = re.search(rf"^{name}\s*(?::[^=]+)?=\s*{open_c}(.*?)\n{close_c}",
+                      const_text, re.S | re.M)
+        if m:
+            return re.findall(r"[\"']([^\"']+)[\"']", m.group(1))
+    return []
 
 
 def parse_ref_atom_keys(const_text: str) -> set[str]:
@@ -154,14 +161,19 @@ def main() -> int:
                          "atom sets")
     ap.add_argument("--label", default="boltz",
                     help="name for the model column")
+    ap.add_argument("--alphabet-names", default="canonical_tokens,tokens",
+                    help="comma-separated names of the collections in the "
+                         "given file that make up the residue alphabet. "
+                         "Chai writes its as standard_residue_pdb_codes.")
     a = ap.parse_args()
 
     tokens: set[str] = set()
     ref_atoms: set[str] = set()
     if a.boltz_const:
         txt = a.boltz_const.read_text()
-        tokens = set(parse_list(txt, "canonical_tokens")) | set(
-            parse_list(txt, "tokens"))
+        tokens = set()
+        for nm in a.alphabet_names.split(","):
+            tokens |= set(parse_list(txt, nm.strip()))
         ref_atoms = parse_ref_atom_keys(txt)
         print(f"{a.label}: {len(tokens)} alphabet entries, "
               f"{len(ref_atoms)} curated atom sets", file=sys.stderr)
