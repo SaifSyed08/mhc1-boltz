@@ -55,7 +55,32 @@ STD = set("ALA ARG ASN ASP CYS GLN GLU GLY HIS ILE LEU LYS MET PHE PRO SER "
 # ordered so that each family's unmodified member comes first.
 ZHAO = ["7CIQ", "7CIR", "7DYN", "7CIS"]     # HLA-B*27:05, RRFSRSPIRR
 EPR = ["7RZD", "7S8F", "7S8A", "7S79"]      # HLA-B*07,    EPRSPSHSM
-FAMILIES = {"zhao": ZHAO, "epr": EPR}
+# Expansion families, 2026-12-11. Every record below was verified three ways
+# before being listed: the modified residue carries is_standard == False, it
+# sits on the PEPTIDE chain (polymer chain of <= 15 residues, not the heavy
+# chain), and the record has an entry in data/chain_selection.json. CSO is
+# deliberately absent: all 6 of its records carry the modification on the
+# heavy chain, which is a different experiment.
+#
+# Why this exists: every cross-engine claim rested on 5 modified records, and
+# the 2-helped-2-hurt split in RESULT_mol1_responds_but_not_correctly.md
+# cannot be sharpened by better analysis, only by more records.
+SEP18 = ["3bgm", "3bh8", "3bh9", "3bhb", "3fqr", "3fqu", "3fqx", "4nnx",
+         "4no2", "4no3", "5ieh", "7cir", "7cis", "7dyn", "7rzj", "7s7f",
+         "7s8a", "7s8e"]
+
+# Citrulline. Chemically OPPOSITE to phosphorylation -- citrullination deletes
+# a positive charge from arginine where phosphorylation adds negative charge.
+# So this tests mechanism rather than only enlarging n: an engine that responds
+# to phosphate because it has learned "phosphate near Arg65/Lys66" should
+# behave differently here, and predictably so.
+CIR5 = ["3b3i", "3b6s", "3dtx", "3ft2", "3hcv"]
+
+# N-formylmethionine, a third chemistry and a neutral one.
+FME6 = ["1mhc", "7lfi", "7lfj", "7lfk", "7lfl", "7lfm"]
+
+FAMILIES = {"zhao": ZHAO, "epr": EPR,
+            "sep18": SEP18, "cir5": CIR5, "fme6": FME6}
 
 
 def _s(x) -> str:
@@ -87,7 +112,14 @@ def build(rid: str, sel_all: dict, struct_dir: Path, *, with_mods: bool) -> dict
                          f"{len(names)} residues")
     # peptide_seq writes modified residues as X. Protenix wants the PARENT
     # standard letter plus a modification entry, so substitute the parent.
-    parent = {"SEP": "S", "TPO": "T", "PTR": "Y", "E7P": "S", "OSE": "S"}
+    # Parents read from the CCD itself (data/assets/mol1/common/components.cif,
+    # _chem_comp.mon_nstd_parent_comp_id) rather than recalled, since picking
+    # the wrong parent is precisely the failure this project is about. All are
+    # type "L-PEPTIDE LINKING". Verified 2026-12-11: SEP->SER, CIR->ARG,
+    # FME->MET.
+    parent = {"SEP": "S", "TPO": "T", "PTR": "Y", "E7P": "S", "OSE": "S",
+              "CIR": "R",    # citrulline <- arginine; DELETES a positive charge
+              "FME": "M"}    # N-formylmethionine <- methionine
     seq = list(pep)
     for i, nm in enumerate(names):
         if nm not in STD:
