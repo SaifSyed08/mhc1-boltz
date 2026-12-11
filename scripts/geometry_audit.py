@@ -21,6 +21,12 @@ Each is a fact about chemistry, not a comparison to an answer:
     is broken regardless of what the C-N says.
   * N-CA and CA-C, the intra-residue backbone bonds. Ideal 1.458 and 1.525.
   * heavy-atom clashes below a van der Waals floor, excluding bonded neighbours.
+  * the PHOSPHATE GROUP's own geometry on SEP/TPO/PTR -- the ester P-O, the three
+    terminal P-O, and every O-P-O angle. Added 2026-12-11 after Soultana et al.
+    (bioRxiv 10.64898/2026.11.30.770179) reported Boltz-2 distorting the
+    phosphate at 60 of 93 sites, and steering potentials making it worse. A
+    restrained run can reach the right POSITION with a broken phosphate, and
+    nothing here would previously have said so.
 
 THE CONTROL THAT DECIDES EVERYTHING. If standard residues violate at a
 comparable rate, these models are simply loose about backbone geometry and the
@@ -44,6 +50,29 @@ N_CA = (1.30, 1.60)              # ideal 1.458
 CA_C = (1.40, 1.70)              # ideal 1.525
 CLASH = 2.20                     # heavy-atom floor, excluding bonded pairs
 BACKBONE = ("N", "CA", "C", "O")
+
+# PHOSPHATE GROUP, added 2026-12-11. Soultana et al. (bioRxiv
+# 10.64898/2026.11.30.770179, 2026-12-01) benchmarked four co-folding models on
+# 93 phosphosites and found Boltz-2 emitted a DISTORTED phosphate group at 60 of
+# them -- and that steering potentials made distortion WORSE. This script
+# already catches a mangled backbone but said nothing about the phosphate
+# itself, so a restrained run that drags P6 into the crystal pose could have
+# been reported as a success while carrying a broken phosphate. That is the
+# specific way "we got the structure by any means" can be false while every
+# number looks fine.
+#
+# Ideal phosphoserine geometry: the ester P-OG is long (~1.60 A), the three
+# terminal P-O are short (~1.50 A, formally between single and double bond), and
+# all six O-P-O angles are near tetrahedral. Ranges are deliberately generous --
+# the point is to catch distortion, not to grade refinement.
+P_OG = (1.45, 1.78)              # ester bond to the side-chain oxygen, ideal ~1.60
+P_OT = (1.38, 1.68)              # P to a terminal oxygen, ideal ~1.50
+OPO = (98.0, 122.0)              # any O-P-O angle, ideal ~109.5
+PHOSPHO_RES = {                  # residue -> (ester oxygen, terminal oxygens)
+    "SEP": ("OG", ("O1P", "O2P", "O3P")),
+    "TPO": ("OG1", ("O1P", "O2P", "O3P")),
+    "PTR": ("OH", ("O1P", "O2P", "O3P")),
+}
 
 
 def read_pdb(path: pathlib.Path, chain: str):
@@ -235,6 +264,19 @@ def dist(a, b) -> float:
     return math.sqrt(sum((p - q) ** 2 for p, q in zip(a, b)))
 
 
+def angle(a, b, c) -> float:
+    """Angle a-b-c in degrees, b the vertex. Returns nan on a degenerate pair
+    rather than raising, so one bad atom cannot abort a whole arm."""
+    u = [p - q for p, q in zip(a, b)]
+    v = [p - q for p, q in zip(c, b)]
+    nu = math.sqrt(sum(x * x for x in u))
+    nv = math.sqrt(sum(x * x for x in v))
+    if nu == 0.0 or nv == 0.0:
+        return float("nan")
+    cos = sum(x * y for x, y in zip(u, v)) / (nu * nv)
+    return math.degrees(math.acos(max(-1.0, min(1.0, cos))))
+
+
 def audit(residues) -> dict:
     out = collections.defaultdict(list)
     n = len(residues)
@@ -242,6 +284,38 @@ def audit(residues) -> dict:
         last = i == n - 1
         if "OXT" in at and not last:
             out["internal_OXT"].append(f"{resn}{num}")
+        # Phosphate group internal geometry. Reported as its own keys so a
+        # distorted phosphate can never be absorbed into a backbone count.
+        if resn in PHOSPHO_RES:
+            est, terms = PHOSPHO_RES[resn]
+            tag = f"{resn}{num}"
+            if "P" not in at:
+                out["phos_missing_P"].append(tag)
+            else:
+                present = [t for t in terms if t in at]
+                if len(present) < 3:
+                    out["phos_missing_O"].append(
+                        f"{tag} has {len(present)}/3 terminal O")
+                if est in at:
+                    d = dist(at["P"], at[est])
+                    if not P_OG[0] <= d <= P_OG[1]:
+                        out["phos_P_O_ester"].append(f"{tag} P-{est} {d:.3f}")
+                else:
+                    out["phos_missing_O"].append(f"{tag} no ester {est}")
+                for t in present:
+                    d = dist(at["P"], at[t])
+                    if not P_OT[0] <= d <= P_OT[1]:
+                        out["phos_P_O_term"].append(f"{tag} P-{t} {d:.3f}")
+                # All O-P-O angles, ester oxygen included.
+                oxy = ([est] if est in at else []) + present
+                for a_i in range(len(oxy)):
+                    for b_i in range(a_i + 1, len(oxy)):
+                        th = angle(at[oxy[a_i]], at["P"], at[oxy[b_i]])
+                        if th != th:      # nan
+                            continue
+                        if not OPO[0] <= th <= OPO[1]:
+                            out["phos_OPO_angle"].append(
+                                f"{tag} {oxy[a_i]}-P-{oxy[b_i]} {th:.1f}")
         for nm, (lo, hi) in (("N_CA", N_CA), ("CA_C", CA_C)):
             pair = ("N", "CA") if nm == "N_CA" else ("CA", "C")
             if pair[0] in at and pair[1] in at:
@@ -329,7 +403,13 @@ def main() -> int:
     # chain_gap is reported so a missing residue is visible as itself rather
     # than inflating the bond and CA-CA counts (see audit() for why).
     KEYS = ("peptide_bond", "internal_OXT", "CA_CA", "N_CA", "CA_C", "clash",
-            "chain_gap")
+            "chain_gap",
+            # Phosphate group, 2026-12-11. These are only ever non-zero on an
+            # arm that CONTAINS a phosphorylated residue, so a zero here on an
+            # unmodified arm is not evidence of anything -- read them alongside
+            # the arm's chemistry.
+            "phos_P_O_ester", "phos_P_O_term", "phos_OPO_angle",
+            "phos_missing_P", "phos_missing_O")
 
     # (arm, class) -> stats. Classifying per FILE, not per arm, is the whole
     # point: the 21-record arms mix phosphorylated and unmodified peptides, so an

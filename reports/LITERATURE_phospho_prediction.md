@@ -454,3 +454,36 @@ in the wrong place.
 
 Their own stated limitation -- close training homologues -- is one we have
 already addressed on our records in `RESULT_pretraining_cutoff.md`.
+
+### Action item 2, done the same day, with a result
+
+`scripts/geometry_audit.py` now measures the phosphate group itself on
+SEP/TPO/PTR: the ester P-O, the three terminal P-O, and every O-P-O angle.
+Accepted ranges are stated in the script (ester 1.45-1.78 A, terminal
+1.38-1.68 A, angles 98-122 deg) and are deliberately generous: the job is to
+catch distortion, not to grade refinement.
+
+**Validated in both directions before being trusted.**
+
+- *Negative.* Boltz-1 `pre/sep4_sep6`, 5 samples, 2 SEP residues each (10 in
+  all): every bond **1.465-1.593 A**, every O-P-O angle **104.9-113.3 deg**.
+  Zero violations, and the values sit near ideal tetrahedral with margin inside
+  the thresholds, so the check is not primed to fire spuriously.
+- *Positive.* Shifting one O1P by 0.9 A gives P-O1P = 1.136 A and is flagged. A
+  check never shown to fire is not a validated check.
+
+**The negative is itself a result, and it is the one that matters.** Soultana et
+al. report Boltz-1 showing no phosphate distortion on kinase phosphoproteins.
+We independently reproduce that on **peptide-MHC**, a different system, a
+different scaffold and a different pipeline. So Boltz-1 draws a chemically
+correct phosphate -- bonds and angles indistinguishable from ideal -- and still
+fails to put P6 anywhere near where the crystal puts it.
+
+**That is the cleanest statement of the mechanism we have, and half of it is
+externally citable:** the chemistry is *rendered* correctly and then *ignored
+contextually*. The failure is not a broken phosphate. It is a model that can
+build the group and cannot use it to decide where the residue goes.
+
+Caveat to keep attached: this is 10 SEP residues in one arm on one scaffold at
+one checkpoint. It establishes that distortion is not the explanation here; it
+does not establish a general distortion rate for Boltz-1.
