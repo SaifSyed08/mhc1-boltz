@@ -6,7 +6,13 @@ Crystals only, computed 2026-12-09 on the backup machine with `scripts/pser_sasa
 probe 1.4 Å, shared SER/SEP atom set, heavy chain + b2m. Identical method and
 atom set to `RESULT_sasa.md`, so these numbers are comparable to the Zhao table.
 
-Regression check: the Zhao four reproduce 0.536 / 0.944 / 0.043 / 0.285 exactly.
+Regression check: the Zhao four reproduce 0.536 / 0.944 / 0.043 / 0.285 exactly
+on this script's convention. **Quote 0.109 for 7DYN, not 0.043**
+(`RESULT_sasa.md:105-155`): `pser_sasa.py:152` drops SEP's own phosphate atoms
+from the system, `pred_sasa.py:114` keeps them as occluders over OG. The
+regression check is still a valid regression check; the number it reproduces is
+just not the one to publish. 7CIS's 0.285 is withdrawn separately -- it is
+register-shifted by +1 from index 6 on. (Both corrected 2026-12-11.)
 
 ## P6 burial, all seven EPR records
 
@@ -76,7 +82,7 @@ same residue and the same axis as the Zhao finding, with perfect cluster
 separation. The phenomenon is not peculiar to one deposition group.
 
 **Does not:** this is a smaller effect than Zhao's. Both EPR clusters are
-*fairly buried* (0.56–0.82); the Zhao family spans 0.043 to 0.944. EPR is a
+*fairly buried* (0.56–0.82); the Zhao family spans 0.109 to 0.944. EPR is a
 shift along the axis, not the buried-to-exposed swing. Nor does this show the
 models fail on it — **no predictions were measured**, because
 `runs/eval_val99/*/structures/` holds coordinate dumps only for the Zhao four
