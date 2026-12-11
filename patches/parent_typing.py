@@ -236,6 +236,22 @@ def patch_schema(root: pathlib.Path) -> bool:
         _order = {a: i for i, a in enumerate(const.ref_atoms[name])}
         _keep = [a for a in atoms if a.name in _order]
         _keep.sort(key=lambda a: _order[a.name])
+        # A declared atom name that does not exist in the CCD entry would be
+        # dropped here in silence, and the residue would be built short by one
+        # atom with no error anywhere -- the precise failure this whole patch
+        # exists to remove, reintroduced one level down. The lists were checked
+        # against the CCD cache on 2026-12-11: SEP 11 heavy atoms, TPO 12, PTR
+        # 17, each declaring all of them but OXT, so nothing is missing today.
+        # The guard is for the next residue someone adds.
+        if len(_keep) != len(_order):
+            _missing = [a for a in _order if a not in {x.name for x in _keep}]
+            raise ValueError(
+                "parent typing: %s declares %d atoms in "
+                "PARENT_TYPING_REF_ATOMS but only %d were found in the CCD "
+                "entry; absent: %s. Fix the name list in "
+                "patches/parent_typing.py -- going on would silently build "
+                "the residue short."
+                % (name, len(_order), len(_keep), ", ".join(_missing)))
         _idx = {a.name: i for i, a in enumerate(_keep)}
         if "CA" in _idx and "N" in _idx and "C" in _idx:
             # CRITICAL: `bonds` and all six constraint families were built
