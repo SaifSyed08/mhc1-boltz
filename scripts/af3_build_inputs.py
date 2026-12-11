@@ -28,6 +28,28 @@ google-deepmind/alphafold3 docs/input.md rather than assumed:
 Chain ids are assigned in input order, which protenix_build_inputs.py already
 fixes as MHC, b2m, peptide, so predictions come out as A/B/C in every arm and
 the downstream scorers need no per-model special-casing.
+
+FOURTH DIFFERENCE, found the hard way on 2026-12-11: job names are NOT unique
+across the Protenix input files. 7cir_mod appears in zhao.json, zhao_msa.json,
+cf0.json, cf0_msa.json, cf1.json and cf1_msa.json -- six jobs, six different
+MSA regimes, one name. Writing to "{out}/{name}.json" silently collapsed 142
+jobs into 66 files, each holding whichever family happened to be converted
+last, and the script cheerfully printed "wrote 142". Output is therefore
+namespaced by source family and an existing path is a hard error, never an
+overwrite. An MSA-free arm quietly standing in for an MSA-enabled one is the
+same silent-divergence failure this script was written to prevent.
+
+MSA REGIME. --msa reuses the ColabFold alignments already on disk, so an AF3
+arm can be compared against the MSA-ENABLED Mol-1 and Protenix burial numbers
+rather than only against the MSA-free ones. It inlines non_pairing.a3m as
+unpairedMsa and sets pairedMsa to "" deliberately: Protenix's pairing.a3m is
+ragged across chains (2806 rows for the MHC and b2m chains, 4 for the peptide,
+one of them a DUMMY), and AF3 treats row i of each chain's pairedMsa as already
+paired. Feeding it ragged paired alignments would pair real MHC homologs
+against a dummy peptide row. Unpaired-only is the honest subset, and it is the
+channel that carries the depth: the peptide alignment is one row in every
+regime we have, which is why MHC-chain depth is the only thing depth arms here
+have ever varied.
 """
 import argparse
 import json
@@ -45,12 +67,32 @@ def strip_ccd(ptm_type):
     return ptm_type[4:] if ptm_type.startswith("CCD_") else ptm_type
 
 
+def read_a3m(path):
+    """Read a ColabFold a3m into the string AF3 wants, or die loudly.
+
+    No silent fallback to MSA-free: a missing alignment must stop the build,
+    because an arm labelled MSA-enabled that is quietly MSA-free is worse than
+    no arm at all.
+    """
+    p = pathlib.Path(path)
+    if not p.is_file():
+        raise FileNotFoundError(
+            f"alignment {p} is missing. Refusing to fall back to MSA-free: "
+            f"that would label an MSA-free arm as MSA-enabled.")
+    text = p.read_text()
+    depth = sum(1 for line in text.splitlines() if line.startswith(">"))
+    if depth < 1:
+        raise ValueError(f"alignment {p} has no sequences")
+    return text, depth
+
+
 def convert_job(job, msa_free=True):
     name = job.get("name") or job.get("job_name")
     if not name:
         raise ValueError("job has no name")
 
     sequences = []
+    depths = []
     chain_id = ord("A")
     for entry in job.get("sequences", []):
         if "proteinChain" not in entry:
@@ -74,11 +116,25 @@ def convert_job(job, msa_free=True):
                  "ptmPosition": int(m["ptmPosition"])}
                 for m in mods
             ]
-        if msa_free:
-            # Both, or neither -- AF3 rejects one alone.
+        # Both, or neither -- AF3 rejects one alone. templates: [] is what makes
+        # the run template-free, matching every other arm in this project.
+        protein["templates"] = []
+        if msa_free == "reuse":
+            src = pc.get("unpairedMsaPath")
+            if not src:
+                raise ValueError(
+                    f"{name}: --msa was asked for but this job has no "
+                    f"unpairedMsaPath. It is an MSA-free Protenix input; "
+                    f"convert it without --msa or point --inputs at the "
+                    f"*_msa.json family.")
+            text, depth = read_a3m(src)
+            protein["unpairedMsa"] = text
+            protein["pairedMsa"] = ""  # see MSA REGIME in the module docstring
+            depths.append(depth)
+        else:
             protein["unpairedMsa"] = ""
             protein["pairedMsa"] = ""
-            protein["templates"] = []
+            depths.append(1)
         sequences.append({"protein": protein})
 
     seeds = job.get("modelSeeds") or job.get("seeds") or [1]
@@ -88,7 +144,7 @@ def convert_job(job, msa_free=True):
         "sequences": sequences,
         "dialect": DIALECT,
         "version": VERSION,
-    }
+    }, depths
 
 
 def main():
@@ -99,9 +155,15 @@ def main():
     ap.add_argument("--out", default="runs/af3/inputs",
                     help="output directory; one JSON per job, as AF3 prefers")
     ap.add_argument("--seeds", default="1,2,3")
-    ap.add_argument("--with-msa", action="store_true",
-                    help="do NOT force MSA-free. Off by default: compute nodes "
-                         "have no network and MSA-free is the matched regime.")
+    ap.add_argument("--msa", action="store_true",
+                    help="inline the ColabFold alignments already on disk "
+                         "(unpairedMsaPath) instead of forcing MSA-free. Off by "
+                         "default: compute nodes have no network. Use this for "
+                         "the arm that is comparable to the MSA-enabled Mol-1 "
+                         "and Protenix burial numbers.")
+    ap.add_argument("--only", default="",
+                    help="comma-separated record prefixes to convert, e.g. "
+                         "7cir,7ciq. Empty means every job in --inputs.")
     args = ap.parse_args()
 
     src = pathlib.Path(args.inputs)
@@ -109,53 +171,90 @@ def main():
     dst.mkdir(parents=True, exist_ok=True)
     seeds = [int(s) for s in args.seeds.split(",") if s.strip()]
 
+    only = {s.strip().lower() for s in args.only.split(",") if s.strip()}
+    mode = "reuse" if args.msa else "free"
+
     n = 0
     mods_seen = {}
+    depth_rows = []
+    per_family = {}
+    # family -> record -> arm -> job, so the pair check compares arms WITHIN one
+    # MSA regime. Comparing 7cir_mod from zhao_msa against 7cir_nomod from cf0
+    # would pass every assertion below and still be two different experiments.
     for f in sorted(src.glob("*.json")):
+        family = f.stem
         jobs = json.loads(f.read_text())
         if isinstance(jobs, dict):
             jobs = [jobs]
+        fam_dir = dst / family
         for job in jobs:
             job = dict(job)
+            name = job.get("name") or job.get("job_name") or ""
+            if only and name.rsplit("_", 1)[0].lower() not in only:
+                continue
             job["modelSeeds"] = seeds
-            out = convert_job(job, msa_free=not args.with_msa)
-            (dst / f"{out['name']}.json").write_text(json.dumps(out, indent=2) + "\n")
+            out, depths = convert_job(job, msa_free=mode)
+            fam_dir.mkdir(parents=True, exist_ok=True)
+            path = fam_dir / f"{out['name']}.json"
+            if path.exists():
+                print(f"!! {path} already exists. Job names collide WITHIN "
+                      f"{family}.json, which the namespacing cannot fix. "
+                      f"Refusing to overwrite.", file=sys.stderr)
+                return 1
+            path.write_text(json.dumps(out, indent=2) + "\n")
             n += 1
+            depth_rows.append((family, out["name"], depths))
+            per_family.setdefault(family, {}).setdefault(
+                out["name"].rsplit("_", 1)[0], {})[
+                    out["name"].rsplit("_", 1)[-1]] = out
             for s in out["sequences"]:
                 for m in s["protein"].get("modifications", []):
                     mods_seen[m["ptmType"]] = mods_seen.get(m["ptmType"], 0) + 1
 
-    print(f"wrote {n} AF3 job files to {dst}")
+    print(f"wrote {n} AF3 job files under {dst}, namespaced by source family")
+    for family in sorted(per_family):
+        print(f"  {family:<22} {len(per_family[family])} records")
+    print(f"MSA regime: {'reuse of ColabFold unpairedMsa' if args.msa else 'MSA-FREE'}")
     print(f"modification codes emitted (bare CCD, no CCD_ prefix): "
           f"{mods_seen or '(none)'}")
     if any(k.startswith("CCD_") for k in mods_seen):
         print("!! a CCD_ prefix survived; AF3 would reject it", file=sys.stderr)
         return 1
 
+    # Realized alignment depth per chain, printed rather than assumed. The
+    # peptide chain is one row in every regime this project has; a depth arm
+    # that leaves it at one row has varied only the MHC and b2m alignments,
+    # which are IDENTICAL across the Zhao records and so cannot discriminate
+    # them. Printing the depths is what stopped that being claimed again.
+    if args.msa:
+        print("realized unpaired alignment depth per chain (A, B, C ...):")
+        for family, name, depths in depth_rows:
+            print(f"  {family:<22} {name:<14} {depths}")
+
     # The pair check that matters: for each record, the mod and nomod arms must
     # differ ONLY in the modification list. protenix_build_inputs.py asserts
     # this for its own output; re-asserting after conversion catches a bug
     # introduced by the conversion itself.
-    by_record = {}
-    for f in sorted(dst.glob("*.json")):
-        d = json.loads(f.read_text())
-        stem = d["name"]
-        rec = stem.rsplit("_", 1)[0]
-        by_record.setdefault(rec, {})[stem.rsplit("_", 1)[-1]] = d
     bad = 0
-    for rec, arms in sorted(by_record.items()):
-        if {"mod", "nomod"} - set(arms):
-            continue
-        a, b = arms["mod"], arms["nomod"]
-        sa = [s["protein"]["sequence"] for s in a["sequences"]]
-        sb = [s["protein"]["sequence"] for s in b["sequences"]]
-        ma = any("modifications" in s["protein"] for s in a["sequences"])
-        mb = any("modifications" in s["protein"] for s in b["sequences"])
-        ok = (sa == sb) and not mb
-        bad += 0 if ok else 1
-        print(f"  pair {rec}: sequences identical={sa == sb} "
-              f"mod-arm declares={ma} nomod-arm declares={mb}  "
-              f"{'OK' if ok else 'BAD'}")
+    for family in sorted(per_family):
+        for rec, arms in sorted(per_family[family].items()):
+            if {"mod", "nomod"} - set(arms):
+                continue
+            a, b = arms["mod"], arms["nomod"]
+            sa = [s["protein"]["sequence"] for s in a["sequences"]]
+            sb = [s["protein"]["sequence"] for s in b["sequences"]]
+            ma = any("modifications" in s["protein"] for s in a["sequences"])
+            mb = any("modifications" in s["protein"] for s in b["sequences"])
+            # The alignments must match too, or the arms differ in MSA as well
+            # as in chemistry and the contrast is confounded.
+            msa_a = [s["protein"].get("unpairedMsa", "") for s in a["sequences"]]
+            msa_b = [s["protein"].get("unpairedMsa", "") for s in b["sequences"]]
+            ok = (sa == sb) and not mb and (msa_a == msa_b)
+            bad += 0 if ok else 1
+            print(f"  pair {family}/{rec}: sequences identical={sa == sb} "
+                  f"alignments identical={msa_a == msa_b} "
+                  f"mod-arm declares={ma} nomod-arm declares={mb}  "
+                  f"{'OK' if ok else 'BAD'}")
     return 1 if bad else 0
 
 
