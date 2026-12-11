@@ -6,28 +6,50 @@ THREE ARMS, one dataset each, identical in every other respect.
   treatment  data/processed_typed_treatment    SEP typed as SER, is_standard True
   sham       data/processed_typed_sham         SEP typed as TRP, is_standard True
 
-scripts/retype_processed.py builds the two typed copies and hard-links the 1,066
-records it does not touch, so the arms differ in the `residues` array of 18 npz
-files and in nothing else. Atom coordinates and the atom array are byte-identical
-in all three.
+THE TRAP THIS SCRIPT NOW REFUSES TO WALK INTO
+---------------------------------------------
+The first version of this script reported `off -> treatment` on `pep_rmsd` and
+produced a headline that an audit then refuted. `src/peptide_rmsd.py:192` picks
+each CA through the FRAME index, after filtering on `frame_resolved_mask`. A
+non-standard residue has no resolved frame, so in the `off` arm **the modified
+residue's CA is dropped from the metric entirely**:
 
-WHAT THIS CAN AND CANNOT SEE, stated before the numbers because the honest n is
-much smaller than "99 records":
+    record   n_pep_ca  off / treatment
+    7cir        9 / 10
+    7cis        7 /  9      <- two SEP, two atoms missing
+    7dyn        8 / 10      <- two SEP, two atoms missing
+    7rzj        8 /  9
+
+So `off` is scored on 7-9 peptide CA where the typed arms are scored on 9-10,
+and the extra atoms are precisely the modified residues -- the hardest ones.
+Typing the residue does not only change the model's input, it changes what the
+METRIC MEASURES, and the two effects were being reported as one number.
+
+`pep_rmsd_all` and `pep_internal_all` pick CA by atom NAME instead, and their
+counts are identical in all three arms. On the matched metric the headline
+reverses to nothing: median `off - treatment` goes from -0.14 A to **+0.03 A**.
+
+Therefore: this script now ASSERTS that the atom counts match before reporting
+any cross-arm difference on a metric, and refuses the ones that do not. A
+scope-mismatched comparison is not a weak result, it is a different measurement.
+
+`treatment` vs `sham` is unaffected -- both set `is_standard=True`, so their
+counts, token counts and frames are identical and only the residue's identity
+differs. It is the only contrast here that was ever clean, and the audit's
+recount agrees with the original numbers to the digit.
+
+WHAT THIS CAN SEE AT ALL
 
   validation_ids.txt   99 records,  7 phosphorylated
   test_ids.txt         71 records,  0 phosphorylated
   train_ids.txt       914 records, 11 phosphorylated
 
-The test split contains no phospho record at all, so it cannot be used. The
-signal lives in **7 paired records**. The other 92 are hard-linked and therefore
-byte-identical across arms; they are the NULL CHANNEL, and they are the first
-thing this script reports. If they move, the run is not deterministic and no
-7-record difference can be read against them.
-
-sham exists so that `sham -> treatment` isolates identity. Both typed arms set
-is_standard True and so share the same tokenization granularity and frames; only
-the residue's identity differs. `off -> treatment` conflates identity with the
-granularity change and cannot be attributed.
+The test split holds no phospho record, so it cannot be used. The signal lives
+in 7 paired records; the other 92 are byte-identical across arms and are the
+null channel. With n = 7, an exact two-sided sign test gives p = 1.0 for 4-of-7,
+0.45 for 5-of-7 and 0.125 for 6-of-7: nothing short of 7-of-7 reaches p < 0.05.
+Those p-values are printed beside every count so no row can be quoted as a
+direction without them.
 
 Usage:
     python3 -I scripts/typing_accuracy_arms.py
@@ -37,45 +59,49 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import statistics as st
-from collections import defaultdict
 from pathlib import Path
 
 PHOSPHO_VAL = ["7cir", "7cis", "7dyn", "7rzj", "7s7f", "7s8a", "7s8e"]
 ARMS = ("off", "treatment", "sham")
-# Lower is better for these; higher is better for the lddt metrics.
-KEYS = ("pep_rmsd", "groove_rmsd", "ca_rmsd", "pep_internal")
+
+# metric -> the jsonl field holding the per-record atom count it was computed
+# over. A metric with no count field cannot be checked and is not reported
+# across arms that differ in tokenization.
+SCOPE = {
+    "pep_rmsd":          "n_pep_ca",
+    "pep_internal":      "n_pep_ca",
+    "pep_rmsd_all":      "n_pep_ca_all",
+    "pep_internal_all":  "n_pep_ca_all",
+    "ca_rmsd":           "n_all_ca",
+    "groove_rmsd":       "n_groove_ca",
+}
+AGGS = (("median", st.median), ("best", min))
+
+
+def binom_two_sided(k: int, n: int) -> float:
+    """Exact two-sided sign-test p for k successes of n, p0 = 0.5."""
+    def c(a, b):
+        return math.comb(a, b)
+    tot = 2.0 ** n
+    k = min(k, n - k)
+    tail = sum(c(n, i) for i in range(0, k + 1)) / tot
+    return min(1.0, 2.0 * tail)
 
 
 def load(arm_dir: Path) -> dict[str, dict]:
     rows: dict[str, dict] = {}
     for f in sorted(arm_dir.glob("val_peptide_rank*.jsonl")):
         for line in f.read_text().splitlines():
-            line = line.strip()
-            if not line:
+            if not line.strip():
                 continue
             d = json.loads(line)
             rid = str(d["record_id"]).lower()
             if rid in rows:
-                # Two ranks reporting the same record would double-count it and
-                # silently halve the effective n of every mean below.
                 raise SystemExit(f"!! {arm_dir.name}: {rid} appears twice")
             rows[rid] = d
     return rows
-
-
-def best(d: dict, key: str) -> float | None:
-    v = d.get(key)
-    if isinstance(v, list) and v:
-        return min(float(x) for x in v)
-    return None
-
-
-def med(d: dict, key: str) -> float | None:
-    v = d.get(key)
-    if isinstance(v, list) and v:
-        return st.median(float(x) for x in v)
-    return None
 
 
 def main() -> int:
@@ -93,117 +119,109 @@ def main() -> int:
             return 1
         arms[arm] = load(d)
     common = sorted(set.intersection(*(set(v) for v in arms.values())))
-    print("records in all three arms: %d" % len(common))
-    for arm in ARMS:
-        extra = sorted(set(arms[arm]) - set(common))
-        if extra:
-            print("  !! %s has %d record(s) the others lack: %s"
-                  % (arm, len(extra), " ".join(extra)))
-
     phos = [r for r in common if r in PHOSPHO_VAL]
     null = [r for r in common if r not in PHOSPHO_VAL]
+    print("records in all three arms: %d   phospho: %d   null channel: %d"
+          % (len(common), len(phos), len(null)))
     missing = sorted(set(PHOSPHO_VAL) - set(common))
-    print("phosphorylated records present: %d of %d%s"
-          % (len(phos), len(PHOSPHO_VAL),
-             ("  MISSING: " + " ".join(missing)) if missing else ""))
-    print("null-channel records (hard-linked, must be identical): %d"
-          % len(null))
+    if missing:
+        print("  !! MISSING phospho records: %s" % " ".join(missing))
 
-    # ---- 1. the null channel -----------------------------------------------
-    print("\nNULL CHANNEL. These %d records are byte-identical npz across the "
-          "three arms." % len(null))
-    print("Any difference here is run-to-run nondeterminism, and it is the "
-          "scale against")
-    print("which the %d phospho differences below have to be read.\n" % len(phos))
-    print("  %-14s %10s %10s %10s" % ("metric", "max |off-trt|",
-                                      "max |off-sham|", "n nonzero"))
-    nullscale = {}
-    for key in KEYS:
-        dts, dss, nz = [], [], 0
-        for r in null:
-            a_, b_, c_ = (med(arms["off"][r], key), med(arms["treatment"][r], key),
-                          med(arms["sham"][r], key))
-            if a_ is None or b_ is None or c_ is None:
-                continue
-            dts.append(abs(a_ - b_))
-            dss.append(abs(a_ - c_))
-            if a_ != b_ or a_ != c_:
-                nz += 1
-        if dts:
-            nullscale[key] = max(max(dts), max(dss))
-            print("  %-14s %10.4f %10.4f %10d"
-                  % (key, max(dts), max(dss), nz))
-    if nullscale and max(nullscale.values()) == 0.0:
-        print("\n  -> bit-identical on the null channel. The run is "
-              "deterministic, so any")
-        print("     nonzero phospho difference is caused by the retyping and "
-              "nothing else.")
+    # ---- 1. the null channel, over EVERY field --------------------------
+    print("\nNULL CHANNEL: the %d non-phospho records, compared field by field "
+          "across" % len(null))
+    print("all three arms -- every key, including every per-sample list, not "
+          "just the RMSDs.")
+    bad = 0
+    keys = sorted(set().union(*(set(arms[x][null[0]]) for x in ARMS))) \
+        if null else []
+    for r in null:
+        for k in keys:
+            v = [arms[x][r].get(k) for x in ARMS]
+            if v[0] != v[1] or v[0] != v[2]:
+                if bad < 10:
+                    print("  !! %s / %s: %r" % (r, k, v))
+                bad += 1
+    print("  %d field mismatch(es) over %d records x %d fields"
+          % (bad, len(null), len(keys)))
+    if bad == 0:
+        print("  -> bit-identical. The run is deterministic, so a nonzero "
+              "phospho difference")
+        print("     is caused by the retyping and by nothing else.")
     else:
-        print("\n  -> NOT deterministic. A phospho difference smaller than the "
-              "figures above")
-        print("     is not attributable to the retyping.")
+        print("  -> NOT deterministic. Nothing below is attributable.")
 
-    # ---- 2. the phospho records -------------------------------------------
-    print("\nPHOSPHORYLATED RECORDS, median over the %d diffusion samples. "
-          "Lower is better."
-          % len(arms["off"][phos[0]].get("pep_rmsd", [])) if phos else "")
-    for key in KEYS:
-        print("\n  %s" % key)
-        print("    %-6s %9s %9s %9s %11s %11s"
-              % ("record", "off", "treat", "sham",
-                 "trt-sham", "off-trt"))
-        acc = defaultdict(list)
+    # ---- 2. scope check, before any cross-arm number --------------------
+    print("\nSCOPE CHECK. A metric whose atom count differs between arms is "
+          "measuring")
+    print("different things in them, and its cross-arm difference is not a "
+          "result.\n")
+    print("  %-18s %-10s %s" % ("metric", "count key", "off / treatment / sham"
+                                " per phospho record"))
+    scoped: dict[str, bool] = {}
+    for metric, ckey in SCOPE.items():
+        cols, ok = [], True
         for r in phos:
-            vs = {arm: med(arms[arm][r], key) for arm in ARMS}
-            if any(v is None for v in vs.values()):
-                print("    %-6s (missing)" % r)
+            c = tuple(arms[x][r].get(ckey) for x in ARMS)
+            cols.append("/".join(str(y) for y in c))
+            if len(set(c)) != 1:
+                ok = False
+        scoped[metric] = ok
+        print("  %-18s %-10s %s  %s"
+              % (metric, ckey, " ".join(cols),
+                 "MATCHED" if ok else "<- MISMATCHED, off vs typed"))
+
+    # trt vs sham is always matched (both is_standard True); off vs typed is
+    # the pair that can break, so report the two contrasts separately.
+    contrasts = (("off-trt", "off", "treatment"),
+                 ("trt-sham", "treatment", "sham"))
+
+    print("\nRESULTS. Positive means the FIRST arm is worse (RMSD, lower is "
+          "better), i.e.")
+    print("positive off-trt = typing helped. p is an exact two-sided sign "
+          "test, n = %d." % len(phos))
+    for metric in SCOPE:
+        print("\n  %s%s" % (metric,
+                            "" if scoped[metric] else "   [SCOPE MISMATCHED]"))
+        for label, x, y in contrasts:
+            matched = scoped[metric] or label == "trt-sham"
+            if not matched:
+                print("    %-9s  REFUSED: %s differs between %s and %s, so "
+                      "this difference" % (label, SCOPE[metric], x, y))
+                print("               %s" % "is a change of metric, not of "
+                      "accuracy. Use the _all variant.")
                 continue
-            ts = vs["treatment"] - vs["sham"]
-            ot = vs["off"] - vs["treatment"]
-            acc["trt_sham"].append(ts)
-            acc["off_trt"].append(ot)
-            print("    %-6s %9.4f %9.4f %9.4f %+11.4f %+11.4f"
-                  % (r, vs["off"], vs["treatment"], vs["sham"], ts, ot))
-        if acc["trt_sham"]:
-            n = len(acc["trt_sham"])
-            print("    %-6s %9s %9s %9s %+11.4f %+11.4f   <- median"
-                  % ("", "", "", "", st.median(acc["trt_sham"]),
-                     st.median(acc["off_trt"])))
-            better = sum(1 for x in acc["trt_sham"] if x < 0)
-            print("    treatment beats sham on %d of %d records "
-                  "(negative trt-sham is better)" % (better, n))
-            better = sum(1 for x in acc["off_trt"] if x > 0)
-            print("    treatment beats off  on %d of %d records "
-                  "(positive off-trt is better)" % (better, n))
-            if key in nullscale:
-                big = sum(1 for x in acc["trt_sham"]
-                          if abs(x) > max(nullscale[key], 1e-9))
-                print("    %d of %d exceed the null-channel scale of %.4f"
-                      % (big, n, nullscale[key]))
+            for aggname, fn in AGGS:
+                d = [fn(arms[x][r][metric]) - fn(arms[y][r][metric])
+                     for r in phos]
+                worse = sum(1 for v in d if v < 0)
+                print("    %-9s %-7s median %+0.4f   second arm better on "
+                      "%d/%d  (p = %.4f)"
+                      % (label, aggname, st.median(d), worse, len(d),
+                         binom_two_sided(worse, len(d))))
 
-    # ---- 3. the aggregate the config itself reports ------------------------
-    print("\nWHOLE-SET lDDT from each arm's val_state (all 99 records, so the "
-          "7 phospho")
-    print("records are 7%% of it -- a change there is diluted ~14x):")
-    for arm in ARMS:
-        f = sorted((root / f"{a.prefix}{arm}").glob(
-            "val_state_epoch*_step*.json"))
-        if not f:
-            print("  %-10s (no per-epoch val_state)" % arm)
-            continue
-        m = json.loads(f[0].read_text()).get("metrics", {})
-        print("  %-10s lddt.protein_protein %.4f   lddt.intra_protein %.4f"
-              % (arm,
-                 m.get("lddt.protein_protein", {}).get("mean_value", float("nan")),
-                 m.get("lddt.intra_protein", {}).get("mean_value", float("nan"))))
+    print("\nPER-RECORD, on the two scope-matched peptide metrics:")
+    for metric in ("pep_rmsd_all", "pep_internal_all"):
+        print("\n  %s (median over 3 samples)" % metric)
+        print("    %-6s %9s %9s %9s %11s %11s %5s"
+              % ("record", "off", "treat", "sham", "off-trt", "trt-sham",
+                 "n_SEP"))
+        for r in phos:
+            v = {x: st.median(arms[x][r][metric]) for x in ARMS}
+            print("    %-6s %9.4f %9.4f %9.4f %+11.4f %+11.4f %5s"
+                  % (r, v["off"], v["treatment"], v["sham"],
+                     v["off"] - v["treatment"],
+                     v["treatment"] - v["sham"],
+                     2 if r in ("7cis", "7dyn") else 1))
 
-    print("\nREAD THE n. This is 7 paired records. The test split contains no "
-          "phospho")
-    print("record, so it cannot be used, and 92 of the 99 are hard-linked "
-          "controls.")
-    print("sham -> treatment is the clean contrast; off -> treatment conflates "
-          "identity")
-    print("with the tokenization-granularity change and cannot be attributed.")
+    print("\nHOW TO READ. off -> treatment bundles FOUR changes: residue "
+          "identity,")
+    print("tokenization granularity, the token's representative atom "
+          "(per-atom -> CA),")
+    print("and the frame mask. treatment -> sham changes identity ALONE and is "
+          "the only")
+    print("attributable contrast here. At n = 7 nothing short of 7/7 reaches "
+          "p < 0.05.")
     return 0
 
 

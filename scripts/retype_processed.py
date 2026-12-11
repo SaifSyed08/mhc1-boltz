@@ -54,9 +54,13 @@ TWO THINGS TO KNOW BEFORE READING RESULTS
    no longer safe -- reorder the residue's atoms first, with a full index
    remap of bonds, coords, atom_center and atom_disto.
 
-Unmodified records are hard-linked rather than copied, so a typed dataset
-costs almost no disk and cannot drift from the source for the 1,000-odd
-records it does not touch.
+Unmodified records are hard-linked WHERE THE FILESYSTEM ALLOWS IT, and copied
+otherwise -- on LS6's Lustre work filesystem `Path.hardlink_to` fails and every
+one of them is a copy, so a typed dataset costs a full ~104 MB and the
+filesystem does NOT protect the untouched records from drifting. The script
+reports which of the two actually happened, counted from `st_nlink` rather than
+from the branch it took, because the first version claimed 1,066 hard links
+where there were none and a report repeated the number.
 
 Usage:
   python3 scripts/retype_processed.py --src data/processed \
@@ -111,7 +115,7 @@ def main() -> int:
         if p.is_file() and not tgt.exists():
             shutil.copy2(p, tgt)
 
-    n_linked = n_typed = n_res = 0
+    n_linked = n_copied = n_typed = n_res = 0
     changed_records: list[str] = []
     problems: list[str] = []
 
@@ -128,7 +132,20 @@ def main() -> int:
                     out.hardlink_to(f.resolve())
                 except (OSError, AttributeError):
                     shutil.copy2(f, out)
-            n_linked += 1
+            # Count what HAPPENED, not which branch was taken. The first
+            # version incremented a counter called n_linked here and printed
+            # "records hard-linked unchanged: 1066" -- on Lustre every one of
+            # them had fallen through to copy2, st_nlink was 1, and each typed
+            # dataset cost a full 104 MB. The report repeated that number, and
+            # an audit caught it. A counter that cannot be wrong is worth the
+            # two stat calls.
+            try:
+                if out.stat().st_nlink > 1:
+                    n_linked += 1
+                else:
+                    n_copied += 1
+            except OSError:
+                n_copied += 1
             continue
 
         arrays = {k: d[k] for k in d.files}
@@ -160,7 +177,10 @@ def main() -> int:
             n_res += 1
 
         arrays["residues"] = residues
-        np.savez(out, **arrays)
+        # savez_compressed, not savez: the source files are compressed, and
+        # writing them back uncompressed doubled every rewritten record
+        # (79,746 -> 159,144 bytes). Nothing reads these differently.
+        np.savez_compressed(out, **arrays)
         n_typed += 1
         changed_records.append(f.stem)
 
@@ -171,7 +191,10 @@ def main() -> int:
         return 1
 
     print(f"mode={a.mode}  ->  {a.dst}")
-    print(f"  records hard-linked unchanged : {n_linked}")
+    print(f"  records hard-linked unchanged  : {n_linked}")
+    print(f"  records COPIED unchanged       : {n_copied}"
+          + ("   (hardlink_to unsupported here, so each dataset is a full "
+             "copy)" if n_copied else ""))
     print(f"  records rewritten             : {n_typed}")
     print(f"  residues retyped              : {n_res}")
     print(f"  rewritten records             : {' '.join(changed_records)}")
