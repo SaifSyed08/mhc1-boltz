@@ -80,7 +80,15 @@ else:
     #
     # Families are now discovered by PREFIX, so an arm suffix (_msa) is kept
     # as part of the family label rather than excluding the arm.
-    FAM_PREFIX = ("zhao", "epr")
+    #
+    # The prefixes are IMPORTED from the builder rather than written here. The
+    # first version of this fix hard-coded ("zhao", "epr"), which is the same
+    # defect one level up: adding cf0/cf1 to the builder left the gate blind to
+    # them, and a blind gate prints an empty table that reads like a pass. The
+    # builder's FAMILIES dict is the only place a family is declared, so it is
+    # the only place the gate should learn their names.
+    from protenix_build_inputs import FAMILIES
+    FAM_PREFIX = tuple(sorted(FAMILIES))
     subs = sorted(p.name for p in root.iterdir()
                   if p.is_dir() and p.name != "inputs")
     flat = [a for a in subs if a.startswith(FAM_PREFIX)]
