@@ -176,7 +176,8 @@ def main() -> int:
     print("-" * 52)
     for r in sorted(rows, key=lambda x: -x["pep_rmsd"]):
         print(f"{r['record']:<10}{r['sample']:>3}{r['pep_rmsd']:>11.3f}"
-              f"{r['groove_rmsd']:>9.3f}{r['env_n']}/{r['of']:<8}"
+              f"{r['groove_rmsd']:>9.3f}"
+              f"{str(r['env_n']) + '/' + str(r['of']):>10}"
               f"{r['hb']:>8.2f}")
 
     print("\n" + "=" * 52)
@@ -199,6 +200,22 @@ def main() -> int:
     if within:
         print(f"  within-record mean {sum(within)/len(within):+.3f} "
               f"over {len(within)} record(s) with >=3 samples")
+    # Record-level: the control says this is a gate, so the useful question
+    # is whether it separates BAD records from GOOD ones, not samples within
+    # a record. Report the record-median view explicitly.
+    import statistics as _st
+    med = [(rec, _st.median([x["pep_rmsd"] for x in v]),
+            _st.median([x["env"] for x in v])) for rec, v in by_rec.items()]
+    print(f"\n  record-level (median per record, n={len(med)} records)")
+    for lo, hi, lbl in ((0, 1.0, "<= 1.0 A"), (1.0, 2.0, "1.0-2.0 A"),
+                        (2.0, 99, "> 2.0 A")):
+        g = [m for m in med if lo < m[1] <= hi] if lo else [m for m in med if m[1] <= hi]
+        if g:
+            print(f"    peptide RMSD {lbl:<10} {len(g):>3} records   "
+                  f"median envelope {_st.median([m[2] for m in g]):.3f}")
+    rl = spearman([m[2] for m in med], [m[1] for m in med])
+    print(f"    Spearman across record medians: {rl:+.3f}")
+
     print("\n  reference: model confidence on this same task is -0.084 "
           "(pred lDDT)\n  and +0.072 (groove). Beat that and the envelope "
           "sees something\n  the model's own confidence does not.")
