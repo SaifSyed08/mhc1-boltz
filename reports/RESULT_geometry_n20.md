@@ -1,0 +1,153 @@
+# Backbone chemistry of phosphorylated residues, n=20 per arm
+
+Reproduce with:
+
+    python3 scripts/geometry_audit.py --chain C $(ls -d runs/chem_intervention_n20/pre/*)
+    python3 scripts/geometry_audit.py --chain C $(ls -d runs/chem_intervention_n20/abrupt1/*)
+
+Truth-free: reads output coordinates only. No deposit, no RMSD, no model
+internals. Every number below is a statement about chemistry, not about
+whether the prediction is correct.
+
+## Design
+
+One peptide scaffold. Positions 4 and 6 are substituted and nothing else
+changes, so the arms differ only in the chemistry at those positions:
+
+| arm | position 4 | position 6 | role |
+|---|---|---|---|
+| `none` | unsubstituted | unsubstituted | scaffold baseline |
+| `ala4`, `ala4_ala6` | ALA | ALA | small neutral control |
+| `asp4`, `asp4_asp6` | ASP | ASP | **charge control** |
+| `glu4` | GLU | — | **charge control** |
+| `sep4`, `sep4_sep6` | SEP | SEP | phosphoserine |
+| `tpo4` | TPO | — | phosphothreonine |
+
+Asp and Glu matter: they carry the phosphate's negative charge on a residue
+Boltz types normally. If the pathology below were an electrostatic artefact,
+they would show it. They do not.
+
+Two checkpoints, 20 diffusion samples per arm per checkpoint: 360 structures,
+120 phosphorylated and 240 unmodified.
+
+Thresholds, stated in `scripts/geometry_audit.py` rather than imported, so the
+counts do not depend on a library's idea of ideal geometry: peptide bond C(i)-N(i+1)
+accepted in [1.20, 1.50] Å (ideal 1.329), CA-C in [1.40, 1.70] (ideal 1.525),
+N-CA in [1.30, 1.60] (ideal 1.458), CA-CA(i+1) in [2.70, 4.10], heavy-atom
+clash floor 2.20 Å.
+
+## Result
+
+Cells are "files with at least one violation / files in the arm".
+
+### `pre` checkpoint
+
+| arm | class | files | C-N | OXT | CA-CA | N-CA | CA-C | clash | gap |
+|---|---|---|---|---|---|---|---|---|---|
+| ala4 | standard | 20 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| ala4_ala6 | standard | 20 | 0 | 0 | 0 | 0 | 0 | 2/20 | 0 |
+| asp4 | standard | 20 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| asp4_asp6 | standard | 20 | 0 | 0 | 0 | 0 | 0 | 1/20 | 0 |
+| glu4 | standard | 20 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| none | standard | 20 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| **sep4** | phospho | 20 | 13/20 | **20/20** | 1/20 | 0 | **20/20** | 0 | 0 |
+| **sep4_sep6** | phospho | 20 | 17/20 | **20/20** | 0 | 0 | **19/20** | 0 | 0 |
+| **tpo4** | phospho | 20 | 11/20 | **20/20** | 0 | 0 | **20/20** | 2/20 | 0 |
+
+### `abrupt1` checkpoint (fine-tuned)
+
+| arm | class | files | C-N | OXT | CA-CA | N-CA | CA-C | clash | gap |
+|---|---|---|---|---|---|---|---|---|---|
+| ala4 | standard | 20 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| ala4_ala6 | standard | 20 | 0 | 0 | 0 | 0 | 0 | 1/20 | 0 |
+| asp4 | standard | 20 | 0 | 0 | 1/20 | 0 | 0 | 0 | 0 |
+| asp4_asp6 | standard | 20 | 4/20 | 0 | 0 | 0 | 0 | 3/20 | 0 |
+| glu4 | standard | 20 | 3/20 | 0 | 0 | 0 | 0 | 6/20 | 0 |
+| none | standard | 20 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| **sep4** | phospho | 20 | 3/20 | **20/20** | 0 | 0 | **20/20** | 0 | 0 |
+| **sep4_sep6** | phospho | 20 | 19/20 | **20/20** | 0 | 0 | **19/20** | 0 | 0 |
+| **tpo4** | phospho | 20 | 16/20 | **20/20** | 0 | 0 | **13/20** | 0 | 0 |
+
+## What survives, in order of strength
+
+**1. Internal OXT: 60/60 phosphorylated vs 0/120 unmodified, on both
+checkpoints.** 120/120 vs 0/240 pooled. OXT is the terminal carboxyl oxygen of
+a free amino acid; on an internal residue it is chemically impossible. It
+appears on every phosphorylated residue in every sample and on no unmodified
+residue in any sample. This is the most categorical number in the project.
+
+**2. CA-C of the modified residue is stretched, and only that residue's.**
+111/120 phosphorylated samples vs **0/240** unmodified. The violation is
+localised with no spillover at all -- it is always the SEP or TPO's own CA-C,
+never a neighbour's:
+
+| checkpoint | arm | residue | samples | mean CA-C (Å) |
+|---|---|---|---|---|
+| pre | sep4 | SEP4 | 20/20 | 1.957 |
+| pre | sep4_sep6 | SEP4 | 14/20 | 1.787 |
+| pre | sep4_sep6 | SEP6 | 19/20 | 1.810 |
+| pre | tpo4 | TPO4 | 20/20 | 1.925 |
+| abrupt1 | sep4 | SEP4 | 20/20 | 1.838 |
+| abrupt1 | sep4_sep6 | SEP4 | 15/20 | 1.737 |
+| abrupt1 | sep4_sep6 | SEP6 | 18/20 | 1.815 |
+| abrupt1 | tpo4 | TPO4 | 13/20 | 1.800 |
+
+Against an ideal of 1.525 Å, 1.74-1.96 Å is a 14-28% stretch. No unmodified
+residue anywhere in 240 samples leaves the accepted range.
+
+This is mechanistically the same finding as the OXT, seen from the other side.
+C is the carbonyl carbon that carries the spurious OXT. The residue is being
+built from its CCD **free amino acid** reference conformer -- a carboxylate
+terminus, with OXT present and a CA-C distance to match -- and nothing prunes
+the leaving atoms or re-idealises the bond for an internal position. The CA-C
+length and the OXT are one defect reported twice.
+
+**3. The charge controls are clean.** Asp and Glu carry the phosphate's charge
+and show zero OXT and zero CA-C violations on both checkpoints. The pathology
+tracks *how the residue is represented*, not what charge it carries.
+
+## What does NOT survive, and must not be claimed
+
+**Clashes say nothing.** Phosphorylated 3.3% / 0.0% against unmodified 2.5% /
+8.3%. On the fine-tuned checkpoint the unmodified arms clash *more*. Any
+earlier statement that the phospho arms clash worse is withdrawn. The worst
+clash in the phospho arms (1.83 Å) is not worse than the unmodified arms'
+(1.45-2.12 Å).
+
+**CA-CA says nothing.** 1/60 and 0/60 against 0/120 and 1/120.
+
+**"0 out-of-range peptide bonds in unmodified predictions" holds only on the
+`pre` checkpoint.** On `abrupt1`, `asp4_asp6` and `glu4` give 7/120. Quote the
+C-N comparison as **63-68% phosphorylated vs 0-6% unmodified**, not as
+"68% vs zero". The 68.3% figure itself is exact and reproduces, but its control
+is 0% on one checkpoint and 5.8% on the other.
+
+Prefer the OXT and CA-C numbers to the C-N number in any case. They are
+checkpoint-independent, localised to the modified residue, and 0/240 in the
+controls.
+
+## Why this was not committed before
+
+`scripts/geometry_audit.py` existed but could not run against any real dump: it
+read PDB only, and the `structure_dump` callback writes mmCIF. It also assumed
+peptide chain `C`, which is a PDB-era assumption the dumps do not honour (they
+label chains `A1`/`C1`). Both are fixed; the script now reads mmCIF by column
+name, picks the peptide as the shortest chain, and classifies each *file* by
+its own residues rather than classifying whole arms.
+
+That last change is what makes the control valid. The 21-record eval arms mix
+phosphorylated and unmodified peptides, so an arm-level split labels every arm
+"modified" and there is no control left. Per file, the comparison sits inside
+one arm: same checkpoint, same scaffold, same sampling.
+
+Two bugs the first run of the fixed script exposed, both now fixed:
+
+* Consecutive entries in the residue list were assumed bonded. `7sih`'s
+  deposited peptide is missing residue 6, so 5->7 was measured as a 3.84 Å
+  "peptide bond" -- putting a violation on the crystal, which is the floor the
+  thresholds are calibrated against. Adjacency now requires consecutive
+  numbering, and gaps are reported as `gap`.
+* The table's column header derived labels from `key.split("_")[0]`, which
+  rendered `CA_CA` and `CA_C` both as "CA" and `N_CA` as "N". The 20/20 column
+  was consequently read as N-CA when it is CA-C. Columns now carry
+  unambiguous names.

@@ -72,6 +72,88 @@ def read_pdb(path: pathlib.Path, chain: str):
     return [(n, res[n][0], res[n][1]) for n in order]
 
 
+def read_cif_chains(path: pathlib.Path):
+    """chain id -> ordered list of (resnum, resname, {atom: (x,y,z)}), from mmCIF.
+
+    The structure dump writes mmCIF, not PDB, which is why the PDB-only reader
+    above never ran against a real dump and why this script's table was never
+    committed (found 2026-12-10). Parses the _atom_site loop by column name
+    rather than by position, because the dump's column order is gemmi's and not
+    guaranteed stable across versions.
+    """
+    text = path.read_text().splitlines()
+    cols: dict[str, int] = {}
+    rows: list[str] = []
+    in_loop = False
+    for line in text:
+        s = line.strip()
+        if s.startswith("_atom_site."):
+            cols[s.split(".", 1)[1]] = len(cols)
+            in_loop = True
+            continue
+        if in_loop:
+            if not s or s.startswith("#") or s.startswith("loop_") or s.startswith("_"):
+                break
+            rows.append(s)
+    need = ("label_atom_id", "label_comp_id", "Cartn_x", "Cartn_y", "Cartn_z")
+    if not cols or any(c not in cols for c in need):
+        return {}
+    ch_key = "auth_asym_id" if "auth_asym_id" in cols else "label_asym_id"
+    seq_key = "auth_seq_id" if "auth_seq_id" in cols else "label_seq_id"
+    alt_key = cols.get("label_alt_id")
+
+    chains: dict[str, dict] = {}
+    order: dict[str, list] = {}
+    counters: dict[str, int] = {}
+    for row in rows:
+        f = row.split()
+        if len(f) < len(cols):
+            continue
+        if alt_key is not None and f[alt_key] not in (".", "?", "A"):
+            continue
+        ch = f[cols[ch_key]]
+        resn = f[cols["label_comp_id"]].strip("'\"")
+        name = f[cols["label_atom_id"]].strip("'\"")
+        raw = f[cols[seq_key]]
+        try:
+            num = int(raw)
+        except ValueError:
+            # A modified residue can carry '.' here; keep the chain walkable by
+            # numbering it after the previous residue instead of dropping it,
+            # since dropping it would silently remove the very residue under test.
+            counters[ch] = counters.get(ch, 0) + 1
+            num = counters[ch]
+        else:
+            counters[ch] = num
+        try:
+            xyz = (float(f[cols["Cartn_x"]]), float(f[cols["Cartn_y"]]),
+                   float(f[cols["Cartn_z"]]))
+        except ValueError:
+            continue
+        d = chains.setdefault(ch, {})
+        o = order.setdefault(ch, [])
+        if num not in d:
+            d[num] = (resn, {})
+            o.append(num)
+        d[num][1][name] = xyz
+    return {ch: [(n, d[n][0], d[n][1]) for n in order[ch]] for ch, d in chains.items()}
+
+
+def peptide_chain(chains):
+    """The shortest polymer chain: the peptide.
+
+    Hard-coding chain 'C' was a PDB-era assumption; the dump labels chains A1/A2/A3
+    and their order is the tokenizer's, not the deposit's. Picking the shortest
+    chain is right for every record here (9-10mer peptide vs 100 and 275 residue
+    MHC chains) and fails loudly rather than silently auditing the wrong chain.
+    """
+    cands = [(len(v), k) for k, v in chains.items() if len(v) >= 2]
+    if not cands:
+        return None, None
+    n, k = min(cands)
+    return k, chains[k]
+
+
 def dist(a, b) -> float:
     return math.sqrt(sum((p - q) ** 2 for p, q in zip(a, b)))
 
@@ -93,6 +175,15 @@ def audit(residues) -> dict:
                     out[nm].append(f"{resn}{num} {d:.3f}")
         if not last:
             nxt_num, nxt_resn, nxt = residues[i + 1]
+            # Consecutive entries in the list are only BONDED if consecutive in
+            # numbering. A crystal with an unresolved residue (7sih truth is
+            # missing residue 6) leaves a gap, and measuring 5->7 reports a
+            # 3.84 A "peptide bond" that is really a chain break the deposit
+            # declares. Counting those put a violation on the crystal itself,
+            # which is the floor these thresholds are calibrated against.
+            if nxt_num != num + 1:
+                out["chain_gap"].append(f"{resn}{num}/{nxt_resn}{nxt_num}")
+                continue
             if "C" in at and "N" in nxt:
                 d = dist(at["C"], nxt["N"])
                 if not PEPTIDE_BOND[0] <= d <= PEPTIDE_BOND[1]:
@@ -125,87 +216,162 @@ def audit(residues) -> dict:
     return dict(out)
 
 
+def classify(residues, std):
+    """('phospho'|'nonstandard'|'standard', sorted non-standard residue names)."""
+    ns = sorted({r for _, r, _ in residues if r not in std})
+    if not ns:
+        return "standard", ns
+    if any(r in ("SEP", "TPO", "PTR") for r in ns):
+        return "phospho", ns
+    return "nonstandard", ns
+
+
 def main() -> int:
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(
+        description="Chemical validity of predicted peptide backbones. "
+                    "Truth-free: reads output coordinates only.")
     ap.add_argument("roots", nargs="+",
-                    help="directories of predictions; each is reported as an arm")
-    ap.add_argument("--chain", default="C", help="peptide chain id (default C)")
-    ap.add_argument("--baseline", action="store_true",
-                    help="print the standard-residue control prominently: the "
-                         "violation rate over arms whose peptide contains only "
-                         "the 20 standard residues. If that rate is comparable "
-                         "to the modified arms, the missing-frame mechanism "
-                         "explains nothing and the finding is dead.")
+                    help="run directories; each is reported as an arm. A "
+                         "directory containing 'structures/<id>/sample*.cif' is "
+                         "walked automatically.")
+    ap.add_argument("--chain", default=None,
+                    help="peptide chain id. Default: the shortest chain in each "
+                         "file, which is correct for these dumps and does not "
+                         "depend on the tokenizer's chain labelling.")
+    ap.add_argument("--crystal", action="store_true",
+                    help="also audit truth.cif. The deposited crystal is the "
+                         "floor: if it fails these tests the thresholds are "
+                         "wrong, not the model.")
     a = ap.parse_args()
 
     STD = {"ALA", "ARG", "ASN", "ASP", "CYS", "GLN", "GLU", "GLY", "HIS",
            "ILE", "LEU", "LYS", "MET", "PHE", "PRO", "SER", "THR", "TRP",
            "TYR", "VAL"}
-    KEYS = ("peptide_bond", "internal_OXT", "CA_CA", "N_CA", "CA_C", "clash")
-    agg: dict[str, dict] = {}
+    # chain_gap is reported so a missing residue is visible as itself rather
+    # than inflating the bond and CA-CA counts (see audit() for why).
+    KEYS = ("peptide_bond", "internal_OXT", "CA_CA", "N_CA", "CA_C", "clash",
+            "chain_gap")
+
+    # (arm, class) -> stats. Classifying per FILE, not per arm, is the whole
+    # point: the 21-record arms mix phosphorylated and unmodified peptides, so an
+    # arm-level split makes every arm "modified" and destroys the control. Per
+    # file, the comparison is within one arm -- same checkpoint, same scaffold
+    # family, same sampling -- which is a far stronger control than comparing
+    # across arms that also differ by checkpoint.
+    cells: dict[tuple, dict] = {}
+    seen_ns: dict[tuple, set] = {}
+    examples: dict[tuple, list] = {}
 
     for root in a.roots:
         d = pathlib.Path(root)
-        files = sorted(f for f in d.rglob("*.pdb") if "predictions" in str(f))
+        arm = d.name
+        files = sorted(d.rglob("sample*.cif"))
+        if a.crystal:
+            files += sorted(d.rglob("truth.cif"))
         if not files:
             files = sorted(d.rglob("*.pdb"))
         if not files:
-            print(f"  {root}: no .pdb found")
+            print(f"  !! {root}: no sample*.cif or *.pdb found")
             continue
-        tot = collections.Counter()
-        nonstd = set()
-        worst = None
         for f in files:
-            residues = read_pdb(f, a.chain)
+            if f.suffix == ".cif":
+                chains = read_cif_chains(f)
+                if a.chain:
+                    residues = chains.get(a.chain)
+                    ch = a.chain
+                else:
+                    ch, residues = peptide_chain(chains)
+            else:
+                residues = read_pdb(f, a.chain or "C")
+                ch = a.chain or "C"
             if not residues:
+                print(f"  !! {f}: no peptide chain (chain={ch})")
                 continue
-            nonstd |= {r for _, r, _ in residues if r not in STD}
+            cls, ns = classify(residues, STD)
+            if f.name == "truth.cif":
+                cls = "crystal/" + cls
+            key = (arm, cls)
+            c = cells.setdefault(key, collections.Counter())
+            seen_ns.setdefault(key, set()).update(ns)
             r = audit(residues)
+            c["files"] += 1
             for k in KEYS:
                 if r.get(k):
-                    tot[k] += len(r[k])
-                    tot[k + "_samples"] += 1
+                    c[k] += len(r[k])
+                    c[k + "_files"] += 1
             if r.get("_worst_clash"):
                 w = float(r["_worst_clash"][0])
-                worst = w if worst is None else min(worst, w)
-        agg[d.name] = {"n": len(files), "tot": tot, "nonstd": sorted(nonstd),
-                       "worst": worst}
+                if "worst" not in c or w < c["worst"]:
+                    c["worst"] = w
+            if r.get("peptide_bond") and len(examples.setdefault(key, [])) < 3:
+                examples[key].append(f"{f.parent.name}/{f.stem}: "
+                                     + "; ".join(r["peptide_bond"][:2]))
 
-    print(f"peptide chain {a.chain} · peptide bond accepted "
-          f"{PEPTIDE_BOND[0]}-{PEPTIDE_BOND[1]} A · clash floor {CLASH} A\n")
-    hdr = f"{'arm':<14}{'files':>6}" + "".join(f"{k.split('_')[0][:8]:>10}" for k in KEYS)
-    print(hdr + f"{'worst clash':>13}  non-standard")
-    for name, v in agg.items():
-        row = f"{name:<14}{v['n']:>6}"
+    print(f"\npeptide = shortest chain · peptide bond accepted "
+          f"{PEPTIDE_BOND[0]}-{PEPTIDE_BOND[1]} A (ideal 1.329) · "
+          f"clash floor {CLASH} A")
+    print("cell = violating files / files in that cell\n")
+    hdr = f"{'arm':<14}{'class':<16}{'files':>6}"
+    # Full key names, abbreviated only where unambiguous. k.split("_")[0]
+    # rendered both CA_CA and CA_C as "CA" and N_CA as "N", so a reader could
+    # not tell which bond a column counted -- and the 20/20 column was read as
+    # N-CA when it is CA-C. A column nobody can name is worse than no column.
+    SHORT = {"peptide_bond": "C-N", "internal_OXT": "OXT", "CA_CA": "CA-CA",
+             "N_CA": "N-CA", "CA_C": "CA-C", "clash": "clash",
+             "chain_gap": "gap"}
+    hdr += "".join(f"{SHORT.get(k, k):>9}" for k in KEYS)
+    print(hdr + f"{'worst':>8}  non-standard")
+    print("-" * (len(hdr) + 28))
+    for (arm, cls) in sorted(cells):
+        c = cells[(arm, cls)]
+        nfiles = c["files"]
+        row = f"{arm:<14}{cls:<16}{nfiles:>6}"
         for k in KEYS:
-            c = v["tot"].get(k, 0)
-            s = v["tot"].get(k + "_samples", 0)
-            row += f"{(f'{c}/{s}f' if c else '0'):>10}"
-        worst_txt = f"{v['worst']:.2f}" if v["worst"] else "--"
-        row += f"{worst_txt:>13}"
-        row += "  " + (",".join(v["nonstd"]) if v["nonstd"] else "-- all standard")
+            nf = c.get(k + "_files", 0)
+            cell = "{}/{}".format(nf, nfiles) if nf else "0"
+            row += "{:>9}".format(cell)
+        worst = "{:.2f}".format(c["worst"]) if "worst" in c else "--"
+        row += "{:>8}".format(worst)
+        row += "  " + (",".join(sorted(seen_ns[(arm, cls)])) or "-- all standard")
         print(row)
 
-    if a.baseline:
-        std_arms = {k: v for k, v in agg.items() if not v["nonstd"]}
-        mod_arms = {k: v for k, v in agg.items() if v["nonstd"]}
+    # Pooled control.
+    def pool(pred):
+        agg = collections.Counter()
+        for (arm, cls), c in cells.items():
+            if pred(cls):
+                for k, v in c.items():
+                    if k == "worst":
+                        continue
+                    agg[k] += v
+        return agg
 
-        def rate(arms, key):
-            f = sum(v["tot"].get(key + "_samples", 0) for v in arms.values())
-            n = sum(v["n"] for v in arms.values())
-            return (f, n, (f / n if n else 0.0))
+    pho = pool(lambda c: c == "phospho")
+    stdp = pool(lambda c: c == "standard")
+    cry = pool(lambda c: c.startswith("crystal/"))
 
-        print("\n" + "=" * 72)
-        print(" THE CONTROL: standard-residue arms vs modified-residue arms")
-        print("=" * 72)
-        print(f" standard arms: {len(std_arms)}   modified arms: {len(mod_arms)}")
-        for key in ("peptide_bond", "internal_OXT", "clash"):
-            fs, ns, rs = rate(std_arms, key)
-            fm, nm, rm = rate(mod_arms, key)
-            print(f"  {key:<14} standard {fs}/{ns} files ({rs:6.1%})   "
-                  f"modified {fm}/{nm} files ({rm:6.1%})")
-        print("\n If the two columns are comparable, the missing-frame mechanism")
-        print(" explains nothing and the violation finding does not survive.")
+    print("\n" + "=" * 78)
+    print(" THE CONTROL -- phosphorylated vs unmodified peptides, same arms")
+    print("=" * 78)
+    for key in ("peptide_bond", "internal_OXT", "clash", "CA_CA"):
+        line = f"  {key:<14}"
+        for label, agg in (("phospho", pho), ("unmodified", stdp),
+                           ("crystal", cry)):
+            n = agg.get("files", 0)
+            if not n:
+                continue
+            f_ = agg.get(key + "_files", 0)
+            line += f"  {label} {f_}/{n} ({f_/n:5.1%})"
+        print(line)
+    print("\n If the two prediction columns are comparable, these models are")
+    print(" simply loose about backbone geometry and the residue-identity")
+    print(" mechanism explains nothing.")
+
+    if examples:
+        print("\n out-of-range peptide bonds, first few:")
+        for key in sorted(examples):
+            for e in examples[key]:
+                print(f"   [{key[0]}/{key[1]}] {e}")
     return 0
 
 
