@@ -147,6 +147,7 @@ echo "   inputs  : $IN"
 echo "   out     : $OUT"
 echo "   seed    : $SEED   samples: $SAMPLES"
 echo "   sampler : $SAMPLER_PRESET"
+echo "   typing  : ${BOLTZ_PARENT_TYPING:-off}"
 echo "   started : $(date)"
 echo "=============================================================="
 
@@ -176,18 +177,24 @@ for spec in "${CKPTS[@]}"; do
         # scripts/chem_effect_vectors.py refuses to pool arms whose stamps
         # disagree, which is what turns this from a comment into a safeguard.
         python3 - "$dest/PROVENANCE.json" "$SAMPLER_PRESET" "$cname" "$arm" \
-                 "$SEED" "$SAMPLES" <<'PROV'
+                 "$SEED" "$SAMPLES" "${BOLTZ_PARENT_TYPING:-off}" <<'PROV'
 import json, sys
-dest, preset, cname, arm, seed, samples = sys.argv[1:7]
+dest, preset, cname, arm, seed, samples, typing = sys.argv[1:8]
 fives = {
     "predict": dict(rho=8, gamma_0=0.605, gamma_min=1.107,
                     noise_scale=0.901, step_scale=1.638),
     "hydra":   dict(rho=7, gamma_0=0.8, gamma_min=1.0,
                     noise_scale=1.0, step_scale=1.0),
 }[preset]
+# parent_typing belongs in the stamp for exactly the reason the sampler does:
+# off/treatment/sham arms are byte-identical on disk apart from the coordinates,
+# so pooling two of them would look like extra samples of one arm rather than a
+# comparison, and nothing downstream could tell. chem_effect_vectors.py refuses
+# to pool arms whose stamps disagree.
 json.dump({"code_path": "boltz predict CLI", "sampler_preset": preset,
            "diffusion_params": fives, "checkpoint_name": cname, "arm": arm,
            "seed": int(seed), "diffusion_samples": int(samples),
+           "parent_typing": typing,
            "recycling_steps": 3, "sampling_steps": 200},
           open(dest, "w"), indent=2, sort_keys=True)
 PROV
