@@ -22,6 +22,60 @@ is PARAMETER-FREE: it reuses the parent's existing embedding row, adds no
 vocabulary entries and needs no retraining, so it runs on both existing
 checkpoints today.
 
+WHAT THIS PATCH ACTUALLY BUYS, CORRECTED AFTER A LITERATURE CHECK. An earlier
+version of this docstring said the point was to "gain the frame". That is wrong
+for THIS pipeline, and the correction matters enough to state at the top:
+
+  1. RESIDUE IDENTITY (real, and the whole point). res_type stops being UNK, so
+     the trunk embedding knows the residue is serine-like. This is the only
+     mechanism by which the patch can change the trunk's behaviour here.
+  2. OXT PRUNING (real, and a separate effect). The curated atom list drops the
+     free-monomer terminal carboxyl. See below.
+  3. THE FRAME (INERT for us). Boltz's own tokenizer comments the protein frame
+     as "only used for templates" (boltz2.py, standard-residue branch, verified
+     on main), and Boltz-1's confidence/PAE head never reads a frame feature --
+     PAE comes from the pair representation and predicted coordinates. We run
+     TEMPLATE-FREE, so restoring the frame buys nothing. Do not claim it does.
+
+This makes the arm structure a cleaner decomposition than first intended, and
+it is the reason to keep all three arms rather than two:
+
+     off -> sham        OXT pruning + WRONG identity
+     off -> treatment   OXT pruning + RIGHT identity
+     sham -> treatment  IDENTITY ALONE (atom lists identical, OXT pruned in both)
+
+The sham-to-treatment contrast is the clean identity experiment. The
+off-to-anything contrast conflates identity with OXT pruning.
+
+PRIOR ART, WHICH DEMOTES ONE CLAIM AND SHARPENS ANOTHER.
+
+  - The OXT problem is NOT a discovery. chai-lab issue #56 (Sep 2024) reports it
+    for PTR/SEP/TPO/ALY with the same diagnosis -- the CCD entry is a free
+    C-terminal residue -- and chai-lab PR #62, "Remove OXT atom in non-standard
+    residues", merged 2024-09-18, fixed it. Verified both directly. Our finding
+    is that Boltz still ships what Chai fixed 27 months ago. Worth an upstream
+    issue; not a headline.
+  - Boltz-2 ALREADY abandoned per-atom tokenization: boltz2.py carries the
+    comment "# Modified residues in Boltz-2 are tokenized at residue level"
+    (verified on main). So "Boltz tokenizes PTMs per atom" describes Boltz-1
+    only, and any writeup must say so.
+  - What survives, and is stronger for being current: even Boltz-2, having fixed
+    tokenization, still sets res_type = get_unk_token(chain) and frame_mask =
+    False for a modified residue (verified on main). The IDENTITY gap is live in
+    the current release. That is the gap this patch closes, and the upstream
+    patch worth filing is against Boltz-2's residue-level branch.
+
+A PRE-REGISTERED RISK, from Phospho-Tune (bioRxiv 2024.02.29.582580). That
+method is AF2-based and therefore IS parent typing plus a binary phospho mask,
+with no phosphate atoms at all. Its ablation reports that removing the mask made
+the model place the WRONG serine at the phosphosite, and moving the mask two
+positions caused a misalignment. So parent typing without a disambiguating
+signal can produce REGISTER errors in peptides containing several S/T/Y. We keep
+the phosphate atoms, which is a stronger disambiguator than their mask, so this
+is a risk rather than a refutation -- but it is cheap to test and should be
+tested rather than discovered: stratify the phospho records by S/T/Y count and
+compare register error across arms.
+
 **Typing a phosphoserine as a serine is chemically false.** The prediction is
 therefore a DISSOCIATION, not an improvement: backbone geometry should become
 valid while the phosphate's own local chemistry may get worse, because the
