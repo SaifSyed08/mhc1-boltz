@@ -84,8 +84,14 @@ echo "  preflight OK"
 rc_all=0
 for fam in $FAMS; do
     out="runs/mol1/${fam}${OUT_TAG}"
-    if [ -d "$out" ] && [ -n "$(ls -A "$out" 2>/dev/null)" ]; then
-        echo "=== $fam: already has output, skipping ==="
+    # Count STRUCTURES, do not test whether the directory is non-empty. A
+    # failed run writes per-sample reports into $out/ERR, which made the
+    # directory non-empty and so made the next run skip it -- turning one
+    # failure into a permanent, silent one. Job 3666001 skipped the epr family
+    # on nothing but 8 ERR files left by 3665228.
+    have=$(find "$out" -name '*.cif' 2>/dev/null | wc -l | tr -d ' ')
+    if [ "${have:-0}" -gt 0 ]; then
+        echo "=== $fam: $have structure(s) already there, skipping ==="
         continue
     fi
     mkdir -p "$out"
