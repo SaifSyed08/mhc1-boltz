@@ -57,7 +57,28 @@ A register error means each peptide residue sits one slot off, so the pockets re
 
 So the measure responds to the anchor-site signature of a register error, strongly and in the right direction, where confidence (−0.084) and burial (anti-correlated) both fail.
 
-**What this control does and does not prove.** It proves the envelope is sensitive to the geometric consequence of a register shift, using real crystal coordinates rather than a synthetic pose. It does *not* prove the measure flags register errors in model output, because no model output here contains one. That is a test waiting on data, not a gap in the reasoning.
+**What this control does and does not prove.** It proves the envelope is sensitive to the geometric consequence of a register shift, using real crystal coordinates rather than a synthetic pose. On its own it does not prove the measure flags errors the model actually made — which is what the next section now supplies.
+
+## It fires on real model errors, at the record level
+
+The coordinate run (job 3666782, 99 records × 20 samples = 1,980 structures) is the first dataset here large enough to contain genuine model failures. 900 samples across 45 records survive the numbering self-check.
+
+| record median peptide RMSD | records | median envelope |
+| --- | ---: | ---: |
+| 1.0–2.0 Å | 20 | **1.000** |
+| > 2.0 Å | 25 | **0.750** |
+
+**Spearman across the 45 record medians: −0.654.** Pooled over all 900 samples: **−0.626** (H-bond count −0.563). Model confidence on this same task is **−0.084**.
+
+So the envelope is roughly **8× more informative than the model's own confidence**, on real failures, with no ground truth. Good records sit at the ceiling and bad records fall off it.
+
+**And the within-record figure is −0.169**, over the 43 records with ≥3 samples. That gap — −0.654 between records, −0.169 within them — is the same conclusion the shift control reached, from an independent measurement: **this is a gate, not a reranker.** It tells you whether to trust a record's prediction. It does not tell you which of twenty samples to pick.
+
+**The honest limit.** A record at >2 Å is a model error, but not necessarily a *register* error — it could be a bulge, a terminal fray or a mispacked anchor. The control establishes that the envelope is specifically sensitive to register shifts; this section establishes it tracks peptide error at the record level. That the 25 poor records are poor *because of register* is the natural hypothesis and is not yet shown.
+
+## The self-check refused 434 samples, and that mattered
+
+434 of 1,980 samples were rejected because the heavy chain is not canonically numbered. These are not numbering offsets: 6zkx carries Lys7, Glu59, Lys171 and Ala159 where the conserved tyrosines should be, i.e. it is a different protein family (non-classical MHC). Scored anyway, those 434 would have returned near-zero envelopes and manufactured a large, entirely artifactual correlation. This is the single design decision in the measure most worth keeping.
 
 ## The correlation test, and why it came out flat
 
