@@ -204,3 +204,23 @@ uncontroversial, has prior art, and needs no judgement call. Items 1+2 change a
 representation and will attract an argument about whether the unknown token is
 deliberate. Filing item 3 first establishes the chemistry claim with the
 maintainers before the representation argument starts.
+
+## Version verification (local, 2026-12-11)
+
+Checked against a fresh clone of `jwohlwend/boltz` rather than source read in a browser, because this claim is load-bearing and the project's own experiments run on a pinned v1.0.0.
+
+- **Our tree:** tag `v1.0.0`, `drop_leaving_atoms` **absent** — a pre-PR-93 checkout. This is a deliberate pin: the fine-tuning checkpoints and `patches/boltz-v1.0.0-training-path.patch` are built against it, so bumping mid-stream invalidates every checkpoint comparison. It is also why the OXT/CA-C geometry result is a v1.0.0 artifact and is withdrawn.
+- **Current main:** `b1ebfc4`, version **2.2.1**.
+  - Geometric channel **FIXED**: `src/boltz/data/parse/schema.py:852` passes `drop_leaving_atoms=True` unconditionally; line 721 drops any atom whose CCD `leaving_atom` flag is set.
+  - Naming channel **STILL OPEN**: `src/boltz/data/tokenize/boltz2.py:309-311` reads
+
+    ```python
+    # Modified residues in Boltz-2 are tokenized at residue level
+    else:
+        res_type = get_unk_token(chain)
+    ```
+
+    The comment announces the granularity fix and the next line discards the identity.
+  - `const.canonical_tokens` has exactly **21** entries: the 20 standard residues plus `UNK`. No non-standard residue can be named.
+
+**Known limit of the experimental evidence.** Every typing arm in this project ran on patched v1.0.0, a tree carrying *both* defects. Source inspection establishes that identity is still discarded on v2.2.1; it does not establish that the clash effect (24/60 sham vs 0/60 treatment, `RESULT_typing_arms.md`) survives the leaving-atom fix, since it could be an interaction with the leaving atoms rather than identity alone. The **prune arm** is the control for exactly this: dropping the leaving atoms while keeping the residue typed `UNK` reproduces v2.2.1's behaviour inside our pinned tree. If the clash signal persists between prune and treatment, the effect stands on identity alone.
