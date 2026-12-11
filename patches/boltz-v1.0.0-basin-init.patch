@@ -1,0 +1,83 @@
+diff --git a/src/boltz/model/modules/diffusion.py b/src/boltz/model/modules/diffusion.py
+index 7b38c4d..5ba9ebe 100644
+--- a/src/boltz/model/modules/diffusion.py
++++ b/src/boltz/model/modules/diffusion.py
+@@ -4,6 +4,9 @@ from __future__ import annotations
+ 
+ from math import sqrt
+ 
++import os
++
++import numpy as np
+ import torch
+ import torch.nn.functional as F
+ from einops import rearrange
+@@ -29,6 +32,12 @@ from boltz.model.modules.transformers import (
+ )
+ from boltz.model.modules.utils import (
+     LinearNoBias,
++    # LOCAL PATCH (see reports/UPSTREAM_PATCHES.md): diffusion.py:716 calls
++    # center_random_augmentation but never imported it, so the training forward
++    # dies with NameError. The function exists in this module (utils.py:61); only
++    # the import was missing. Training path only -- inference never reaches line
++    # 716, which is why this survived release alongside the other training bugs.
++    center_random_augmentation,
+     compute_random_augmentation,
+     default,
+     log,
+@@ -481,6 +490,55 @@ class AtomDiffusion(Module):
+         # atom position is noise at the beginning
+         init_sigma = sigmas[0]
+         atom_coords = init_sigma * torch.randn(shape, device=self.device)
++
++        # LOCAL PATCH: basin-stability start. Upstream always starts from pure
++        # noise, so sampling can only ever answer "where does this model go from
++        # nowhere". That cannot distinguish a model whose learned landscape has
++        # no minimum at the true structure from one that simply never initialises
++        # near it -- and that distinction is the whole mechanism question for
++        # phosphorylated P6.
++        #
++        # With BOLTZ_INIT_COORDS set to a coords.npz holding `true` in model atom
++        # order (exactly what src/structure_dump.py writes), sampling instead
++        # starts from the CRYSTAL structure noised to sigma = sigmas[k], where
++        # k = round(BOLTZ_INIT_FRAC * (len(sigmas)-1)), and the schedule is
++        # truncated to start at k. FRAC=0 is upstream behaviour at full noise;
++        # FRAC=1 hands the model the answer and barely perturbs it.
++        #
++        # Interpretation: if the true pose decays to the collapsed conformer even
++        # when handed to the model and only lightly noised, the true pose is not
++        # a minimum of the learned landscape. That is a statement about what was
++        # learned, not about the sampler, and unlike a restraint-and-release
++        # experiment it has no applied force whose strength could explain the
++        # result -- so it needs no sham control.
++        _init_path = os.environ.get("BOLTZ_INIT_COORDS", "")
++        if _init_path:
++            _frac = float(os.environ.get("BOLTZ_INIT_FRAC", "0.5"))
++            if not 0.0 <= _frac <= 1.0:
++                raise ValueError(f"BOLTZ_INIT_FRAC must be in [0,1], got {_frac}")
++            _d = np.load(_init_path)
++            if "true" not in _d:
++                raise KeyError(
++                    f"{_init_path} has no 'true' array; keys {list(_d.files)}. "
++                    f"Refusing to guess which array is the crystal.")
++            _ref = torch.as_tensor(_d["true"], dtype=atom_coords.dtype,
++                                   device=self.device)
++            if _ref.shape[0] != shape[1]:
++                raise ValueError(
++                    f"BOLTZ_INIT_COORDS has {_ref.shape[0]} atoms but this batch "
++                    f"has {shape[1]}. These are different records or a different "
++                    f"masking; starting from mismatched coordinates would scramble "
++                    f"the structure and still produce numbers.")
++            _k = int(round(_frac * (len(sigmas) - 1)))
++            _k = max(0, min(_k, len(sigmas) - 2))
++            init_sigma = sigmas[_k]
++            _ref = _ref - _ref.mean(dim=-2, keepdims=True)
++            _ref = _ref[None].expand(shape[0], -1, -1)
++            atom_coords = _ref + init_sigma * torch.randn(shape, device=self.device)
++            sigmas_and_gammas = sigmas_and_gammas[_k:]
++            print(f"[basin] start from {_init_path} frac={_frac} step={_k}/"
++                  f"{len(sigmas)-1} sigma={float(init_sigma):.3f}, "
++                  f"{len(sigmas_and_gammas)} denoising steps remain", flush=True)
+         atom_coords_denoised = None
+         model_cache = {} if self.use_inference_model_cache else None
+ 

@@ -44,14 +44,28 @@ if [ "$_bsrc" = "$(grep -v '^index ' patches/boltz-v1.0.0-training-path.patch ||
 elif [ -f patches/boltz-src-with-typing.expected.diff ] && \
      [ "$_bsrc" = "$(grep -v '^index ' patches/boltz-src-with-typing.expected.diff || true)" ]; then
     _declared="training-path + parent_typing"
+elif [ -f patches/boltz-src-with-basin.expected.diff ] && \
+     [ "$_bsrc" = "$(grep -v '^index ' patches/boltz-src-with-basin.expected.diff || true)" ]; then
+    # THIRD declared state, added 2026-12-11: the typing state plus the
+    # basin-init hunks in diffusion.py (patches/boltz-v1.0.0-basin-init.patch).
+    # That patch is inert unless BOLTZ_INIT_COORDS is set in the environment, so
+    # every run that does not set it behaves exactly as the typing state does --
+    # which is why ordinary eval jobs are allowed to proceed from here rather
+    # than being made to revert it first. Job 3669837 (bon100) and the five
+    # basin jobs all died at this guard before the state was declared.
+    _declared="training-path + parent_typing + basin-init"
 fi
 if [ -z "$_declared" ]; then
     echo "!! boltz-src matches no declared patch state. Sync with:"
     echo "!!   git -C boltz-src checkout -- . && git -C boltz-src apply ../patches/boltz-v1.0.0-training-path.patch"
+    echo "!! and, for the basin-init arm, additionally:"
+    echo "!!   git -C boltz-src apply ../patches/boltz-v1.0.0-basin-init.patch"
     echo "!! and, for the typing arms, additionally:"
     echo "!!   python3 patches/parent_typing.py ."
-    echo "!! If you changed boltz-src on purpose, regenerate the expected diff:"
-    echo "!!   git -C boltz-src diff > patches/boltz-src-with-typing.expected.diff"
+    echo "!! If you changed boltz-src on purpose, declare a NEW state by name:"
+    echo "!!   git -C boltz-src diff > patches/boltz-src-with-<yourstate>.expected.diff"
+    echo "!! then add an elif for it above. Do NOT overwrite an existing"
+    echo "!! expected diff: that silently redefines a state other runs rely on."
     exit 1
 fi
 echo "boltz-src patch state: $_declared"

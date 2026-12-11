@@ -51,6 +51,15 @@ P6 = SER):
   ala4        ALA at 4                    negative control: hydroxyl removed too
   tpo4        TPO at 4                    phosphothreonine at a serine position
 
+Plus the single-position P6 ladder (added 2026-12-11), which is the only set
+here that isolates the position that actually everts in the crystals:
+
+  ala6        ALA at 6                    substitution control at 6
+  asn6        ASN at 6                    ASP's shape without ASP's charge
+  asp6        ASP at 6                    phosphomimetic at 6
+  glu6        GLU at 6                    phosphomimetic at 6, one carbon longer
+  sep6        SEP at 6                    the real chemistry, single site
+
 asp4/glu4 are the informative pair. A phosphomimetic carries the formal charge
 without the phosphate geometry, so if the model responds to sep4 but not to
 asp4/glu4 it is keying on the CCD identity rather than on electrostatics, and if
@@ -95,6 +104,40 @@ ARMS: dict[str, list[tuple[int, str]]] = {
     # Charge control at the second site, to check that position 6 behaves like
     # position 4 rather than being special.
     "asp4_asp6": [(4, "ASP"), (6, "ASP")],
+
+    # ----- SINGLE-POSITION P6 LADDER, added 2026-12-11 -----
+    # Every arm above either modifies P4 alone or modifies 4 and 6 together, so
+    # nothing here isolates P6 -- and P6 is the position that actually everts in
+    # the crystals (burial 0.944 -> 0.109 from 7CIR to 7DYN) and the position no
+    # model reproduces. The P4 arms give the precedent that motivates this:
+    # asp4 vs ala4 moves 3.0x the sampler yardstick (p=0.0039) while sep4 vs
+    # ala4 moves 1.5x (p=0.20). That is the model responding to a NAMED charge
+    # and not to an unnamed phosphate, which is a statement about the embedding
+    # table rather than about physics.
+    #
+    # The ladder walks P6 from no side chain to the real phosphate:
+    #   ala6  side chain deleted        substitution control: bounds how far ANY
+    #                                   change at 6 moves the output, so a null
+    #                                   elsewhere in the ladder is interpretable
+    #   asn6  amide, ~ASP shape, NEUTRAL  isolates SHAPE from CHARGE -- this is
+    #                                   the arm that makes asp6 mean something
+    #   asp6  carboxylate, charged      phosphomimetic: the charge, no phosphate
+    #   glu6  carboxylate, one C longer  reach control on asp6
+    #   sep6  the real phosphoserine     what the deposit actually has
+    # "none" is the SER6 reference arm; it needs no separate entry.
+    #
+    # The prediction that makes this worth running: if asp6/glu6 evert P6 and
+    # sep6 does not, the basin is reachable and the geometry IS in the network --
+    # the bottleneck is then the SEP token specifically, which is a named,
+    # architectural cause with a one-line mitigation anyone can apply. If
+    # nothing in the ladder moves beyond ala6, P6 conditioning is inert at this
+    # position regardless of chemistry, which is a different and also publishable
+    # claim. Either outcome is a result; neither is another negative.
+    "ala6": [(6, "ALA")],
+    "asn6": [(6, "ASN")],
+    "asp6": [(6, "ASP")],
+    "glu6": [(6, "GLU")],
+    "sep6": [(6, "SEP")],
 }
 
 # What each arm's chemistry corresponds to in the deposits, for the analysis
@@ -109,6 +152,14 @@ ARM_DEPOSIT = {
     "tpo4": None,
     "ala4_ala6": None,
     "asp4_asp6": None,
+    # All None, and sep6 deliberately so: 7DYN carries SEP at 4 AND 6, so no
+    # deposit has "SEP at 6 alone" chemistry. Mapping sep6 -> 7dyn would compare
+    # a single-phosphate prediction against a double-phosphate crystal.
+    "ala6": None,
+    "asn6": None,
+    "asp6": None,
+    "glu6": None,
+    "sep6": None,
 }
 
 
