@@ -378,3 +378,79 @@ serine failing to move the output is a special case of a documented property.
    displacement, normalised by within-input sampling spread. Not found elsewhere.
 
 The limitation common to all four is n. It is not rigor.
+
+---
+
+## The nearest competitor, posted 2026-12-01: Soultana et al.
+
+**"Distorted Phosphate Groups in Boltz-2 Predictions: A Benchmark of Four
+Co-Folding Models on Kinase-Rich Phosphoprotein Crystal Structures."**
+Soultana M, Odesanya OI, Gaitho M, Richman G (Omic Inc.). bioRxiv
+**10.64898/2026.11.30.770179**, v1, 2026-12-01, CC-BY.
+
+Found 2026-12-11. bioRxiv returns 403 to automated fetches; metadata and
+abstract confirmed independently through the bioRxiv details API and Europe PMC,
+which agree.
+
+**What they did.** Four co-folding models (Boltz-2, Chai-1, Protenix-v1,
+OpenFold3) over **63 phosphoprotein chains / 93 phosphosites**, kinase-rich,
+from X-ray structures released after 2023-06-01. Chains are predicted
+**in isolation**, and the observable is the **internal geometry of the phosphate
+group**.
+
+**What they report.**
+- Boltz-2 placed a distorted phosphate at **60 of 93** sites in the top-ranked
+  sample; Chai-1 and Protenix-v1 2 each, OpenFold3 none.
+- **Boltz-1 showed no distortions** at the 23 sites where Boltz-2 distorted 19
+  under the same workflow and seed.
+- Every model is >2.0 A off at 15-20% of sites, with no detectable difference
+  between models.
+- pLDDT did not reliably separate distorted from intact phosphates. Low
+  confidence at the phosphorylated residue predicted misplacement in all four
+  models -- **but the same association held for unmodified hydroxyl oxygens.**
+- **Steering potentials increased distortion.**
+- Most chains had close training-period homologues, so the authors caution the
+  rates may not generalise.
+
+### Why this does not scope us out
+
+The overlap with `RESULT_phosphate_placement.md` is real but narrow, and the
+difference is the whole question:
+
+| | Soultana et al. | this project |
+|---|---|---|
+| system | single chains, **no binding partner** | peptide **in the MHC groove** |
+| observable | phosphate's **internal geometry** | **where the residue sits** relative to the groove, and whether the peptide's conformation responds |
+| design | observational benchmark | **interventional** -- phosphomimetic ladder, contact restraints, crystal-basin re-entry |
+| asks why | no | yes: conditioning vs sampling vs confidence ranking |
+
+No peptide-MHC or immunopeptidome structure is in their set, and a chain folded
+alone cannot express the conditioning question at all: there is no groove for a
+phosphate to be buried in or everted from. Their result is that models draw the
+phosphate group wrong; ours is that a model can draw it right and still put it
+in the wrong place.
+
+### Three things to take from it
+
+1. **A sharper framing for us, handed over by a citable source.** Boltz-1's
+   phosphate *geometry* is clean in their benchmark. Our Boltz-1 result is that
+   it fails to move P6. Those are compatible and together they say something
+   better than either alone: **the chemistry is rendered correctly and then
+   ignored contextually.** Worth a slide line, and it needs no hedging because
+   the geometry half is theirs, not ours.
+2. **A published warning against the obvious restraint design.** Steering
+   potentials *increased* phosphate distortion. So a restrained run that drags
+   P6 into the crystal pose must be checked for phosphate **internal** geometry,
+   not only for P6 position -- otherwise "we got the structure" could mean "we
+   got the position with a mangled phosphate". **Action: add a phosphate
+   geometry check (P-O bond lengths, O-P-O angles, and the CB-OG-P-O torsion) to
+   the p6pin scoring, and report it alongside burial.**
+3. **Partial external support for the confidence leg.** Their pLDDT association
+   with misplacement was **not phospho-specific** -- unmodified hydroxyls behaved
+   the same. That is evidence the confidence head is not encoding anything about
+   phosphorylation in particular, which is one third of the
+   conditioning/sampling/ranking dissection, obtained without us having to prove
+   it.
+
+Their own stated limitation -- close training homologues -- is one we have
+already addressed on our records in `RESULT_pretraining_cutoff.md`.
