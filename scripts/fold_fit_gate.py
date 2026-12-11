@@ -70,6 +70,7 @@ print("A correctly folded MHC fits under ~2 A. This is the FRAME, not the peptid
 print("%-34s %-6s %7s %7s %7s" % ("model", "fam", "n", "median", "best"))
 worst = []
 empty = []
+dropped = []
 if args.validate:
     layout = [(a, "", root / a) for a in sorted(p.name for p in root.iterdir() if p.is_dir())]
 else:
@@ -90,8 +91,11 @@ else:
     # the only place the gate should learn their names.
     from protenix_build_inputs import FAMILIES
     FAM_PREFIX = tuple(sorted(FAMILIES))
+    # startswith, not ==: runs/protenix also holds inputs_msa/, which the
+    # exact-match filter missed, so the drop accounting started reporting four
+    # phantom arms built out of input JSONs. An input directory is not an arm.
     subs = sorted(p.name for p in root.iterdir()
-                  if p.is_dir() and p.name != "inputs")
+                  if p.is_dir() and not p.name.startswith("inputs"))
     flat = [a for a in subs if a.startswith(FAM_PREFIX)]
     if flat:
         layout = [(root.name, a, root / a) for a in flat]
@@ -109,12 +113,23 @@ for model, fam, d in layout:
     if True:
         if not d.is_dir(): continue
         vals = []
+        # Three ways a file used to vanish without a trace -- no record in the
+        # selection, too few shared groove CA, any exception at all -- with
+        # nothing asserting that the number scored equals the number submitted.
+        # A partial filename or a changed deposit would then show up only as a
+        # quietly smaller n, in a column nobody is told to check. For a script
+        # whose whole purpose is removing silent passes that will not do, so
+        # every drop is now counted and reported by reason.
+        drops = {"no_record": 0, "short_frame": 0, "error": 0}
+        errs: dict[str, int] = {}
         # Both suffixes: protenix writes mmCIF, our boltz runs write PDB.
         files = sorted(list(d.rglob("*.cif")) + list(d.rglob("*.pdb")))
         for f in files:
             rid = args.record or f.name.split("_")[0]
             key = rid.upper()
-            if key not in sel: continue
+            if key not in sel:
+                drops["no_record"] += 1
+                continue
             try:
                 dep = load_record(rid, sel[key], SD)
                 pr = read_ca(f)
@@ -123,12 +138,19 @@ for model, fam, d in layout:
                 for k, (pos0, resnum) in enumerate(frame):
                     if resnum in pr.get("A", {}):
                         pm.append(pr["A"][resnum]); dm.append(dep["groove_ca"][k])
-                if len(pm) < 150: continue
+                if len(pm) < 150:
+                    drops["short_frame"] += 1
+                    continue
                 pm, dm = np.array(pm), np.array(dm)
                 fit = kabsch_apply(pm, dm, pm)
                 vals.append(float(np.sqrt(((fit - dm) ** 2).sum(1).mean())))
-            except Exception:
+            except Exception as e:
+                drops["error"] += 1
+                k = "%s: %s" % (type(e).__name__, e)
+                errs[k] = errs.get(k, 0) + 1
                 continue
+        if sum(drops.values()):
+            dropped.append((model, fam, len(files), dict(drops), errs))
         if vals:
             med = float(np.median(vals))
             flag = "" if med <= 2.0 else ("  <- SUSPECT" if med <= args.fail_over
@@ -153,6 +175,15 @@ if worst and max(worst) > args.fail_over:
     print("\nGATE FAILED: worst median frame fit %.2f A exceeds %.1f A." % (max(worst), args.fail_over))
     print("The groove was not built. Do not score peptides from this arm.")
     raise SystemExit(1)
+if dropped:
+    print("\nNOT EVERY FILE WAS SCORED. n below is what succeeded, not what was "
+          "submitted:")
+    for model, fam, nf, dr, errs in dropped:
+        print("  %s/%s: %d file(s) found, dropped %s"
+              % (model, fam, nf,
+                 ", ".join("%d %s" % (v, k) for k, v in dr.items() if v)))
+        for k, v in sorted(errs.items(), key=lambda kv: -kv[1])[:3]:
+            print("      x%d  %s" % (v, k[:110]))
 if empty:
     print("\n%d arm(s) produced no scorable structure: %s."
           % (len(empty), ", ".join("%s/%s" % (m, f) for m, f, _ in empty)))

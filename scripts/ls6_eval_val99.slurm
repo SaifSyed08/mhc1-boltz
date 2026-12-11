@@ -28,7 +28,14 @@
 set -uo pipefail
 REPO="$WORK/mhc1-boltz"
 cd "$REPO"
-export CONFIG=../configs/mhc1_eval_ls6_val99.yaml
+# EVAL_CONFIG picks a different eval config, for arms that differ in something
+# a command-line override cannot reach. train.py:110 merges overrides with a
+# plain OmegaConf.merge and no hydra grammar, so a LIST element -- such as
+# data.datasets[0].target_dir -- cannot be addressed from EVAL_EXTRA at all: the
+# dotlist key `datasets.0` becomes a DictConfig and the merge raises
+# "Cannot merge DictConfig with ListConfig". Jobs 3667759-61 all died that way.
+export CONFIG="${EVAL_CONFIG:-../configs/mhc1_eval_ls6_val99.yaml}"
+echo "   CONFIG=$CONFIG"
 
 CKPTS=(
   "pretrained:$REPO/data/assets/boltz1_conf.ckpt"
