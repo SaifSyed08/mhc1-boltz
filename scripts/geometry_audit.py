@@ -139,18 +139,39 @@ def read_cif_chains(path: pathlib.Path):
     model_seen = None
     bad_rows = 0
 
+    # mmCIF loop VALUES MAY CONTINUE ON THE NEXT LINE. Upstream's writer
+    # wraps long atom records: in one truth.cif the field-count histogram is
+    # {19: 2410, 18: 662, 1: 662, 17: 108, 2: 108} -- every short line is
+    # paired with a continuation carrying exactly the missing fields. So a row
+    # is assembled by consuming tokens until the header's width is reached,
+    # not by assuming one line is one row.
+    #
+    # Getting this wrong is costly and quiet. Treating each line as a row and
+    # skipping the short ones (`len(f) < len(cols): continue`) silently dropped
+    # 770 of 3,180 atoms, 24%, all side chains -- so an audit over these files
+    # ran on three quarters of the structure with nothing to say so. Treating
+    # a short line as malformed instead is just as wrong in the other
+    # direction. I first read this as an upstream writer defect; it is not,
+    # it is legal mmCIF that the reader has to honour.
+    width = len(cols)
+    records: list[list[str]] = []
+    buf: list[str] = []
+    overlong = 0
     for row in rows:
-        f = split_cif_row(row)
-        if len(f) != len(cols):
-            # A row that does not match the header is never silently skipped:
-            # a quoted value containing whitespace used to make the row LONGER
-            # than the header, which passed a `len(f) < len(cols)` guard while
-            # shifting every column after it.
-            bad_rows += 1
-            continue
+        buf.extend(split_cif_row(row))
+        while len(buf) >= width:
+            records.append(buf[:width])
+            buf = buf[width:]
+    if buf:
+        # A trailing partial record cannot be completed; count it rather than
+        # pad it, because padding would invent coordinates.
+        overlong += 1
+    bad_rows = overlong
+
+    for f in records:
         if alt_key is not None and f[alt_key] not in (".", "?", "A"):
             continue
-        if model_key is not None:
+        if model_key is not None and model_key < len(f):
             # Keep one model. Without this, a multi-model file mixes
             # coordinates from different models inside a single residue,
             # because later rows overwrite earlier ones per atom name.
@@ -190,8 +211,8 @@ def read_cif_chains(path: pathlib.Path):
         d[num][1][name] = xyz
 
     if bad_rows:
-        print(f"  !! {path.name}: {bad_rows} atom row(s) did not match the "
-              f"_atom_site header and were skipped")
+        print(f"  !! {path.name}: {bad_rows} trailing field(s) left over after "
+              f"assembling {len(records)} atom records -- file is truncated")
     return {ch: [(n, d[n][0], d[n][1]) for n in order[ch]] for ch, d in chains.items()}
 
 

@@ -1,0 +1,80 @@
+# Anchor-pocket envelope as a truth-free register signal: calibrated, not yet validated
+
+**Status: the instrument works and is calibrated. The claim that it detects register error is NOT established.** One small measurement was encouraging and two attempts to replicate it failed. Do not present this as a result. Presented here because the calibration is reusable and the failure is informative.
+
+Code: `scripts/anchor_ledger.py` (the measure), `scripts/register_signal.py` (the test against truth).
+
+---
+
+## Why this was worth trying
+
+Register error — the peptide seated one position along the groove — is the failure mode nothing in this project can currently detect without the answer, and we have measured that twice over:
+
+- **Model confidence is useless for it.** Within-record Spearman against groove RMSD is **−0.084** for predicted lDDT and **+0.072** for the groove. The model cannot order its own samples.
+- **Global interface scores fail by construction.** A shifted peptide is still inside the groove, so it buries the same surface. 8d5q sample2 sits at 2.32 Å, 3.2× its siblings, and has the *highest* buried fraction and the *most* contacts of the three (`RESULT_interface_rerank.md`). This disposes of ipTM, pDockQ, VoroMQA and GNN rescorers in one stroke — they are all global.
+
+Class I MHC clamps the peptide by its **termini**, through a hydrogen-bond network conserved across alleles. Those contacts are position-locked to the peptide's ends, so a one-residue shift moves them ~3.5 Å even though burial and fold are unchanged. That is the exact complement of the BSA failure, which is why it was worth a day.
+
+A literature sweep found no source using anchor-pocket occupancy as a reference-free pMHC quality signal. Nerli & Sgourakis pick registers with mean peptide-core pLDDT (ρ = 0.55/0.42 against true peptide RMSD) — i.e. confidence, moderately. CORE Score (2026) shows ensemble agreement beats confidence (AUC 0.866 vs 0.757) on small molecules and says peptide extension "remains to be evaluated."
+
+## What the calibration found, and it changed the method
+
+Measured on **9 deposited crystals** (the epr validation truth set, chains A1/C1), per canonical pair:
+
+| pair | n | median | min | max | within 3.5 Å |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Tyr159 → P1 carbonyl O | 9 | 2.63 | 2.51 | 2.69 | **9/9** |
+| Thr143 → C-term carboxylate | 9 | 2.78 | 2.63 | 4.72 | 7/9 |
+| Tyr171 → N-term amine | 9 | 2.79 | 2.69 | 3.03 | **9/9** |
+| Tyr84 → C-term carboxylate | 9 | 2.92 | 2.50 | 3.40 | **9/9** |
+| Tyr7 → N-term amine | 9 | 2.97 | 2.81 | 3.09 | **9/9** |
+| Tyr59 → N-term amine | 9 | 4.36 | 4.20 | 4.73 | **0/9** |
+| Lys146 → C-term carboxylate | 9 | 4.65 | 2.74 | 6.40 | 2/9 |
+| Glu63 → N-term amine | 4 | 4.96 | 4.62 | 5.19 | **0/9** |
+
+Two things fall out, and both were initially wrong in my design:
+
+**1. Counting hydrogen bonds is the wrong instrument.** Three of the eight pairs are not direct bonds in crystals and never reach 3.5 Å. Tyr59 and Glu63 bridge the peptide's N-terminal amine *through an ordered water*, so a water-free predicted structure cannot satisfy them and scoring them as broken penalises every pose equally — no signal, only a lower ceiling.
+
+**2. But those pairs are still informative.** Tyr59's range is **0.53 Å wide across nine independent crystals**. That is not noise, it is a position with a reproducible value. So the measure became an **envelope** — does each distance land where crystals put it — rather than a bond count. A register shift leaves all eight envelopes at once, Tyr59's included. Crystals score 1.000 by construction, which is the calibration passing, not a result.
+
+**Glu63 is polymorphic** (Glu in HLA-A\*02, Asn in B\*27 and others): 5 of 10 deposits carry Asn63. Treating that as a numbering failure discarded half the calibration set. Conserved positions (the five tyrosines) now gate usability; polymorphic ones leave the denominator so alleles stay comparable.
+
+## The signal test, and why it does not hold up
+
+`register_signal.py` superposes each sample on the α1/α2 CA (groove, residues 1–180) and measures peptide RMSD — aligning on the groove rather than the peptide, because a peptide-aligned RMSD hides exactly the rigid shift we are hunting.
+
+| run | n samples | envelope ρ | H-bond ρ | within-record envelope ρ |
+| --- | ---: | ---: | ---: | ---: |
+| `epr_pre_a` | 27 | −0.248 | −0.113 | **−0.693** (5 records) |
+| `epr_ft_a` (independent predictions) | 27 | **undefined** | −0.489 | — |
+| `conf_fam2` (held-out family) | 9 | −0.137 | **+0.297** | +0.000 (1 record) |
+
+Negative is the useful direction. The −0.693 is 8× confidence's −0.084 and was the reason to keep going. It does not survive:
+
+- On `epr_ft_a` the envelope has **zero variance** — every sample scores the same, so Spearman is undefined and the measure carries no information at that checkpoint.
+- On the **held-out family** there is nothing: −0.137 pooled, +0.000 within-record, and the H-bond count runs the *wrong way* at +0.297.
+- The H-bond count's sign flips across runs (−0.489, −0.113, +0.297), which is what no signal looks like.
+- `epr_pre_b` reproduced `epr_pre_a` to three decimals because the two runs are **byte-identical** (same md5 for `coords.npz` and `sample0.cif`). They are not replicas. So the −0.693 is **one** measurement from 9 records, 5 of them usable — not two.
+
+No committed report cites `epr_pre_b`, so nothing needs retracting.
+
+The −0.693 is therefore a single small-sample result that failed to replicate twice. The most likely benign explanation is that these runs have too little register error to rank: peptide RMSD spans 1.01–3.06 Å, and a true one-residue shift is ~3.5 Å, so the test set may contain almost no register errors and be measuring noise around good poses. That is a reason the test was weak, not evidence the measure works.
+
+## What would settle it
+
+1. **Construct register errors deliberately.** Shift a peptide by one position in the groove and verify the envelope leaves its range while BSA and confidence do not. This makes the positive class exist instead of hoping for it, and it is cheap — no GPU.
+2. **More samples per record.** 3 is too few for a within-record correlation; 20 is the standard here.
+3. **Hold out the calibration.** The envelope is currently calibrated on these records' own truth files. That cannot leak which *sample* is better, but a clean test should recalibrate on disjoint deposits.
+
+## Incidental finding, and it matters for earlier work
+
+The mmCIF reader was silently dropping **770 of 3,180 atoms (24%, all side chains)** in every truth file. mmCIF loop values may continue on the next line, and upstream's writer wraps long atom records: the field-count histogram for one truth file is `{19: 2410, 18: 662, 1: 662, 17: 108, 2: 108}` — every short line paired with a continuation carrying exactly the missing fields. The old `len(f) < len(cols): continue` rule discarded all of them without a word.
+
+I first read this as an upstream writer defect. **It is not** — it is legal mmCIF the reader has to honour. Fixed by assembling records from the token stream against the header width rather than assuming one line is one row; all 3,180 atoms now recover.
+
+Any analysis that used this reader on `.cif` files ran on three quarters of the structure. `RESULT_geometry_n20.md` is unaffected: it reads PDB files through a different path, and its table reproduces cell for cell after the fix.
+
+## Also verified in passing
+
+`7sih`'s peptide residue 6 (ILE) is declared in the sequence loop with **no ATOM records** — genuinely unresolved in the deposit, not a reader artifact. The `chain_gap` handling that stops this counting as a 3.84 Å peptide bond on a crystal is correct.
