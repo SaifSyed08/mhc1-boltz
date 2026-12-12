@@ -64,6 +64,9 @@ Exact permutation, two-sided, full enumeration of all 184,756 splits; Holm over
 the ten tests actually read.
 
 All arms **seed 202**, n=10 each. Holm over the ten tests actually read.
+**Every contrast below has since been replicated at seed 303** — see
+"Replication" at the end: every significant effect is significant at both
+seeds, every null is null at both, and no arm mean moves by more than 0.11 Å.
 
 | contrast | ΔP (Å) | exact p | Holm |
 |---|---:|---:|---:|
@@ -90,44 +93,48 @@ the independent check that the right baseline is finally being used.
 2.874 → 1.659 Å, Holm p = 1.08e-04, **95% bootstrap CI on the percentage
 [31%, 54%]**. Quote it as **42% [31–54]**, never as "42%".
 
-**And the mean describes no sample.** `v2`'s sd is 0.487 Å against `wide`'s
-0.152. The reason is that `v2`'s samples differ in whether they complied with
-the Arg62 demand at all, and the position error follows almost
-deterministically — `corr(pos_P, realized O3P–Arg62 NH1) = +0.981` in `v2`.
-The realized distances, sorted:
+**And the mean describes no sample — but the clean two-mode story I first
+wrote here did not replicate, so here is the version that did.** `v2`'s sd is
+0.487 Å against `wide`'s 0.152. Seed 202 looked cleanly bimodal in how far
+each sample got toward the Arg62 demand; seed 303 is a smooth continuum:
 
 ```
-v2    O3P–62NH1:  2.036 | 4.249 4.636 4.723 4.814 4.950 5.040 | 6.714 6.760 6.851
-wide  O3P–62NH1:  6.571 6.699 6.750 6.805 6.805 6.816 6.833 6.840 6.844 6.844
-free  O3P–62NH1:  5.228 5.252 5.411 5.436 5.453 5.759 6.024 6.278 6.970 7.122
+window demanded:   2.2 -- 3.2
+v2  (seed 202):    2.036 | 4.249 4.636 4.723 4.814 4.950 5.040 | 6.714 6.760 6.851
+v2  (seed 303):    4.788 4.846 4.943 5.438 5.809 6.191 6.318 6.334 6.627 6.768
+wide (seed 202):   6.571 6.699 6.750 6.805 6.805 6.816 6.833 6.840 6.844 6.844
+free (seed 202):   5.228 5.252 5.411 5.436 5.453 5.759 6.024 6.278 6.970 7.122
 ```
 
-Seven `v2` samples moved toward the demand; **three sat at 6.7–6.9 Å, i.e.
-further out than the unrestrained arm.** Splitting there: engaged (n=7) mean
-pos_P **1.415 Å** (51% of the error removed), ignored (n=3) **2.229 Å** (22%,
-in the range of `free`, `null` and `sham`). So the honest form of the headline
-is **a hit rate plus an effect size**: the demand lands in 7 of 10 draws, and
-when it lands it removes about half the error.
+At seed 202 the gap is at 5.04/6.71 and the split is 7/3; at seed 303 there is
+no gap and the same 6.0 Å cut gives 5/5. `corr(pos_P, realized distance)` is
++0.981 at 202 but +0.683 at 303. **So the "7 of 10 engage" framing was a
+one-seed artifact and I am withdrawing it** — it was in this file for about
+twenty minutes, on the strength of seed 202 alone, before 3673605 read out.
 
-Two caveats that keep this descriptive:
+What replicates, and it is a sharper claim than the mixture:
 
-- The 7/3 split is **post hoc**, chosen from a gap I found after looking, and
-  it is not even the largest gap — that is 2.21 Å, between 2.036 and 4.249, so
-  the partition is not unique. No p-value is quoted on it and none should be.
-- **The correlation is partly definitional.** `pos_P` measures distance from
-  the crystal's phosphorus, and the crystal puts that phosphorus 3.33 Å from
-  Arg62 NH1 — so a prediction nearer Arg62 NH1 is nearer the answer almost by
-  construction. The same correlation is **+0.879 in the unrestrained arm**,
-  which no restraint can explain. What is genuinely specific to `v2` is the
-  **heterogeneity**: sd of that distance is 1.378 Å in `v2` against 0.083 in
-  `wide` and 0.659 in `free`.
+1. **The restraint is essentially never satisfied.** The window is 2.2–3.2 Å.
+   Across both seeds, **1 of 20 samples** reached it (2.036 Å); the other 19
+   sit at 4.2–6.9 Å, i.e. 1–4 Å outside the demand. And yet the phosphate still
+   moves 1.08–1.22 Å closer to the deposit, p=1.08e-05 at both seeds.
+2. **The heterogeneity is real and specific to a satisfiable-looking demand.**
+   sd of the realized distance is 1.378 (202) and 0.716 (303) in `v2`, against
+   **0.083 and 0.104** in `wide` — a 7–17× ratio. `wide`'s demand is
+   unviolatable so every sample "complies" identically; `v2`'s is a real ask
+   and lands differently in every draw.
+3. **The correlation is partly definitional**, which is why I will not lean on
+   it. `pos_P` measures distance from the crystal's phosphorus, and the crystal
+   puts that phosphorus 3.33 Å from Arg62 NH1, so a prediction nearer Arg62 NH1
+   is nearer the answer close to by construction. The same correlation is
+   **+0.879 in the unrestrained arm**, which no restraint can explain.
 
-The lever this identifies — raise the compliance rate (more steps, more
-samples, or select on the realized distance, which is observable without the
-answer) — is testable and is the obvious next move. Whether 7/10 replicates is
-what seed 303 settles. This is the first intervention in this
-project that moves the phosphate toward the deposit by more than noise and
-survives correction.
+Together with the floor finding below — no `free` or `null` pose came within a
+factor of 2.4 of the 2.0 Å floor — point 1 is the mechanism: **this channel
+improves the answer without its demand being met.** That is what additive
+learned conditioning looks like, and it is not what the restraint's wording
+implies. It also means "how often is the restraint satisfied" is the wrong
+question to ask of it.
 
 ### 2. It is the CONTENT of the demand, not its presence
 
@@ -290,6 +297,37 @@ family, so the *choice* is held out but the *value* only partly — the two
 families sit 0.69 Å apart, which is why the window is wide; and both families
 happen to carry ARG at position 62, so this is not yet a rule for an allele
 that does not.
+
+## Replication at an independent seed
+
+Job 3673605, seed 303, `use_msa=true`, `N_msa 12424` verified in the log before
+scoring, n=10 per arm, all five arms in one job. Nothing was changed but the
+seed. **This is the first time this project has shown a restraint result to be
+seed-robust rather than merely seed-labelled.**
+
+| arm | seed 202 | seed 303 | Δ |
+|---|---:|---:|---:|
+| `g63_free` | 2.874 ± 0.409 | 2.849 ± 0.272 | 0.025 |
+| `g63_tri_v2_null` | 2.745 ± 0.342 | 2.781 ± 0.288 | 0.036 |
+| `g63_tri_v2_sham` | 2.437 ± 0.257 | 2.460 ± 0.205 | 0.023 |
+| `g63_tri_v2_wide` | 1.924 ± 0.152 | 1.901 ± 0.129 | 0.023 |
+| `g63_tri_v2` | 1.659 ± 0.487 | 1.771 ± 0.513 | 0.112 |
+
+| contrast | seed 202 | seed 303 | verdict |
+|---|---|---|---|
+| `v2` − `free` — **the headline** | −1.215, p=1.08e-05 | −1.079, p=1.08e-05 | **replicates** |
+| `wide` − `null` — `min_distance` | −0.821, p=1.08e-05 | −0.880, p=1.08e-05 | **replicates** |
+| `v2` − `sham` — **CONTENT** | −0.778, p=3.46e-04 | −0.689, p=5.41e-05 | **replicates** |
+| `v2` − `wide` | −0.265, p=0.134 | −0.131, p=0.567 | n.s. at both |
+| `null` − `free` — presence | −0.129, p=0.471 | −0.068, p=0.611 | n.s. at both |
+
+**Headline: 42.3% of the error removed at seed 202, 37.9% at seed 303** — so
+quote it as **about 40%**, or 38–42% across the two seeds, which sits inside
+the [31–54] bootstrap interval from seed 202 alone.
+
+The one thing that did **not** replicate is the two-mode compliance structure
+discussed in §1, which was visible at seed 202 and absent at seed 303. It is
+withdrawn there.
 
 ## Reproduce
 
