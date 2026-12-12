@@ -54,6 +54,19 @@ elif [ -f patches/boltz-src-with-basin.expected.diff ] && \
     # than being made to revert it first. Job 3669837 (bon100) and the five
     # basin jobs all died at this guard before the state was declared.
     _declared="training-path + parent_typing + basin-init"
+elif [ -f patches/boltz-src-with-leaving.expected.diff ] && \
+     [ "$_bsrc" = "$(grep -v '^index ' patches/boltz-src-with-leaving.expected.diff || true)" ]; then
+    # FOURTH declared state, added 2026-12-12: the basin state plus upstream's
+    # leaving-atom fix in schema.py (patches/drop_leaving_atoms.py, cherry-picked
+    # from upstream 700826c / PR #349, which landed after our v1.0.0 tag).
+    # Inert unless BOLTZ_DROP_LEAVING_ATOMS=1 is set, so every run that does not
+    # set it behaves exactly as the basin state does -- hence ordinary jobs
+    # proceed from here rather than being made to revert it.
+    # NOTE the parse cache: this patch acts at parse time and main.py skips
+    # parsing when <out_dir>/processed/manifest.json already covers the ids, so
+    # a run that flips the flag against a reused out_dir silently reuses the old
+    # 11-atom SEP. Use a fresh out_dir and verify the atom count in the output.
+    _declared="training-path + parent_typing + basin-init + drop-leaving"
 fi
 if [ -z "$_declared" ]; then
     echo "!! boltz-src matches no declared patch state. Sync with:"

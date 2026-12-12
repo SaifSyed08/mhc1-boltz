@@ -37,14 +37,40 @@ still an open item. This patch removes ONLY the chemically wrong atoms. It does
 not retype anything and it does not touch tokenisation -- the SEP keeps its
 per-atom tokens.
 
-ENV-GATED AND DEFAULT OFF: `BOLTZ_DROP_LEAVING_ATOMS=1` turns it on. Default off
-so that every existing baseline keeps reproducing; a harness default is an input
-I chose, including the ones I never typed.
+ENV-GATED AND DEFAULT OFF: `BOLTZ_DROP_LEAVING_ATOMS=1` turns it on -- that
+exact string, because `bool()` of any non-empty value would make `=0` enable it.
+Default off so every existing baseline keeps reproducing; a harness default is
+an input I chose, including the ones I never typed.
+
+*** USE A FRESH out_dir WHENEVER YOU FLIP THIS FLAG. ***
+This patch acts at PARSE time, and parsing is CACHED: `boltz-src/src/boltz/
+main.py:352-369` skips it entirely when `<out_dir>/processed/manifest.json`
+already covers the input ids, logging "All examples in data are processed". So
+running with the flag on against a reused out_dir silently reuses the OLD
+11-atom SEP while the log says the flag is set -- a wrong number with no error,
+which is this project's single most repeated failure. Either use a new out_dir
+or delete `<out_dir>/processed/` first, and verify the SEP atom count in the
+output rather than trusting the flag.
 
 APPLIED ONLY AT THE POLYMER CALL SITE. parse_ccd_residue has three callers: the
 non-standard-residue branch of parse_polymer (correct -- a mid-chain residue has
 polymerised), and two ligand paths (wrong -- a free ligand keeps its leaving
 atoms). Passing the flag at all three would corrupt ligand parsing.
+
+ESTABLISHED BY AUDIT 2026-12-12, so that nobody re-derives it:
+  * `leaving_atom` is type **bool** on all 43,222 cached CCD entries with zero
+    atoms lacking it, so `int()` cannot throw and the `.get(..., 0)` default is
+    right. Upstream's bare `GetProp` would KeyError on a differently built CCD.
+  * `RemoveHs` already strips H2 and HXT upstream of this, so in practice only
+    OXT is dropped: **SEP 11->10, TPO 12->11, PTR 17->16** heavy atoms.
+  * `is_standard` stays False and the residue `type` is unchanged, so per-atom
+    tokenisation is PRESERVED; the token count simply falls by one per residue.
+  * Bonds and all four constraint helpers already gate on `in idx_map`, and the
+    max bond/constraint index stays in range after the drop.
+  * With `BOLTZ_PARENT_TYPING=prune|treatment` the output is **byte-identical**
+    with this flag on or off -- the two patches compose as a strict no-op. So
+    this patch is what gives "OXT removed WITHOUT retyping", which `prune`
+    cannot do, and that is the only configuration in which it changes anything.
 
 Usage:  python3 patches/drop_leaving_atoms.py <repo-root>
 Idempotent; refuses rather than double-applying.
@@ -98,9 +124,13 @@ CALL_NEW = """        if res_corrected not in ref_res:
                 name=res_corrected,
                 ref_mol=ref_mol,
                 res_idx=res_idx,
-                # env-gated so existing baselines keep reproducing
-                drop_leaving_atoms=bool(
-                    os.environ.get("BOLTZ_DROP_LEAVING_ATOMS")),
+                # env-gated so existing baselines keep reproducing.
+                # `== "1"` and NOT bool(): bool() of any non-empty string is
+                # True, so BOLTZ_DROP_LEAVING_ATOMS=0 would silently ENABLE
+                # this and a run meant as a baseline would get 10-atom SEP.
+                # Every other gate in this tree uses == "1" or a default string.
+                drop_leaving_atoms=(
+                    os.environ.get("BOLTZ_DROP_LEAVING_ATOMS") == "1"),
             )"""
 
 
@@ -132,9 +162,17 @@ def main(root: str) -> int:
     p.write_text(s)
     print(f"applied to {p}")
     print("  BOLTZ_DROP_LEAVING_ATOMS=1 to enable (default OFF)")
-    print("  now register the state:")
+    print("  now register the state -- BOTH steps, or every job exits 1 at")
+    print("  the patch-state guard while you believe it is declared:")
     print("    git -C boltz-src diff > "
           "patches/boltz-src-with-leaving.expected.diff")
+    print("    # then add this branch to scripts/ls6_unfrozen.slurm after the")
+    print("    # basin-init one (the guard has no branch for this file yet):")
+    print('    #   elif [ -f patches/boltz-src-with-leaving.expected.diff ] && \\')
+    print('    #        [ "$_bsrc" = "$(grep -v \'^index \' '
+          'patches/boltz-src-with-leaving.expected.diff || true)" ]; then')
+    print('    #       _declared="training-path + parent_typing + basin-init '
+          '+ drop-leaving"')
     return 0
 
 
