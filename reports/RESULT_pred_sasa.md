@@ -1,3 +1,26 @@
+# BANNER 2026-12-12 — THE 7CIS ROWS ARE INVALID; THE 7DYN RESULT STANDS
+
+**Every 7CIS number in this file is withdrawn.** 7CIS's P6 burial figure is
+**register-shifted by +1**, so 0.309 is a different residue, not P6
+(`RESULT_epr_p6_burial.md:14`, `RESULT_p6_burial_predicted_engines.md:135-139`,
+`RESULT_p6_per_deposit.md:33`).
+
+This matters most where the file uses it as a **validation**: ":45-46" reads
+"7CIS's truth is 0.309 and its prediction is 0.336, both inside 0.03", and
+control 1 (:19) cites "7CIS 0.309" as evidence the pipeline reproduces the
+crystal. **A pipeline agreeing with itself on the wrong residue is not a
+validation.** Half of "the model gets the two phosphorylated structures almost
+exactly right" rests on that row; what survives is the single record 7DYN
+(truth 0.109, prediction 0.114).
+
+**Not withdrawn:** the 7DYN and 7CIQ/7CIR rows, the atom-order reconstruction
+check, and the finding that the engines place P6 as one default conformer. The
+magnitude figures remain subject to the separate self-occlusion problem (see
+STATUS), which is why only the *direction* of the exposure bias is quoted
+elsewhere. Full conflict map: `INDEX_CONFLICTS.md` B2 and (b)3.
+
+---
+
 # What the model does with P6: one default conformer, measured
 
 Computed 2026-12-07. `scripts/pred_sasa.py`, predicted coordinates from the LS6

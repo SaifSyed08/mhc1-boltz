@@ -184,9 +184,18 @@ denominator could be doing work. (Checked by audit, 2026-12-11.)
 
 **Still not addressed.** Whether burial is the right observable in general. A
 contact census is more robust where it is available: MHC/b2m heavy atoms within
-8 A of P6's side chain, with nearest approach, is **7CIQ 91 atoms / 4.45 A,
-7CIR 108 / 3.57 A, 7DYN 10 / 6.34 A**. That is a count and a distance, immune to
-both the denominator objection and the B-factor objection. It also bounds the
-attribution problem above: the P4-only change moves P6's neighbourhood by 17
-atoms (91->108) while P6 phosphorylation moves it by 98 (108->10), so on this
-metric the P6-specific effect is ~6x the remote effect.
+8 A of P6's side chain, with nearest approach, is **7CIQ 91 / 4.45 A, 7CIR 108 /
+3.57 A, 7DYN 10 / 6.34 A**. That is a count and a distance, immune to both the
+denominator objection and the B-factor objection.
+
+**CORRECTED: 91 / 108 / 10 are PAIR counts, not atoms.** Each is the number of
+(MHC atom, P6 side-chain atom) pairs within 8 A, so an MHC atom near two P6
+atoms is counted twice. The **unique MHC/b2m atoms** are **52 / 67 / 6**. The
+sentence above should read "pairs", not "atoms".
+
+This changes the attribution ratio. On pairs the P4-only change moves P6's
+neighbourhood by 17 (91->108) against 98 for P6 phosphorylation (108->10), which
+is the ~6x originally quoted. **On unique atoms it is 15 (52->67) against 61
+(67->6), i.e. 4.1x.** Quote **4.1x**: the unique-atom count is the one that
+means what the sentence claims. The qualitative conclusion -- the P6-specific
+effect dominates the remote effect by several fold -- is unchanged.
