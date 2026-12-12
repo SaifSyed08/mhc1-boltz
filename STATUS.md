@@ -1,9 +1,8 @@
 # STATUS — read this first, before any work
 
-**Rules.** Hard cap **120 lines**. If an edit would exceed it, delete something;
-never append past it. State only — no evidence, no tables, no derivations; each
-line points at the report holding the detail. `reports/INDEX.md` indexes all 74
-documents. Update in the same commit as the change it describes.
+**Rules.** Hard cap **120 lines** — if an edit would exceed it, delete something.
+State only: no evidence, no derivations; each line points at its report.
+`reports/INDEX.md` indexes all 74. Update in the commit that changes the thing.
 
 Last updated 2026-12-11, after an independent audit voided two results.
 
@@ -18,9 +17,9 @@ beat rather than a like-for-like). `GOAL.md`
 **Now: 0.728 Å held-out 69, 0.744 Å all 99. Not met.**
 
 Secondary goal the work has drifted toward: explain and fix what the model does
-with modified residues. `GOAL.md` says explicitly *do not let mechanism work
-become the project.* Mechanism work that moves neither the RMSD nor a
-defect-with-a-fix needs a reason.
+with modified residues. `GOAL.md` says *do not let mechanism work become the
+project* — so such work needs a reason if it moves neither the RMSD nor a
+defect-with-a-fix.
 
 ---
 
@@ -40,6 +39,13 @@ defect-with-a-fix needs a reason.
   from its sequence-identical partners, cause unknown, excluded pending
   explanation; and the **SASA leg is still un-audited**.
   `RESULT_epr_ladder_p4.md`
+- **Parent typing moves POSITION too, not just bonds.** 7DYN P4 (crystal 0.528,
+  well determined): error −0.072 `off` → **−0.015** `treatment`, a 79% cut, with
+  the spread 2.5× tighter; ~5.6σ at n=20. `treatment`−`prune` = +0.049 isolates
+  typing with the atom set fixed, so it is **not** scoped to our v1.0.0 pin.
+  Wrong parent is worst. Zero GPU — the structures were already on disk.
+  Caveat: the second site (P6) is flat, and its crystal value is flagged
+  poorly determined (B/meanB 2.71). `RESULT_typing_position.md`
 - **Single-sequence Protenix cannot fold MHC-I** (α1/α2 fit 15–18 Å). Always
   inject real MSAs. `RESULT_protenix_msafree_fails.md`
 - **Burial figure to quote is 0.109, not 0.043.** `RESULT_sasa.md` adjudicates
@@ -67,13 +73,11 @@ defect-with-a-fix needs a reason.
   `RESULT_rigid_group_test.md`
 - **The "3× phosphate internal variance" ratio.** Confounded; matched in-chain
   it is ~1.6×/2.5× and evidences nothing.
-- **`p=8.7e-06`, "28% of magnitude", "Spearman 1.000".** Never existed. ρ=1.000
-  on n=3 has p=0.33.
-- **7CIS as evidence** — register-shifted by +1 in the groove (sequence is
-  unshifted; state it as a groove-slot claim).
-- **"EPR receptor chains differ"** — false; byte-identical across all seven.
-- **Our 7DYN P-atom error (2.3–3.2 Å) is not novel** — it sits at Soultana et
-  al.'s published 2.0 Å misplacement threshold.
+- Also dead: **`p=8.7e-06` / "28% of magnitude" / "Spearman 1.000"** (never
+  existed; ρ=1.000 on n=3 has p=0.33); **7CIS as evidence** (groove register
+  shifted +1 — sequence is *not* shifted, so say groove-slot); **"EPR receptor
+  chains differ"** (byte-identical in all seven); **our 7DYN P-atom error of
+  2.3–3.2 Å as novel** (it sits at Soultana's published 2.0 Å threshold).
 
 ## RUNNING
 
@@ -82,15 +86,16 @@ defect-with-a-fix needs a reason.
 
 ## NEXT, in order
 
-1. **Text fixes, tonight.** Correct `LITERATURE_phospho_prediction.md` (Soultana
-   report misplacement too, and they *did* run steering interventions, so "no
-   interventions" is false). Reconcile `RESULT_epr_p6_samestate.md` and
-   `RESULT_p6_per_deposit.md:71-76`, which now contradict their own files.
-2. **Diagnose 7RZJ** — unexplained 0.97 Å from sequence-identical partners.
-   Confirm P4's six scored atoms are resolved in all six records (resolved
-   masks differ: 10/17/17/8/4), else the cross-record comparison is on unequal
-   atom sets.
+1. **Score the other 8 sequences** in the typing arms (zero GPU); `asp4`/`glu4`
+   carry no phosphate and are a free specificity check. Then audit it.
+2. **7RZJ**: solo runs 3671123/4/5 in flight. MSA and `connections` are both
+   eliminated; batch composition is the last hypothesis. Also confirm P4's six
+   atoms are resolved in all six records (masks differ 10/17/17/8/4).
 3. **Audit the SASA leg** of the EPR ladder — the one part still unchecked.
+4. Reconcile `RESULT_epr_p6_samestate.md` and `RESULT_p6_per_deposit.md:71-76`,
+   which contradict their own corrected numbers; fix the contact census
+   (pair-counts 91/108/10 → unique atoms 52/67/6, so "6×" → **4.1×**) and the
+   B-factor atom set (2.71 is side-chain, not all-SEP).
 4. **Parent typing on the EPR ladder, four arms** (`off`/`treatment`/`sham`→TRP/
    `prune`) via the YAML path; typing acts at parse time only and cannot be
    tested on the eval path. E7P and OSE are free untreated controls.
