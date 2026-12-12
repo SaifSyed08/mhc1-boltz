@@ -242,6 +242,21 @@ at the same pair and token count, −0.369 Å, p=0.027. But the oracle buys
 **another −0.787 Å** (p=3.0e-04) on top of it. The knowledge-based restraint
 recovers roughly a third of what the crystal-derived one does.
 
+**It replicates at an independent seed** (job 3673606, seed 303, `use_msa=true`,
+`N_msa 12424`, n=10) — the first contrast in this project to be shown
+seed-robust rather than merely seed-labelled:
+
+| arm | seed 202 | seed 303 |
+|---|---:|---:|
+| `g63_prior` | 2.446 ± 0.290 | 2.469 ± 0.137 |
+| `g63_prior_sham` | 2.815 ± 0.355 | 2.850 ± 0.265 |
+| **content effect** | **−0.369, p=0.027** | **−0.381, p=0.00067** |
+
+The arm means move by 0.02–0.04 Å between seeds — smaller than the 0.149 Å
+seed effect measured on the unrestrained arm, so the restrained arms are the
+*more* stable ones. Both contrasts are within their own seed and come from a
+single job each, so neither can carry the cross-seed error.
+
 **And it is not prospective.** The Arg62 NH1 contact is a **singleton across
 this family**: P–Arg62 NH1 is 3.334 Å in 7DYN but **6.753 Å in 7CIR** and
 **6.187 Å in 7CIS** — the latter despite sharing 7DYN's di-phosphorylated
