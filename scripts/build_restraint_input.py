@@ -170,6 +170,34 @@ CHI1_MIN, CHI1_MAX = 2.6, 3.05        # covers 2.622-3.048, all six deposits
 # end: reachable, wrong, and it is the direction the model already drifts.
 CHI1_SHAM_MIN, CHI1_SHAM_MAX = 3.3, 3.6
 
+# THE STACK. Six non-redundant family-conserved pairs, every window taken from
+# the range over all six phosphorylated deposits (two peptides, two scaffolds),
+# never from 7DYN alone.
+#
+# WHY THIS EXISTS AND WHY MY OWN CEILING ARGUMENT WAS WRONG. I argued in
+# RESULT_the_error_is_one_rotamer.md that family-transferable pairs could not
+# help, because the model already satisfies every one of them to 0.01-0.30 A --
+# the `wide` vacuity trap. I pre-registered that `g63_invariant` (pep4 OG --
+# Arg62 CZ, already satisfied to 0.296 A) would "buy little or nothing", and
+# committed it before the job read out. **It bought -0.536 A at p=0.0056, the
+# largest single-pair effect in the project**, and -0.424 against its own sham.
+#
+# And it did so while moving the restrained distance AWAY from both the demand
+# and the crystal: free 4.705 -> invariant 3.836, against a demand of 4.3-5.6
+# and a crystal value of 5.001. So the vacuity argument does not apply to this
+# channel at all. A demand the model already satisfies still changes the output,
+# its CONTENT still matters, and geometric satisfaction is not the mechanism.
+# Which means all thirteen held-out conserved pairs are candidates, not dead
+# ends -- this arm tests whether they ADD.
+STACK_PAIRS = [
+    dict(atom1="OG", position2=62,  atom2="CZ",  min_distance=4.3, max_distance=5.6),
+    dict(atom1="CB", position2=62,  atom2="CZ",  min_distance=4.0, max_distance=5.9),
+    dict(atom1="N",  position2=159, atom2="CZ",  min_distance=5.8, max_distance=6.6),
+    dict(atom1="N",  position2=159, atom2="CD1", min_distance=4.9, max_distance=5.6),
+    dict(atom1="C",  position2=66,  atom2="O",   min_distance=5.9, max_distance=8.1),
+    dict(atom1="N",  position2=163, atom2="CG",  min_distance=7.1, max_distance=8.2),
+]
+
 ARMS = {
     # one published contact, one geometric distance, on the phosphorus
     "g63_prior": [dict(atom1="P", position2=62, atom2="NH1",
@@ -199,6 +227,17 @@ ARMS = {
                             min_distance=CHI1_MIN, max_distance=CHI1_MAX),
                        dict(atom1="P", position2=62, atom2="NH1",
                             min_distance=PRIOR_MIN, max_distance=PRIOR_MAX)],
+    # six conserved pairs together
+    "g63_stack6": list(STACK_PAIRS),
+    # the same six pairs, every window shifted +4 A: matched pair count, matched
+    # token count, wrong content. This is the control that matters.
+    "g63_stack6_sham": [dict(d, min_distance=d["min_distance"] + SHAM_SHIFT,
+                             max_distance=d["max_distance"] + SHAM_SHIFT)
+                        for d in STACK_PAIRS],
+    # the stack plus the intra-peptide root-cause pair
+    "g63_stack6_chi1": list(STACK_PAIRS) + [
+        dict(intra=True, atom1="N", atom2="OG",
+             min_distance=CHI1_MIN, max_distance=CHI1_MAX)],
 }
 PEP_POS = 4
 
@@ -371,6 +410,24 @@ def self_test() -> int:
     c2 = build(p, "g63_chi1_prior", ARMS["g63_chi1_prior"])[0]["constraint"]["contact"]
     assert len(c2) == 2, c2
     assert c2[0]["entity2"] == PEP_ENTITY and c2[1]["entity2"] == MHC_ENTITY, c2
+    # the stack and its sham must have the SAME number of pairs, or the
+    # contrast confounds content with token count
+    st6 = build(p, "g63_stack6", ARMS["g63_stack6"])[0]["constraint"]["contact"]
+    sh6 = build(p, "g63_stack6_sham", ARMS["g63_stack6_sham"])[0]["constraint"]["contact"]
+    assert len(st6) == len(sh6) == 6, (len(st6), len(sh6))
+    for a, b in zip(st6, sh6):
+        assert a["atom1"] == b["atom1"] and a["atom2"] == b["atom2"], (a, b)
+        assert a["position2"] == b["position2"], (a, b)
+        assert abs((b["min_distance"] - a["min_distance"]) - SHAM_SHIFT) < 1e-6
+    # every stack window must cover every deposit value measured for that pair
+    MEASURED = {("OG", 62, "CZ"): (4.475, 5.431), ("CB", 62, "CZ"): (4.25, 5.66),
+                ("N", 159, "CZ"): (6.05, 6.39), ("N", 159, "CD1"): (5.11, 5.45),
+                ("C", 66, "O"): (6.13, 7.95), ("N", 163, "CG"): (7.31, 8.04)}
+    for d in STACK_PAIRS:
+        lo, hi = MEASURED[(d["atom1"], d["position2"], d["atom2"])]
+        assert d["min_distance"] <= lo and hi <= d["max_distance"], (d, lo, hi)
+    c3 = build(p, "g63_stack6_chi1", ARMS["g63_stack6_chi1"])[0]["constraint"]["contact"]
+    assert len(c3) == 7 and c3[-1]["entity2"] == PEP_ENTITY, c3
     for k in V2_PAIRS:
         cs = build(p, k, ARMS[k])[0]["constraint"]["contact"]
         assert len(cs) == 1, (k, len(cs))

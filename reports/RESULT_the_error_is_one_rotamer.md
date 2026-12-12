@@ -1,4 +1,19 @@
-# The phosphate error is one rotamer angle, and the pairs that transfer are the ones already satisfied
+# The phosphate error is one rotamer angle — and my own ceiling argument was wrong
+
+> **SECTION 2'S CONCLUSION IS RETRACTED, 2026-12-12, by my own pre-registered
+> test.** I argued that family-transferable pairs could not help because the
+> model already satisfies them, and I pre-registered that `g63_invariant`
+> (`pep4 OG — Arg62 CZ`, already satisfied to 0.296 Å) would "buy little or
+> nothing". I committed that prediction in 978434c *before* the job read out.
+> **It bought −0.536 Å at p=0.0056 — the largest single-pair effect in this
+> project** — and −0.424 Å against its own sham at p=0.010.
+>
+> It did so while moving the restrained distance **away** from both the demand
+> and the crystal: `free` 4.705 → `invariant` 3.836, against a demand of
+> 4.3–5.6 and a crystal value of 5.001. So the vacuity argument does not apply
+> to this channel. The measurements in section 2 stand; the inference from them
+> does not. **All thirteen held-out conserved pairs are candidates, not dead
+> ends** — `g63_stack6` (jobs 3673747/3673748) tests whether they add.
 
 2026-12-12. **Zero GPU.** The most useful thing I have found on this family, and
 it reframes the restraint work: it says what the ceiling on *any*
@@ -31,7 +46,7 @@ about 70°, and OG and P simply inherit it.** (chi1 scatter is quoted as a mean
 only; the per-sample circular spread is large and a circular sd on it would be
 misleading, so it is not quoted — `R` was not checked.)
 
-## 2. The brutal trade-off: transferable pairs are already satisfied
+## 2. Transferable pairs are already satisfied — which turned out NOT to mean they are useless
 
 I searched **all 12,990** (peptide-residue-4 atom × receptor atom ≤ 180) pairs
 present in all six phosphorylated deposits, selected the tightest on the **EPR
@@ -59,17 +74,51 @@ within 0.01–0.30 Å. The only pair it gets badly wrong is the one pair whose
 value is not conserved** (spread 3.42 Å across the family; see
 `RESULT_the_prior_is_state_dependent.md`).
 
-That is a real ceiling, and it is the honest answer to "where does the rest of
-the 58% come from": **not from crystallographic prior knowledge about contacts.**
-The information the model is missing is exactly the information that does not
-transfer between deposits. The 42% is an upper bound not only for this record
-but for any contact-based demand derived from family geometry.
+**I read that as a ceiling, and I was wrong.** The reasoning was: a demand the
+model already meets cannot inform it, so prior knowledge about contacts is
+exhausted. I pre-registered the consequence — `g63_invariant` should buy little
+or nothing — and committed it before the job ran.
 
-This also makes a **pre-registered prediction about `g63_invariant`** (jobs
-3673657/3673658), which is still in the queue: its demand is `pep4 OG — Arg62
-CZ`, and the model already satisfies it to 0.296 Å. **It should buy little or
-nothing.** It was built before this measurement existed. If it produces a large
-improvement, this section is wrong.
+**The result (job 3673657, seed 202, `use_msa=true`, `N_msa 12424`, n=10):**
+
+| arm | demand | P error (Å) | vs `free` | p |
+|---|---|---:|---:|---:|
+| `g63_free_s202` | none | 2.874 | — | — |
+| `g63_invariant_sham` | OG–Arg62 CZ +4 Å | 2.762 | −0.112 | — |
+| **`g63_invariant`** | **OG–Arg62 CZ 4.3–5.6** | **2.338** | **−0.536** | **0.0056** |
+| `g63_prior` | P–Arg62 NH1 3.8–4.3 | 2.446 | −0.428 | 0.021 |
+
+`invariant` − `sham` = **−0.424 Å, p=0.010**, so it is content. And it is the
+**largest single-pair effect measured in this project**, beating the
+deposit-specific `g63_prior`.
+
+Now the part that matters for mechanism. The realized `OG — Arg62 CZ` distance:
+
+| arm | realized | demand | crystal |
+|---|---:|---|---:|
+| `g63_free_s202` | 4.705 | — | 5.001 |
+| `g63_invariant` | **3.836** | 4.3–5.6 | 5.001 |
+| `g63_invariant_sham` | 4.598 | 8.3–9.6 | 5.001 |
+
+**The free arm was already inside the window. The restrained arm left it, and
+moved further from the crystal — and the phosphate got better by 0.54 Å.**
+
+So this channel does not behave like a geometric constraint in any respect:
+it improves the answer without satisfying its demand (§ the 1-of-20 result in
+`RESULT_phosphate_is_controllable.md`), and here while moving *against* it.
+What it responds to is the *content* of the numbers, not their satisfaction.
+
+**Consequence, and it reopens the whole route:** the vacuity precheck is not a
+valid filter for this channel. The thirteen held-out conserved pairs are all
+candidates. `g63_stack6` restrains six non-redundant ones together — every
+window the range over six deposits spanning two peptides and two scaffolds —
+against a sham with matched pair count and matched token count, plus a variant
+that adds the intra-peptide chi1 pair. Jobs **3673747 / 3673748**, seeds 202
+and 303.
+
+**What I will NOT claim:** that effects stack linearly. Single-pair effects are
+−0.43 to −0.54 Å and the three-pair oracle is −1.22 Å, which is sub-additive.
+The stack is a test, not a prediction.
 
 ## 3. The one opening left, and it is intra-peptide
 
