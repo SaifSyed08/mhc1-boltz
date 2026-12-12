@@ -64,6 +64,43 @@ with the phosphate, by alternating optimisation and no crystal information,
 removes **14.2% / 12.0%**. Given blocker 7 this is a verdict on my energy
 function, not on repacking.
 
+## The control the audit asked for: it comes back inconclusive, not supportive
+
+The audit's structural objection was that the causal story rested on an oracle
+graft whose side chains were co-refined with the phosphate. The control that
+needs no oracle: **if the phosphate is misplaced because the arginine is, the
+two errors should covary across independent samples.** Pre-registered
+thresholds (partial r > +0.4, p < 0.05, same sign both seeds), peptide Cα RMSD
+partialled out, `scripts/score_arg62_correlation.py`:
+
+| arm | n | P err | Arg62 tip | raw r | partial r | perm p |
+|---|---:|---:|---:|---:|---:|---:|
+| `g63_free_s202` | 10 | 2.874 | 4.797 | −0.662 | **−0.662** | 0.052 |
+| `g63_free_s303` | 10 | 2.849 | 4.804 | +0.467 | **+0.417** | 0.264 |
+
+**Inconclusive, and explicitly not a refutation.** The seeds disagree in sign
+and neither reaches p < 0.05; at n=10 a two-sided test needs |r| ≈ 0.8 for 80%
+power. The reason is visible in the spreads: **Arg62's error has sd ≤ 0.076 Å
+(range 0.17–0.28) while the P error has sd ≥ 0.272 (range ~1.1)**. A predictor
+that barely varies cannot correlate with an outcome that does. So this test
+cannot see the relationship either way — a failure to reject, never an
+equivalence.
+
+### But the spread itself is the stronger finding
+
+**The model misplaces the Arg62 guanidinium by 4.80 Å with sd ≤ 0.076 Å across
+20 samples and two independent seeds.** That is a *deterministic* systematic
+error, not sampling noise. Consequences:
+
+- **More samples will not help, and neither will another seed.** This is the
+  same wall as 0/200 good poses at P4 and confidence failing to rank: the model
+  is not uncertain about this, it is consistently wrong.
+- It is a **packing** error, since 0.289 Å is reachable on that same backbone.
+- It plausibly underlies the original insensitivity: the groove's key
+  recognition side chain is pinned in one wrong place regardless of the
+  peptide's phosphorylation state. **Plausibly — the correlation test above
+  could not establish it, and I am not claiming it.**
+
 ## Honest conclusion
 
 The phosphate error is **downstream of side-chain packing** — the arginine the
