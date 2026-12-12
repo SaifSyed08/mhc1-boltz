@@ -9,28 +9,25 @@ something. State only, no derivations; each line points at its report.
 Median peptide Cα RMSD **≤ 0.66 Å** with **< 5 records above 2.0 Å**
 (MHC-Fine's published median on *their* test set — a target to beat, not
 like-for-like). **Now: 0.728 Å held-out 69, 0.744 all 99. Not met.** `GOAL.md`
-Secondary: explain and fix modified-residue behaviour — but `GOAL.md` says *do
-not let mechanism work become the project*; it needs a reason if it moves
-neither the RMSD nor a defect-with-a-fix.
+Secondary: fix modified-residue behaviour — but `GOAL.md` says mechanism work
+needs a reason if it moves neither the RMSD nor a defect-with-a-fix.
 
 ## LIVE — claims that currently stand
 
 - **Typing damages placement, cause UNKNOWN.** Potentials ON (n=10): ester fine
-  in every arm (OG–P 1.53–1.71, 0/10 detached) yet `prune` **2.56**/0.609 <
-  `off` 3.05/0.663 < `treatment` 3.45/0.931 < `sham` 4.30/1.823. The 20/20
-  detachment was a `--no_potentials` artefact; the damage is real, unexplained.
-  `RESULT_typing_detaches_phosphate.md` (caveated)
-- **The P4 error is PRIOR REVERSION.** P4 φ off **+24.0° [18.6, 29.3]** (4.6×
-  the 5.26° unmodified median) — and the (φ,ψ) error is **8.9° from parallel**
-  with 7DYN-P4 → canonical ≈(−64,+148), closing **27.5%** of a 140° gap. 7DYN's
-  **P6 is already canonical** (17.6°) and is predicted well. Frame vs side chain
-  are **indistinguishable** (~half each) — "1.59 Å biggest term" was never
-  measured. `RESULT_epr_p4_phi_conserved.md`, `RESULT_p4_backbone_dihedrals.md`
-- **Channel reads `min_distance` ONLY** (`max_distance` weight col bit-exact
-  zero). Dose-response, seed 202: no info **2.745** → wrong by 3.50 Å **2.437** →
-  1.89 Å **1.924** → 0.50 Å **1.659**, monotone, frame-free. **A null restraint
-  (min=0) equals no restraint** (+0.020, p=0.88), so content is the whole effect
-  — and the 404/430 **token confound is empirically inert**.
+  everywhere (OG–P 1.53–1.71, 0/10 detached) yet `prune` **2.56**/0.609 < `off`
+  3.05/0.663 < `treatment` 3.45/0.931 < `sham` 4.30/1.823. The 20/20 detachment
+  was a `--no_potentials` artefact. `RESULT_typing_detaches_phosphate.md`
+- **The model puts P4 in the generic extended-peptide region, not the crystal's
+  kink**; P6 already sits there and is predicted well. Descriptive only — the
+  "prior reversion" mechanism is **RETRACTED** below. P4 φ off **+24.0°** stands.
+- **Restraint CONTENT moves the P4 phosphate**: sham 2.437 vs wide 1.924 within
+  seed 202, exact p=2e-5 (Holm-surviving); v2 vs wide **−0.261 Å** at n=30,
+  stratified p=0.0012, 3/3 seeds same sign. One of the two numbers a user gives
+  is **discarded** (`contact_atom_z_embedder` col1 bit-exact zero); **which one is
+  unresolved** — training hard-codes ch0=0, opposing the "min-only" reading.
+  "Monotone throughout", null-vs-free equivalence and the token-confound claim are
+  **withdrawn** (`free` ran at seed **101**; rerun 3672965).
 - **TRAP: check the varied feature has a nonzero weight before comparing arms.**
 - **P4 cannot be sampled; P6 can.** `prune` **n=200**: P4 median 2.46, **0/200
   < 1.5 Å** (systematic, best-of-N dead); P6 **22/200 < 1.0 Å**; **0/200 good at
@@ -50,14 +47,18 @@ neither the RMSD nor a defect-with-a-fix.
 
 - **Protenix restraints on the *default* ckpt** (real vs sham agree to 0.01–0.27 Å
   with demands 4 Å apart). `RESULT_protenix_constraint_dead.md`
-- **The basin sweep** — init noise ≥ 4.81 Å swamps a ~6.8 Å effect; rebuild on **σ, not f**.
-- **"Chemically perfect phosphate"**; **"3× variance"** (confounded). `RESULT_rigid_group_test.md`
-- **Typing as a POSITION fix**; **charge for Glu63** (ASP→ASN +0.24 vs GLU→GLN −1.14: signs disagree).
-- **RETRACTED "two dihedrals"** (χ2 was a pseudo-torsion through a 4 Å non-bond)
-  and **RETRACTED "triangulation works"** (one restraint named NH2–O2P, crystal
-  5.045 Å, demanded 2.2–3.2; tokens 404/412/430; ladder n.s.). See their banners.
-- **TRAP: a scorer that mins over an atom set cannot verify a restraint that
-  names one atom** — it reported "Arg62 2.70" for a demand on a 5.045 Å pair.
+- **The basin sweep** — init noise ≥4.81 Å swamps a ~6.8 Å effect; rebuild on σ.
+- **"Chemically perfect phosphate"**; **"3× variance"**; **typing as a POSITION
+  fix**; **charge for Glu63** (ASP→ASN +0.24 vs GLU→GLN −1.14: signs disagree).
+- **RETRACTED "two dihedrals"** (χ2 a pseudo-torsion through a 4 Å non-bond);
+  **"triangulation works"** (named NH2–O2P, crystal 5.045 Å; ladder n.s.);
+  **"P4 prior reversion"** (referent = generic PPII, cos 0.998 with it; headline
+  is the null's **median** — cos ≥ 0.988 arises 89.5% of the time, gap-closed
+  0.279 vs claimed 0.275; ψ bimodal R=0.722; fails at P6; pre-Pro total).
+- **TRAPS:** check **R** before any circular mean (my own rule, broken); a
+  referent equal to the background explains nothing — use an **empirical** null,
+  never uniform; a scorer that **mins over an atom set** cannot verify a
+  one-atom restraint (reported "2.70" for a 5.045 Å pair).
 - **`p=8.7e-06`**, **"28% of magnitude"**, **"Spearman 1.000"**; **7CIS as evidence**
   (register +1); **"EPR receptor chains differ"**; **our P error as novel** (= Soultana's 2.0 Å).
 
