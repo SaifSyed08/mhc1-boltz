@@ -92,6 +92,18 @@ or nothing — and committed it before the job ran.
 **largest single-pair effect measured in this project**, beating the
 deposit-specific `g63_prior`.
 
+**It replicates at an independent seed** (job 3673658, `N_msa 12424` verified):
+
+| contrast | seed 202 | seed 303 |
+|---|---|---|
+| `invariant` − `free` | −0.536, p=0.0056 | **−0.545, p=3.2e-05** |
+| `invariant` − `sham` (content) | −0.424, p=0.010 | **−0.503, p=1.1e-05** |
+
+Arm means 2.338 (s202) and 2.304 (s303) — within 0.034 Å. So **a demand built
+entirely from cross-family crystallography removes about 19% of the phosphate
+error, reproducibly, by its content.** No measurement of 7DYN beyond its being
+1 of 6 deposits enters the window.
+
 Now the part that matters for mechanism. The realized `OG — Arg62 CZ` distance:
 
 | arm | realized | demand | crystal |
