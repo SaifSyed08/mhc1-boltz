@@ -67,6 +67,32 @@ for fam in $FAMS; do
     f="runs/protenix/inputs/${fam}${INPUT_SUFFIX}.json"
     [ -s "$f" ] || { echo "!! missing input $f -- run the setup script"; exit 1; }
 done
+
+# USE_MSA DEFAULTS TO false, AND THAT DEFAULT OVERRIDES THE MSA PATHS CARRIED
+# INSIDE THE INPUT JSON. Jobs 3673150/3673152/3673153 (2026-12-12) all ran
+# single-sequence -- N_msa 1 against the published run's 12424 -- and had to be
+# cancelled and their output marked DO_NOT_USE, because
+# reports/RESULT_protenix_msafree_fails.md records that single-sequence Protenix
+# cannot fold MHC-I at all (alpha1/alpha2 15-18 A out). The inputs named their
+# alignments; the flag ignored them; nothing complained.
+#
+# An input that went to the trouble of naming an alignment and a run that
+# declines to use it are almost never both intended, so say so and stop rather
+# than burn an hour proving it again. USE_MSA=false is still reachable
+# deliberately -- it just has to be said twice.
+for fam in $FAMS; do
+    f="runs/protenix/inputs/${fam}${INPUT_SUFFIX}.json"
+    if grep -q 'MsaPath' "$f" && [ "$USE_MSA" != "true" ]; then
+        echo "!! $f names MSA files but USE_MSA=$USE_MSA, which overrides them."
+        echo "!! Every structure would be folded single-sequence. See"
+        echo "!!   reports/RESULT_protenix_msafree_fails.md"
+        echo "!! Pass USE_MSA=true, or PROTENIX_ALLOW_NO_MSA=1 if you really mean"
+        echo "!! to run single-sequence on an input that carries alignments."
+        [ "${PROTENIX_ALLOW_NO_MSA:-}" = "1" ] || exit 1
+        echo "!! PROTENIX_ALLOW_NO_MSA=1 set -- proceeding single-sequence."
+    fi
+done
+echo "  use_msa=$USE_MSA consistent with the inputs"
 # Check the EXACT checkpoint each arm will load, not merely that some directory
 # is non-empty. Compute nodes have no outbound network, so a checkpoint that is
 # missing here cannot be fetched and the arm would die after queueing.
