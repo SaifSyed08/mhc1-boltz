@@ -4,13 +4,16 @@
 framing.** Jobs 3672188 (seed 202) and 3672196 (seeds 303/404/505),
 `protenix_base_constraint_v0.5.0`, 7DYN.
 
-> **What this file claimed, and why it was wrong.** It reported a 0.26 Å effect
-> of restraint *content* "beyond the effect of merely having restraints
-> present", using a `[2.0, 30.0]` arm as the presence-only control. **The
-> checkpoint ignores `max_distance` entirely**, so that arm transmitted
-> `min = 2.0` — content, not silence. **The experiment contained no
-> presence-only control.** Every measurement in the old version reproduced
-> exactly; the interpretation did not survive.
+> **What this file claimed, why it was wrong, and how it was repaired.** It
+> reported a 0.26 Å effect of restraint *content* "beyond the effect of merely
+> having restraints present", using a `[2.0, 30.0]` arm as the presence-only
+> control. **The checkpoint ignores `max_distance` entirely**, so that arm
+> transmitted `min = 2.0` — content, not silence, and the experiment contained no
+> presence-only control at all. Every measurement reproduced exactly; the
+> interpretation did not survive. **A proper null was then run (job 3672277,
+> `min = 0`) and the claim is now supported** — see the resolution section. The
+> window vocabulary, the compliance analysis and both directional readings remain
+> withdrawn.
 
 ## The finding that forced the rewrite
 
@@ -107,14 +110,46 @@ Statistics, with the estimand named:
   unknown**, which is exactly why the dose-response above is the result and the
   mechanism is not.
 
-## Open: the control that was missing
+## RESOLVED: the presence-only control (job 3672277)
 
-**Job 3672277** runs the real presence-only arm — the same three pairs with
-`min_distance = 0`, which embeds to exactly zero (the pad for an unconstrained
-pair is `(0,0)`) while still naming the same residues and so still
-re-tokenizing them. That isolates presence-via-tokenization from transmitted
-content. Until it reads out, **no claim of the form "content beyond presence" is
-supported.**
+The missing arm: the same three pairs with `min_distance = 0`, which embeds to
+exactly zero (the pad for an unconstrained pair is `(0,0)`) while still naming
+the same residues and so still re-tokenizing them. All arms seed 202, n=10:
+
+| arm | transmitted \|min − crystal\| | tokens | P4 P error | pepCα |
+|---|---:|---:|---:|---:|
+| `free` (no restraints) | — | 404 | 2.725 ± 0.196 | 0.597 |
+| **`null`** (min = 0) | — | **430** | **2.745 ± 0.342** | 0.638 |
+| `sham` | 3.502 | 430 | 2.437 ± 0.257 | 0.675 |
+| `wide` | 1.885 | 430 | 1.924 ± 0.152 | 0.544 |
+| `v2` | 0.498 | 430 | **1.659 ± 0.487** | 0.567 |
+
+- **`null` vs `free`: +0.020 Å, p = 0.879.** Statistically identical.
+- `null` vs `wide`: **+0.821 Å, p < 0.0001**.
+- `null` vs `v2`: **+1.086 Å, p < 0.0001**.
+
+**Presence and tokenization alone buy nothing.** A restraint whose scalar embeds
+to zero is indistinguishable from no restraint, even though it names the same
+pairs and re-tokenizes the same three MHC residues. **So the entire effect is
+transmitted content, and "content beyond mere presence" is now demonstrated by
+the control the earlier version lacked.**
+
+Two further things fall out:
+
+- **The 404-vs-430 token confound is empirically inert.** It was a genuine design
+  flaw in the retracted ladder (`RESULT_triangulation_works.md`), but 26 extra
+  tokens move the phosphate by 0.020 Å at p = 0.88. The retraction still stands
+  on its other grounds — a restraint named the wrong atom pair, and the ladder
+  was not significant — but *this* plank of it turns out not to bite. Recorded so
+  the confound is not over-weighted in future designs.
+- **Even a badly wrong bound beats no bound.** `sham` transmits mins of
+  6.2 / 7.97 / 7.99 against crystal 2.70 / 4.47 / 4.49 — wrong by 3.5 Å on
+  average, and in the "too far apart" direction — yet scores 2.437 against the
+  null's 2.745. So the channel extracts something useful from a scalar that is
+  substantially wrong, and the dose-response rides on top of that.
+
+**The ladder, complete:** no information 2.745 → wrong by 3.50 Å gives 2.437 →
+wrong by 1.89 Å gives 1.924 → wrong by 0.50 Å gives 1.659. Monotone throughout.
 
 ## Not claimed
 

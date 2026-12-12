@@ -26,9 +26,11 @@ neither the RMSD nor a defect-with-a-fix.
   **P6 is already canonical** (17.6°) and is predicted well. Frame vs side chain
   are **indistinguishable** (~half each) — "1.59 Å biggest term" was never
   measured. `RESULT_epr_p4_phi_conserved.md`, `RESULT_p4_backbone_dihedrals.md`
-- **Channel reads `min_distance` ONLY** (`max_distance` weight col is bit-exact
-  zero). P4 error monotone in bound error: 0.498/1.885/3.502 → **1.659/1.924/2.437**
-  (seed 202), frame-free. **No presence-only control existed**; 3672277 runs it.
+- **Channel reads `min_distance` ONLY** (`max_distance` weight col bit-exact
+  zero). Dose-response, seed 202: no info **2.745** → wrong by 3.50 Å **2.437** →
+  1.89 Å **1.924** → 0.50 Å **1.659**, monotone, frame-free. **A null restraint
+  (min=0) equals no restraint** (+0.020, p=0.88), so content is the whole effect
+  — and the 404/430 **token confound is empirically inert**.
 - **TRAP: check the varied feature has a nonzero weight before comparing arms.**
 - **P4 cannot be sampled; P6 can.** `prune` **n=200**: P4 median 2.46, **0/200
   < 1.5 Å** (systematic, best-of-N dead); P6 **22/200 < 1.0 Å**; **0/200 good at
@@ -61,11 +63,8 @@ neither the RMSD nor a defect-with-a-fix.
 
 ## RUNNING
 
-- **3672188** corrected triangulation: `v2` (restraints at TRUE crystal values),
-  `v2_sham` (+4 Å), `v2_wide` (presence-only, token-matched), seed 202.
-- **3672192 / 3672193** paired val99: same ckpt, steering OFF vs ON — decides
-  whether 0.728 Å needs a qualifier beside MHC-Fine's 0.66.
-  **Nothing sent to Ernest or Dima.**
+- Nothing. All jobs terminal. Steering-on eval is **impossible** on the hydra
+  path (`RESULT_eval_cannot_steer.md`). **Nothing sent to Ernest or Dima.**
 
 ## NEXT, in order — presentation **Mon 15 Dec**, freeze Sun 20:00
 
