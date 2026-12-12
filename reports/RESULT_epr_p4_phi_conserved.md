@@ -1,3 +1,67 @@
+# RETRACTED 2026-12-12 (same day as the rewrite) — DO NOT PRESENT
+
+An independent audit reproduced **every number in this file to 2 decimal places**
+and refuted the conclusion anyway, on four independent grounds. The arithmetic was
+never the problem.
+
+**1. The "canonical phospho conformation" has no referent of its own — it is
+generic PPII.** (−64.1, +148.2) lies **11.3° from textbook PPII** (−75, +145) and
+**10.3° from the circular mean of all 57 peptide residues** in these 8 structures,
+**84.2%** of which sit within 20° of it. And
+`cos(crystal→canonical, crystal→PPII) = 0.9982`: "toward phospho-canonical" and
+"toward PPII" are the same direction, so **this experiment has zero power to
+separate them.**
+
+**2. The headline IS the median outcome of the null it should have been tested
+against.** Drawing the error direction from the observed peptide-residue
+distribution: **cos ≥ 0.988 occurs in 89.5% of draws**, and the median
+fraction-of-gap-closed is **0.279 — against the 0.275 this file reports as a
+result** (P(frac ≥ 0.275) = 91.2%). Against a *uniform* null it would have been a
+1-in-20 event (p = 0.049); uniform was the wrong null, because from (−131, +25)
+the entire populated β/PPII band lies up-and-right, so almost any non-α error
+scores a high cosine.
+
+**3. The 0.988 is an averaging artefact over a bimodal distribution.** `prune` P4
+ψ over 20 samples has **Mardia sd 46.2°, R = 0.722** — and `scripts/backbone.py`'s
+own docstring says to check R before quoting a circular mean, because "a low R
+means the mean sits where no sample is". Values run −32° to +115° in two clusters
+and the quoted +56.2 sits in the **sparse gap between them**. Per-sample cosines:
+mean **0.638**, min **−0.466**, only **6/20** within 8.9° of parallel and **4/20
+pointing away**. Bootstrap CI on the mean-based cosine **[0.728, 1.000] = 0.4° to
+43.3° from parallel**. "8.9° from parallel" has no precision at n=20. (At n=200 the
+central value is stable — cos 0.987 — but per-sample mean cos is 0.503 with
+25/200 within 8.9°, so the heterogeneity is real, not a small-sample effect.)
+
+**4. The mechanism fails at the only other site available to test it.** P6 crystal
+is 17.6° from canonical and the **P6 prediction is 18.1° from canonical** — the
+model does not pull P6 toward canonical, it moves it sideways:
+`cos(P6 error, P6 crystal→canonical) = 0.353`, i.e. **69.3° off**. This file cited
+P6 as support by conflating "already near canonical and predicted well" with
+"pulled toward canonical". Across the whole peptide only P4 shows alignment, and
+only because P4 is the one position with a large gap (140° vs 7–51° elsewhere).
+
+**5. The pre-proline confound is total, not partial.** In all 7 EPR deposits
+residue 4 is followed by PRO5, **and 7DYN's P6 is also pre-proline** (SEP6–PRO7).
+7DYN's P4 is followed by ARG5. So **all 8 points in or near the canonical cluster
+are pre-proline and the single point outside it is the single non-pre-proline
+phosphosite** — pre-Pro status and canonical-vs-outlier are 100% collinear across
+the entire dataset. No contrast in these data can separate them. (The audit did
+refute the narrower hypothesis that pre-Pro *alone* produces the canonical value:
+the circular mean of all 161 pre-Pro residues here is (−117.5, +137.2), 54.5°
+away.)
+
+**What survives, and is all that may be said:** *the model places 7DYN's P4 in the
+generic extended-peptide region instead of the unusual kink the crystal shows,
+while getting P6 — which already sits in that region — right.* Descriptive, true,
+not a mechanism, and **it says nothing about phosphorylation.**
+
+Independently verified as sound: the sign convention (7DYN α1 helix gives
+(−62.5, −41.7) vs textbook (−63, −42)), and that the P4 kink is real rather than
+poorly modelled (backbone B 32.99 = 1.18× structure mean, occupancy 1.0, no
+altloc).
+
+---
+
 # The P4 error is prior reversion: the model pulls an outlier kink toward canonical
 
 2026-12-12, **rewritten the same day after an independent audit inverted the

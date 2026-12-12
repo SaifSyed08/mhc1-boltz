@@ -1,3 +1,75 @@
+# PARTIAL RETRACTION 2026-12-12 (same day) — the resolution section is NOT USABLE
+
+An independent audit reproduced every measurement here exactly — including all
+three p-values by **full exact enumeration of all 184,756 splits** — and found
+three things that invalidate the conclusions built on them.
+
+**FATAL (bookkeeping, mine): `g63_free` was never run at seed 202.** It ran at
+**seed 101**, job **3671190**, 2026-12-11 20:35 — a day before the other four arms
+(jobs 3672188 / 3672277, seed 202). The resolution table is headed "All arms seed
+202, n=10" and **that is false for the one arm carrying the headline inference**.
+So "null vs free: +0.020, p = 0.879 → presence and tokenization buy nothing" is a
+**cross-seed** comparison, in a report whose own *Not claimed* section says
+contrasts are only quoted within a seed set. It breaks its own rule on its
+load-bearing contrast. It is independently fatal on power: the 95% bootstrap CI
+for null−free is **[−0.217, +0.271]**, which **contains this report's own +0.261 Å
+headline content effect**, and power to detect a true 0.20 Å presence effect is
+**31%**. A non-significant result is not evidence of equivalence — these data
+cannot exclude a presence effect as large as everything attributed to content.
+**Four separate conclusions were drawn from that one underpowered test.**
+`g63_free` at seed 202 is now running as job **3672965**.
+
+**"Monotone throughout" is not supported step by step.** Exact permutation with
+Holm correction over the four rungs: free→null p = 0.879; null→sham **0.044**
+(adj. 0.133); sham→wide **0.00002** (adj. 0.0001); wide→v2 **0.134** (adj. 0.268).
+**Only one rung survives correction** — and it is the middle one. The bottom rung
+and the **top rung (wide→v2, the best arm)** are both noise at n=10. Honest
+phrasing: *one rung established, one marginal, one not.* Likewise **"even a badly
+wrong bound beats no bound" is not presentable**: +0.308 Å, exact p = 0.044, but
+Holm-adjusted **p = 0.13** with a CI lower bound of 0.048.
+
+**The mechanistic framing is NOT established, and the evidence points the other
+way.** The audit traced the *training* path: `contact_distance_mat[contact_mask] =
+torch.tensor([0, max_distance_threshold])` — in training **channel 0 is hard-coded
+0.0 and channel 1 carries the distance**, for atom contacts too (`ContactAtomFeaturizer`
+does not override `generate` or `_sample_contacts`), confirmed by the training
+config (`contact_atom: {max_distance_range: ..., min_distance: -1}`). Since
+`ConstraintEmbedder` **zero-initializes** every Linear, a bit-exact zero column
+means that channel got zero gradient — i.e. was identically zero in training. That
+predicts col0 dead and col1 trained, which is **exactly what the token-level
+embedder shows** and the **opposite** of the atom embedder. So my argument that
+"the mirror asymmetry rules out a transpose misreading" is **inverted**: the token
+embedder is the one consistent with the training code. The atom embedder's trained
+column is, in training semantics, a **max/contact-distance** channel, and this
+source tree feeds the user's `min_distance` into it at inference. Therefore
+*"read as ≥ 2.2"* and *"nothing was ever asked to stay under anything"* are
+unsupported — and the entire "window vocabulary" was retracted on that basis.
+Unresolved: the v0.5.0 training code is not on disk, so either the convention
+changed between training and release, or inference and training disagree.
+
+**What this does not touch.** The empirical ladder is immune, because
+|transmitted − crystal| is the same number whether the scalar is a floor or a
+ceiling. The verified artefact stands: `contact_atom_z_embedder`'s second weight
+column is **bit-exact zero** (col0 L2 5.788846, col1 L2 0.000000), so one of the
+two numbers a user supplies is discarded.
+
+**Presentable, as measured:** restraint **content** changes the P4 phosphate error
+— sham 2.437 vs wide 1.924 within seed 202, exact p = 2e-5, Holm-surviving; and
+v2 vs wide at n=30 across three seeds, −0.261 Å, stratified p = 0.0012, all three
+seeds the same sign — with the caveat that three seeds give no generalizing
+interval.
+
+**Bookkeeping errors also found:** the frame-free row **mixes seed sets** (the
+quoted v2 1.057 / wide 1.197 are the *_pow* arms at seeds 303/404/505; seed-202
+values are **0.936 / 1.085**, ordering intact), the "flat 0.1707–0.1724" fit-rmsd
+range likewise brackets the pow arms and **excludes** actual seed-202 wide
+(0.1667) and v2 (0.1642), and the **pepCα column cannot be reproduced under any
+of five definitions** — evidence the table was assembled from more than one
+computation. Superposition quality is genuinely flat (0.008 Å spread across all
+arms) and the frame-free ordering genuinely holds, null ≈ free included.
+
+---
+
 # The constraint channel reads a lower bound only, and P4 error tracks how wrong it is
 
 2026-12-12, **rewritten the same day after an independent audit invalidated the
