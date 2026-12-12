@@ -1,45 +1,47 @@
 # STATUS — read this first, before any work
 
-**Rules.** Hard cap **120 lines** — if an edit would exceed it, delete
-something. State only, no derivations; each line points at its report.
-`reports/INDEX.md` indexes all 74. Updated **2026-12-12**.
+**Rules.** Hard cap **120 lines** — if an edit would exceed it, delete something.
+State only; each line points at its report. `reports/INDEX.md` indexes all 74.
 
 ## THE GOAL
 
-Median peptide Cα RMSD **≤ 0.66 Å** with **< 5 records above 2.0 Å**
-(MHC-Fine's published median on *their* test set — a target to beat, not
-like-for-like). **Now: 0.728 Å held-out 69, 0.744 all 99. Not met.** `GOAL.md`
-Secondary: fix modified-residue behaviour — but `GOAL.md` says mechanism work
-needs a reason if it moves neither the RMSD nor a defect-with-a-fix.
+Median peptide Cα RMSD **≤ 0.66 Å**, **< 5 records above 2.0 Å** (MHC-Fine's
+published median on *their* set — to beat, not like-for-like). **Now: 0.728
+held-out 69, 0.744 all 99. Not met.** `GOAL.md` Secondary: modified-residue
+behaviour, only if it moves the RMSD or a defect-with-a-fix.
 
 ## LIVE — claims that currently stand
 
-- **Typing damages placement, cause UNKNOWN.** Potentials ON (n=10): ester fine
-  everywhere (OG–P 1.53–1.71, 0/10 detached) yet `prune` **2.56**/0.609 < `off`
-  3.05/0.663 < `treatment` 3.45/0.931 < `sham` 4.30/1.823. The 20/20 detachment
-  was a `--no_potentials` artefact. `RESULT_typing_detaches_phosphate.md`
-- **The model puts P4 in the generic extended-peptide region, not the crystal's
-  kink**; P6 already sits there and is predicted well. Descriptive only — the
-  "prior reversion" mechanism is **RETRACTED** below. P4 φ off **+24.0°** stands.
+- **Typing damages placement, cause UNKNOWN.** Potentials ON (n=10), ester fine
+  everywhere: `prune` **2.56**/0.609 < `off` 3.05/0.663 < `treatment` 3.45/0.931 <
+  `sham` 4.30/1.823. 20/20 detachment was a `--no_potentials` artefact.
+- **Phosphosites are NOT special — POSITION 4 is.** 17 phospho-pMHC-I vs **129
+  ordinary 9-mers**: 142.6° vs **150.5°** from PPII, **p=0.75**; P4 ψ **R=0.345**
+  vs 0.835. `RESULT_phosphosites_not_special.md`
+- **Stock Boltz-1 is NOT prior-dominated there** (58 ordinary 9-mers, frame-free):
+  predicted ψ spread **matches** crystal (R 0.304 vs 0.345), slope **+0.41
+  [0.21,0.60]**, no bias. **7DYN's P4 error is at the population MEDIAN.**
+  Pre-registered verdict **ambiguous → not claimed**. `RESULT_p4_is_a_position_problem.md`
+- **TRAPS: use a position-matched null; never compare one structure to a CI on a
+  population mean; check the varied feature has a nonzero weight.**
 - **Restraint CONTENT moves the P4 phosphate**: sham 2.437 vs wide 1.924 within
   seed 202, exact p=2e-5 (Holm-surviving); v2 vs wide **−0.261 Å** at n=30,
   stratified p=0.0012, 3/3 seeds same sign. One of the two numbers a user gives
   is **discarded** (`contact_atom_z_embedder` col1 bit-exact zero); **which one is
   unresolved** — training hard-codes ch0=0, opposing the "min-only" reading.
   "Monotone throughout", null-vs-free equivalence and the token-confound claim are
-  **withdrawn** (`free` ran at seed **101**; rerun 3672965).
-- **TRAP: check the varied feature has a nonzero weight before comparing arms.**
-- **P4 cannot be sampled; P6 can.** `prune` **n=200**: P4 median 2.46, **0/200
-  < 1.5 Å** (systematic, best-of-N dead); P6 **22/200 < 1.0 Å**; **0/200 good at
-  both**; pepCα median **0.623 Å**. `RESULT_p4_floor_and_conditioning.md` §1
+  **withdrawn**. F3 **RESOLVED** (3672965): within-seed null−free **−0.129,
+  p=0.47, CI [−0.46,+0.20] excludes the +0.261 content effect**, so presence+
+  tokenization buy nothing. Seed effect on `free` alone **+0.149** — n=10 warning.
+- **P4 cannot be sampled; P6 can.** `prune` n=200: P4 median 2.46, **0/200 <1.5 Å**
+  (best-of-N dead); P6 **22/200 <1.0**; **0/200 good at both**; pepCα 0.623.
 - **Best unconditioned config is `prune`**: P4 2.56 / P6 2.00 Å, vs `off` 3.05/3.24 and `treatment` 5.22/7.03.
-- **Confidence cannot rank poses.** A 0.28–4.64 Å spread inside pLDDT 0.007;
-  ρ=−0.32, p≈0.17. Best-of-20 by confidence: 1.66 Å; true best 0.28 Å.
-- **Parent typing fixes peptide-bond geometry** (22/60 → 1/60; wrong parent
-  costs 24/60 clashes). `RESULT_typing_four_arms.md`
-- **EPR ladder (typing OFF).** Seven crystals, one scaffold, chemistry only at
-  P4: **6/6 too exposed** — one-directional bias is the robust claim. Magnitude
-  **void** (self-occlusion); SASA un-audited. `RESULT_epr_ladder_p4.md`
+- **Confidence cannot rank poses.** 0.28–4.64 Å spread inside pLDDT 0.007;
+  ρ=−0.32 p≈0.17. Best-of-20 by confidence 1.66 Å; true best 0.28 Å.
+- **Parent typing fixes peptide-bond geometry** (22/60 → 1/60; wrong parent costs
+  24/60 clashes). `RESULT_typing_four_arms.md`
+- **EPR ladder (typing OFF).** 7 crystals, one scaffold: **6/6 too exposed** —
+  direction is the robust claim; magnitude **void**. `RESULT_epr_ladder_p4.md`
 - **Single-sequence Protenix cannot fold MHC-I** (α1/α2 15–18 Å): inject real
   MSAs. `RESULT_protenix_msafree_fails.md`
 
@@ -59,8 +61,6 @@ needs a reason if it moves neither the RMSD nor a defect-with-a-fix.
   referent equal to the background explains nothing — use an **empirical** null,
   never uniform; a scorer that **mins over an atom set** cannot verify a
   one-atom restraint (reported "2.70" for a 5.045 Å pair).
-- **`p=8.7e-06`**, **"28% of magnitude"**, **"Spearman 1.000"**; **7CIS as evidence**
-  (register +1); **"EPR receptor chains differ"**; **our P error as novel** (= Soultana's 2.0 Å).
 
 ## RUNNING
 
