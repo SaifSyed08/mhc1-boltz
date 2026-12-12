@@ -1,3 +1,43 @@
+# RETRACTED 2026-12-12 — DO NOT PRESENT. See RESULT_typing_detaches_phosphate.md
+
+**An independent audit refuted two of the three load-bearing conclusions, and I
+reproduced both refutations myself before accepting them.**
+
+1. **There is no ester torsion to report.** Parent typing does not rotate chi2 by
+   86 deg; it **detaches the phosphate**. OG-P measures **3.970 +- 0.044 A**
+   (`treatment`) and **4.195 +- 0.226 A** (`sham`) against a crystal **1.601 A**,
+   in **20/20** structures. Every "chi2" number for those arms is a pseudo-torsion
+   through a 4 A non-bond. This also contradicts this report's own claim that
+   typing "fixes bonds 22/60 -> 1/60": it *breaks* the OG-P bond at both
+   phosphoserines in every sample.
+2. **"The backbone is never the problem" is false, and chi1 is not the whole
+   error.** Setting chi1 AND chi2 to their exact crystal values leaves 1.82 A of
+   prune's 2.56 A phosphate error -- 71% survives. The P4 backbone *frame
+   orientation* contributes ~1.59 A; Ca distance (0.44 A) is blind to it. And the
+   arithmetic was wrong: P lies only **1.56 A** from the CA-CB axis, so 37.1 deg
+   sweeps **0.99 A**, not "roughly 3 A" -- overstated threefold.
+3. **The P4/P6 parallel is a mixture artefact.** P6 chi1 is trimodal (R=0.41);
+   within the crystal's own rotamer well the error is **+15.7 deg (n=11)**, not
+   +39.3. Nine of twenty samples are rotamer *flips*, a different failure mode.
+   The heading "the modified residues are the only badly-rotated ones" is also
+   false: position 1 has a median |chi1 error| of 92.5 deg, larger than either SEP.
+4. **The code was not in this commit**, though the report said it was. Now
+   committed as `scripts/dihedrals.py`, with the OG-P bond gate that would have
+   prevented finding 1.
+
+**What survives**, verified independently: P4 chi1 in `prune` is **+37.1 +- 14.1
+deg**, unimodal, all 20 samples in the crystal's well (R=0.970) -- solid but worth
+only ~0.7 A of 2.56 A; the Ca and phosphate-error columns; and the single-factor
+causal result that the **identity token alone detaches the phosphate**, which is
+a better finding than the one this report tried to tell.
+
+The "4.1 deg median at unmodified positions" was also selection by outcome: the
+undisclosed six were {2,3,5,8,9,10}, including position 5 at sd 56 deg while
+excluding position 7 at sd 15 deg. Honest values are **5.8 deg** (all eight) or
+**8.4 deg** (pooled per-sample). The contrast survives in substance, not at 4.1.
+
+---
+
 # The phosphopeptide placement error is two dihedrals, and we broke one of them
 
 2026-12-11. **Zero GPU for the decomposition** — measured on structures already
