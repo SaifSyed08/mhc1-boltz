@@ -1,3 +1,14 @@
+> **REASONING CORRECTED, same day — see `RESULT_the_metric_artifact.md`.**
+> The conclusion that 7DYN's P4 is unremarkable survives, but the argument given
+> here is wrong: it rests on **ψ** (31.2° vs a population median of 29.0°) while
+> the quantity this project actually quotes for 7DYN is the **phosphorus atom**
+> error. The like-for-like comparison is distal-atom to distal-atom, and on that
+> basis 7DYN sits at the **60th percentile** of ordinary P4 distal errors
+> (2.359 Å against a median of 2.154 Å, n=58). Separately, 7DYN's P4 **Cα error
+> is 0.481 Å against an ordinary median of 0.813 Å** — better, not typical. The
+> spread, slope and bias sections below are backbone-only and frame-free and are
+> unaffected.
+
 # P4 is a position problem, not a phosphate problem — and stock Boltz-1 is better at it than we assumed
 
 2026-12-12. **Stock Boltz-1** (`boltz1_conf.ckpt`, not our fine-tune), 58 ordinary
