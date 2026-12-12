@@ -414,21 +414,56 @@ group**.
 
 ### Why this does not scope us out
 
-The overlap with `RESULT_phosphate_placement.md` is real but narrow, and the
-difference is the whole question:
+> **CORRECTED 2026-12-11, twice over. The original version of this section
+> overstated our position on both axes, and the corrected margin is narrower.**
+>
+> **(1) They report misplacement, not only internal geometry.** Verified via the
+> bioRxiv details API and Europe PMC (`resultType=core`): *"each model misplaced
+> the phosphate by more than 2.0 [A] at 15% to 20% of sites"*, across all four
+> models, *"(differences between models not detectable)"*. So **positional
+> accuracy is published**, with a threshold and a rate. The claim "ours is where
+> it sits, theirs is how it is drawn" was false.
+>
+> **(2) They did run interventions.** Seeded runs *and* steering-potential runs
+> (52 groups distorted). "Observational benchmark" is wrong as written. The
+> accurate statement: their only intervention is **sampling-time steering**;
+> they vary no binding partner and no conditioning variable.
+>
+> **Consequence for our own numbers:** the Boltz-1 7DYN P-atom error of
+> **2.3-3.2 A** sits squarely at their 2.0 A misplacement threshold. That record
+> is an *instance of their published phenomenon*, not a new one, and must not be
+> presented as novel.
+
+The overlap with `RESULT_phosphate_placement.md` is real, and narrower than this
+file first claimed:
 
 | | Soultana et al. | this project |
 |---|---|---|
 | system | single chains, **no binding partner** | peptide **in the MHC groove** |
-| observable | phosphate's **internal geometry** | **where the residue sits** relative to the groove, and whether the peptide's conformation responds |
-| design | observational benchmark | **interventional** -- phosphomimetic ladder, contact restraints, crystal-basin re-entry |
-| asks why | no | yes: conditioning vs sampling vs confidence ranking |
+| observable | internal geometry **and** position (>2.0 A at 15-20% of 93 sites) | position **relative to the groove**: burial and eversion, and whether the peptide's conformation responds to the chemistry |
+| design | benchmark + **sampling-time steering** | **conditioning** interventions -- chemistry ladder, parent typing, contact restraints, basin re-entry |
+| varies the binding partner | no -- there is none | yes |
+| asks why | partly | yes: conditioning vs sampling vs confidence ranking |
+| Boltz-1 positional accuracy | **not reported** (Boltz-1 appears only for distortion, 0/23 sites) | measured |
 
-No peptide-MHC or immunopeptidome structure is in their set, and a chain folded
-alone cannot express the conditioning question at all: there is no groove for a
-phosphate to be buried in or everted from. Their result is that models draw the
-phosphate group wrong; ours is that a model can draw it right and still put it
-in the wrong place.
+**What is genuinely left to us, after the correction:**
+
+1. **The bound/groove context.** They fold chains in isolation, so burial and
+   eversion are not observables they can compute at all. Whether a phosphate's
+   *groove* position responds to its chemistry cannot be asked in their design.
+2. **Boltz-1 specifically.** Their misplacement figures are Boltz-2, Chai-1,
+   Protenix-v1 and OpenFold3; Boltz-1 appears only for distortion (none of 23
+   sites). **Boltz-1's positional accuracy is unreported.** That gap is ours.
+3. **Conditioning rather than sampling.** Chemistry ladder, parent typing,
+   restraints, basin re-entry, and the conditioning / sampling / ranking split.
+   Steering potentials are sampling-time; none of ours are.
+4. **pMHC as a system**, absent from their set -- and the EPR ladder
+   (`RESULT_epr_ladder_p4.md`) is a *matched* design they have no analogue of:
+   one byte-identical receptor, one 9-mer scaffold, four chemistries at a single
+   site, with within-chemistry crystal replicates.
+
+**Keep their caveat attached, because it also protects us:** 54 of their 63
+chains had a close training-period homologue, so their rates may not generalise.
 
 ### Three things to take from it
 
