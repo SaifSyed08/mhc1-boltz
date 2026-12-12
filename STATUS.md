@@ -104,12 +104,10 @@ defect-with-a-fix.
 ## TRAPS — each has already cost a run
 
 - **Grep the reports before quoting a number or choosing a config.** n=5
-  underpowered, `USE_MSA=false` fatal, best-of-100 already done — all three
-  repeated anyway in one day.
-- **A flat negative means check the index.** EPR's modification is at P4;
-  position 6 is SER throughout, so the default returns a convincing null. Index
-  PTM scaffolds by `seqid`, never by position in a filtered list — an
-  `is_amino_acid` filter silently drops E7P/OSE and shifts everything by one.
+  underpowered, `USE_MSA=false` fatal, best-of-100 done — all three repeated.
+- **A flat negative means check the index.** EPR's modification is at P4, not 6.
+  Index PTM scaffolds by `seqid`, never by position in a filtered list — an
+  `is_amino_acid` filter drops E7P/OSE and shifts everything by one.
 - **"COMPLETED" ≠ did the work.** A 1-second job printed *"already done,
   skipping"*. Verify outputs, not exit states.
 - **A channel that changes the output is not one that works.** Different outputs
