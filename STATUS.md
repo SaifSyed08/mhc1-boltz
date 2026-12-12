@@ -39,10 +39,10 @@ behaviour, only if it moves the RMSD or is a defect-with-a-fix.
   its own sham **−0.369 (p=0.027) and −0.381 (p=6.7e-4)**. Oracle still buys
   another −0.787. **But the pair is a singleton** — see DEAD.
 - **A pair that IS conserved across families: `pep4 OG — Arg62 CZ`.** Spread
-  **0.94 Å** over 4 independent deposits (7DYN 5.001, 7CIR 5.431, 7CIS 5.106,
-  EPR 4.48–4.51) vs **3.42 Å** for P–Arg62 NH1. EPR is a different peptide,
-  family and scaffold, so the pair CHOICE is held out (value only partly — the
-  families sit 0.69 Å apart). `g63_invariant` (4.3–5.5) tests it: 3673657/8.
+  **0.94 Å** over 4 deposits (7DYN 5.001, 7CIR 5.431, 7CIS 5.106, EPR
+  4.48–4.51) vs **3.42 Å** for P–Arg62 NH1. EPR is a different peptide, family
+  and scaffold, so the pair CHOICE is held out (value only partly: the families
+  sit 0.69 Å apart). `g63_invariant` (4.3–5.5) tests it: 3673657/8.
 - **The restraint's own anchors are ~3 Å wrong** and it does not move them.
   Groove-180 fits **0.171 Å**; Arg62 side chain 3.16–3.26 (mean, CB…NH2),
   guanidinium alone **~5.1**, moves 0.027 Å `free`→`v2`. Glu163 ~1.6, Glu63
@@ -74,8 +74,8 @@ behaviour, only if it moves the RMSD or is a defect-with-a-fix.
   is 0.95 BY CONSTRUCTION** (3-vector ⇒ |cos| uniform on [0,1]), so +0.91 is
   below chance. Isotropic 30-dim 0.355 too lenient by half (matched 0.52–0.58).
   **Pre-register the projection vs a matched-residual null.**
-- **Confidence cannot rank poses.** 0.28–4.64 Å inside pLDDT 0.007; ρ=−0.32.
-  With `prune` n=200 giving 0/200 good at P4, best-of-N is dead twice over.
+- **Confidence cannot rank poses**; 0.28–4.64 Å inside pLDDT 0.007, ρ=−0.32.
+  With 0/200 good at P4, best-of-N is dead twice over.
 - **Parent typing fixes peptide-bond geometry** (22/60→1/60; wrong parent
   24/60) but **collapses the SEP's 10 tokens to 1** under `treatment`/`sham`,
   so identity and side-chain representation cannot be varied independently.
@@ -95,7 +95,7 @@ swamped by init noise; phosphomimetics dead at both sites.
 - **3673657/3673658** `g63_invariant`(+sham), the cross-family conserved pair,
   seeds 202/303 — **the first genuinely prospective demand**.
 - **3673665** single-pair decomposition (`g63_pair_arg62`/`_glu63`/`_glu163`),
-  seed 202 — decides which anchor carries the effect. Watcher armed on all.
+  s202 — which anchor carries the effect. Watcher armed on all five jobs.
 - Steering-on eval **impossible** on the hydra path
   (`RESULT_eval_cannot_steer.md`). **Nothing sent to Ernest or Dima.**
 
@@ -105,14 +105,13 @@ swamped by init noise; phosphomimetics dead at both sites.
    invariant arm decides whether there is a *method*; the pair arms decide what
    to anchor to; the OXT arms decide whether the P6 signal is real. All
    audited, submitted, watched. Nothing else blocks them.
-2. **THE TALK, 2–3 slides.** Candidates, strongest first: (a) `v2`−`sham`
-   — content at matched tokenization, replicated, Holm-20 clean; (b) the P6
-   chemistry result if the OXT control clears it; (c) the channel works
-   *without its demand being met*. Do NOT lead with the ~40%: it is an upper
-   bound on one record with a crystal-derived demand.
+2. **THE TALK, 2–3 slides.** Strongest first: (a) `v2`−`sham`, content at
+   matched tokenization, replicated, Holm-20 clean; (b) the P6 chemistry result
+   *if* the OXT control clears it; (c) the channel works without its demand
+   being met. Do NOT lead with the ~40% — upper bound, one record.
 3. **Predictions for the 7 EPR records** — per-record φ error, not just 7DYN.
-   Map geometrically via `true` (verify bijective at ~0 Å) or run `boltz
-   predict` with its own inputs. **The only route to a multi-record MODEL claim.**
+   Map via `true` (verify bijective at ~0 Å) or run `boltz predict` with its
+   own inputs. **The only route to a multi-record MODEL claim.**
 4. **Why typing costs placement with the ester intact** (`prune` 2.56 vs
    `treatment` 3.45). Rescore the EPR ladder batch-free. Reconcile LS6 with
    origin (**50 behind**).
