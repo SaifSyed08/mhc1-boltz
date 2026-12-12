@@ -12,38 +12,37 @@ behaviour, only if it moves the RMSD or a defect-with-a-fix.
 
 ## LIVE — claims that currently stand
 
-- **Typing damages placement, cause UNKNOWN.** Potentials ON (n=10), ester fine
-  everywhere: `prune` **2.56**/0.609 < `off` 3.05/0.663 < `treatment` 3.45/0.931 <
-  `sham` 4.30/1.823. 20/20 detachment was a `--no_potentials` artefact.
-- **Phosphosites are NOT special — POSITION 4 is.** 17 phospho-pMHC-I vs **129
-  ordinary 9-mers**: 142.6° vs **150.5°** from PPII, **p=0.75**; P4 ψ **R=0.345**
-  vs 0.835. `RESULT_phosphosites_not_special.md`
-- **Stock Boltz-1 is NOT prior-dominated there** (58 ordinary 9-mers, frame-free):
-  predicted ψ spread **matches** crystal (R 0.304 vs 0.345), slope **+0.41
-  [0.21,0.60]**, no bias. **7DYN's P4 error is at the population MEDIAN.**
-  Pre-registered verdict **ambiguous → not claimed**. `RESULT_p4_is_a_position_problem.md`
-- **TRAPS: use a position-matched null; never compare one structure to a CI on a
-  population mean; check the varied feature has a nonzero weight.**
-- **Restraint CONTENT moves the P4 phosphate**: sham 2.437 vs wide 1.924 within
-  seed 202, exact p=2e-5 (Holm-surviving); v2 vs wide **−0.261 Å** at n=30,
-  stratified p=0.0012, 3/3 seeds same sign. One of the two numbers a user gives
-  is **discarded** (`contact_atom_z_embedder` col1 bit-exact zero); **which one is
-  unresolved** — training hard-codes ch0=0, opposing the "min-only" reading.
-  "Monotone throughout", null-vs-free equivalence and the token-confound claim are
-  **withdrawn**. F3 **RESOLVED** (3672965): within-seed null−free **−0.129,
-  p=0.47, CI [−0.46,+0.20] excludes the +0.261 content effect**, so presence+
-  tokenization buy nothing. Seed effect on `free` alone **+0.149** — n=10 warning.
+- **Typing damages placement, cause UNKNOWN.** Potentials ON (n=10): `prune`
+  **2.56**/0.609 < `off` 3.05/0.663 < `treatment` 3.45/0.931 < `sham` 4.30/1.823.
+- **Phosphosites are NOT special — POSITION 4 is.** 17 phospho vs 129 ordinary
+  9-mers: 142.6° vs 150.5° from PPII, p=0.75. `RESULT_phosphosites_not_special.md`
+- **Stock Boltz-1 is NOT prior-dominated there** (58 ordinary 9-mers): ψ spread
+  matches crystal, slope +0.41 [0.21,0.60]; 7DYN's P4 error is at the population
+  MEDIAN. Pre-registered verdict **ambiguous**. `RESULT_p4_is_a_position_problem.md`
+- **THE PHOSPHATE IS CONTROLLABLE, and CONTENT does it.** Position metric,
+  groove-180, 7DYN, seed 202, n=10/arm: P error `free` **2.725** → `v2`
+  **1.659 Å** (exact p=1.08e-5, **Holm 9.7e-5**) = **39% of the error removed**.
+  `v2`−`sham` **−0.778 Å, Holm 0.0028** at matched pairs and token count;
+  `null`−`free` **+0.020, p=0.88** (presence buys nothing). Peptide Cα −0.170,
+  p=0.34 — pose not wrecked. **`v2`−`wide` −0.265, p=0.134: the right number is
+  NOT shown to beat any small min.** `RESULT_phosphate_is_controllable.md`
+- **The inference path reads `min_distance`.** `wide` vs `null` differ in nothing
+  but min (2.0 vs 0.0; max 30.0 both) and differ **0.821 Å, p=1.08e-5**. Max-only
+  predicts them identical, so max-only is refuted *at inference*; the training-code
+  argument for max-only concerned training and v0.5.0's training code is off disk.
+- **UPPER BOUND, NOT A METHOD** — the demand was the crystal's own distance.
+  Prospective arms (`g63_prior`: Arg62 per Zhao et al., ideal-geometry 3.8–4.3 Å,
+  +0.47 Å off the true 3.334) running as 3673152/3673153.
 - **P4 cannot be sampled; P6 can.** `prune` n=200: P4 median 2.46, **0/200 <1.5 Å**
-  (best-of-N dead); P6 **22/200 <1.0**; **0/200 good at both**; pepCα 0.623.
-- **Best unconditioned config is `prune`**: P4 2.56 / P6 2.00 Å, vs `off` 3.05/3.24 and `treatment` 5.22/7.03.
-- **Confidence cannot rank poses.** 0.28–4.64 Å spread inside pLDDT 0.007;
-  ρ=−0.32 p≈0.17. Best-of-20 by confidence 1.66 Å; true best 0.28 Å.
-- **Parent typing fixes peptide-bond geometry** (22/60 → 1/60; wrong parent costs
-  24/60 clashes). `RESULT_typing_four_arms.md`
-- **EPR ladder (typing OFF).** 7 crystals, one scaffold: **6/6 too exposed** —
-  direction is the robust claim; magnitude **void**. `RESULT_epr_ladder_p4.md`
-- **Single-sequence Protenix cannot fold MHC-I** (α1/α2 15–18 Å): inject real
-  MSAs. `RESULT_protenix_msafree_fails.md`
+  (best-of-N dead); P6 **22/200 <1.0**; **0/200 good at both**. `prune` is also
+  the best unconditioned config (P4 2.56 / P6 2.00 vs `off` 3.05/3.24).
+- **Confidence cannot rank poses.** 0.28–4.64 Å inside pLDDT 0.007; ρ=−0.32.
+- **Parent typing fixes peptide-bond geometry** (22/60 → 1/60; wrong parent
+  24/60). But it **collapses the SEP's 10 tokens to 1**, so identity and
+  side-chain representation cannot be varied independently in Boltz-1.
+  `RESULT_typing_four_arms.md`, `RESULT_typing_collapses_tokens.md`
+- **EPR ladder (typing OFF).** 6/6 too exposed; direction robust, magnitude **void**.
+- **Single-sequence Protenix cannot fold MHC-I** (α1/α2 15–18 Å): inject MSAs.
 
 ## DEAD — do not re-derive, do not re-quote
 
@@ -52,11 +51,9 @@ behaviour, only if it moves the RMSD or a defect-with-a-fix.
 - **The basin sweep** — init noise ≥4.81 Å swamps a ~6.8 Å effect; rebuild on σ.
 - **"Chemically perfect phosphate"**; **"3× variance"**; **typing as a POSITION
   fix**; **charge for Glu63** (ASP→ASN +0.24 vs GLU→GLN −1.14: signs disagree).
-- **RETRACTED "two dihedrals"** (χ2 a pseudo-torsion through a 4 Å non-bond);
-  **"triangulation works"** (named NH2–O2P, crystal 5.045 Å; ladder n.s.);
-  **"P4 prior reversion"** (referent = generic PPII, cos 0.998 with it; headline
-  is the null's **median** — cos ≥ 0.988 arises 89.5% of the time, gap-closed
-  0.279 vs claimed 0.275; ψ bimodal R=0.722; fails at P6; pre-Pro total).
+- **RETRACTED**: "two dihedrals" (χ2 through a 4 Å non-bond); "triangulation
+  works" (named NH2–O2P, crystal 5.045 Å); "P4 prior reversion" (referent = the
+  background). Reasons in the reports; do not re-derive.
 - **TRAPS:** check **R** before any circular mean (my own rule, broken); a
   referent equal to the background explains nothing — use an **empirical** null,
   never uniform; a scorer that **mins over an atom set** cannot verify a
@@ -64,14 +61,16 @@ behaviour, only if it moves the RMSD or a defect-with-a-fix.
 
 ## RUNNING
 
-- Nothing. All jobs terminal. Steering-on eval is **impossible** on the hydra
-  path (`RESULT_eval_cannot_steer.md`). **Nothing sent to Ernest or Dima.**
+- **3673150** restraint seed-303 replication, all 5 arms. **3673152/3673153**
+  prospective `g63_prior`/`g63_prior_sham`, seeds 202/303. Watchers armed.
+- Steering-on eval is **impossible** on the hydra path
+  (`RESULT_eval_cannot_steer.md`). **Nothing sent to Ernest or Dima.**
 
 ## NEXT, in order — presentation **Mon 15 Dec**, freeze Sun 20:00
 
-1. **Read out 3672188** — if `v2` reproduces 0.58 Å vs `v2_sham` with correct
-   restraints and `v2_wide` flat, there is a presentable positive result.
-   If not, the deck is the methodological story only. **Then audit it.**
+1. **DONE** (3672188 read out; `RESULT_phosphate_is_controllable.md`). Next:
+   read out 3673150/3673152/3673153, then **audit the whole restraint story**.
+   The prospective arm is what decides whether this is a method or a bound.
 2. **Read out 3672192/3672193**; if steering-ON OOMs, rerun with fewer
    `diffusion_samples`, never fewer records.
 3. **Predictions for the 7 EPR records**, to test the φ error per record rather
@@ -87,6 +86,8 @@ behaviour, only if it moves the RMSD or a defect-with-a-fix.
 
 ## TRAPS — each has already cost a run
 
+- **Use a position-matched null; never compare one structure to a CI on a
+  population mean; check the varied feature has a nonzero weight.**
 - **Grep the reports before quoting a number or choosing a config.** n=5
   underpowered, `USE_MSA=false` fatal, best-of-100 done — all three repeated.
 - **A flat negative means check the index.** EPR's modification is at P4, not 6.
