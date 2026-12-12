@@ -38,12 +38,17 @@ behaviour, only if it moves the RMSD or is a defect-with-a-fix.
   +0.280 n.s. — sum **−0.408** vs the triple's **−1.215**. Sign holds under
   mean/median/20%-trim, **magnitude does not** (0.81 Å by mean, ~0.17 robust):
   say "not independent contributions", never "3×". `RESULT_the_set_is_the_unit.md`
-- **THE ERROR IS ONE ROTAMER.** P4 per-atom error walks outward: N 0.37, CA
-  0.50, CB 1.33, OG 2.42, P 2.87. chi2 is already right (+20°); **chi1 is wrong
-  ~70°** and OG/P inherit it. chi1 is a 1-4 torsion so its magnitude IS the
-  N···OG distance: deposits **2.62–3.05**, model **3.274±0.089, all ten outside**.
-  **Boltz-1 over-opens it too** (3/3 records, +0.356 pre, +0.547 fine-tuned) —
-  3 configurations, 2 codebases. `RESULT_the_error_is_one_rotamer.md`
+- **chi1 CARRIES 21–32% OF THE ERROR, NOT ALL OF IT** ("the error is one
+  rotamer" was an overclaim; title corrected). Exact 1-DOF counterfactual:
+  perfect chi1 removes 0.619/0.915 Å (21.5%/32.1%) on `free` but **leaves
+  1.94–2.26 Å** — the rest is backbone/CB/chi2. **And the restraint does NOT
+  work through chi1**: imposing crystal chi1 makes `v2` and `invariant` *worse*,
+  and their chi1 sits further from crystal while their P error is lower. Still
+  standing: P4 per-atom error walks outward (N 0.37→P 2.87); N···OG deposits
+  **2.62–3.05** vs model **3.274±0.089, all outside**; **Boltz-1 over-opens it
+  too** (3/3 records, +0.356 pre, +0.547 ft); and **ordinary SER/THR are fine**
+  (+0.026/+0.011, direction at chance) so it is phospho-specific — p=0.048 at
+  n=5, suggestive only. `RESULT_the_error_is_one_rotamer.md`
 - **PHOSPHORYLATING P6 MOVES P6 RIGHT; EVERY MIMIC MOVES IT WRONG.** n=20:
   `sep6` **+1.310 Å (23.4%), 20/20 positive, p=5e-5**; `asp6` −0.511 (0/20),
   `asn6` −1.417 (0/20), `ala6`/`glu6` −0.289. **Phosphomimetics dead at P4 and
@@ -68,7 +73,8 @@ behaviour, only if it moves the RMSD or is a defect-with-a-fix.
 ## NEXT, in order — presentation **Mon 15 Dec**, freeze Sun 20:00
 1. **Read out `g63_stack6` (3673747/8) and `g63_chi1` (3673712/3).** The stack
    decides whether conserved pairs compose into a *method*; chi1 decides
-   whether the root cause can be addressed with no receptor information at all.
+   whether chi1 helps the FREE model — pre-registered: it should NOT stack with
+   `v2`, since fixing chi1 makes the restrained arms worse.
    Then **3673680/1/3673737** — whether the P6 chemistry signal survives the
    OXT control. All audited, submitted, watched.
 2. **THE TALK, 2–3 slides.** Strongest first: (a) `v2`−`sham`, content at
