@@ -131,6 +131,45 @@ V2_PAIRS = {
                             min_distance=3.99, max_distance=4.99),
 }
 
+# THE ROOT CAUSE, measured 2026-12-12. The P4 phosphate's position error does
+# not originate at the phosphate. Superposed on groove-180, the per-atom error
+# walks monotonically OUT along the side chain:
+#
+#     arm              N      CA      CB      OG       P
+#     g63_free_s202  0.366  0.495  1.332  2.423  2.874
+#
+# and the torsion that carries the phosphate, chi2 = CA-CB-OG-P, is ALREADY
+# RIGHT (+20 deg off) and is conserved anti in all six deposits. What is wrong
+# is **chi1 = N-CA-CB-OG**, the serine rotamer, and OG and P simply inherit it.
+#
+# chi1 is a 1-4 torsion, so its MAGNITUDE is fixed by the N...OG distance --
+# which a distance-only schema can express. The crystallographic range is
+# narrow and the model sits entirely outside it:
+#
+#     7DYN 2.622  7CIR 3.048  7CIS 2.865   (Zhao)
+#     7RZJ 2.884  7S8A 2.980  7S8E 2.815   (EPR -- different peptide/scaffold)
+#     all six: 2.622-3.048
+#     g63_free_s202: 3.274 +- 0.089, and ALL TEN samples are 3.17-3.43,
+#         i.e. every one above the maximum of all six deposits.
+#
+# So this demand is (a) prospective -- the window is the family range over two
+# peptides and two scaffolds, not this record's measurement; (b) non-vacuous --
+# the model never enters the window, unlike every other family-conserved pair I
+# tested, which it already satisfies to 0.01-0.30 A; (c) aimed at the cause
+# rather than the symptom; and (d) INTRA-PEPTIDE, so it assumes no receptor
+# geometry whatever.
+#
+# HONEST LIMIT: N...OG is invariant to the SIGN of chi1, so this constrains the
+# magnitude only. The deposits disagree about the sign anyway (Zhao +40..+81,
+# EPR -57..-73), so a prospective demand should be silent on it -- but do not
+# claim it fixes the rotamer well, only its opening.
+CHI1_MIN, CHI1_MAX = 2.6, 3.05        # covers 2.622-3.048, all six deposits
+# The sham must be WRONG and still SATISFIABLE. A 1-4 N...OG distance is
+# physically bounded to roughly 2.4 (gauche) - 3.6 A (anti), so a +4 A sham
+# would be impossible and its silence would mean nothing. 3.3-3.6 is the anti
+# end: reachable, wrong, and it is the direction the model already drifts.
+CHI1_SHAM_MIN, CHI1_SHAM_MAX = 3.3, 3.6
+
 ARMS = {
     # one published contact, one geometric distance, on the phosphorus
     "g63_prior": [dict(atom1="P", position2=62, atom2="NH1",
@@ -148,15 +187,37 @@ ARMS = {
                                 min_distance=INVARIANT_MIN + SHAM_SHIFT,
                                 max_distance=INVARIANT_MAX + SHAM_SHIFT)],
     **{k: [v] for k, v in V2_PAIRS.items()},
+    # the root-cause arm: one intra-peptide pair, window from six deposits
+    "g63_chi1": [dict(intra=True, atom1="N", atom2="OG",
+                      min_distance=CHI1_MIN, max_distance=CHI1_MAX)],
+    "g63_chi1_sham": [dict(intra=True, atom1="N", atom2="OG",
+                           min_distance=CHI1_SHAM_MIN,
+                           max_distance=CHI1_SHAM_MAX)],
+    # root cause + the one receptor pair the model also gets badly wrong
+    # (P--Arg62 NH1, off by +2.65 A). Tests whether they ADD.
+    "g63_chi1_prior": [dict(intra=True, atom1="N", atom2="OG",
+                            min_distance=CHI1_MIN, max_distance=CHI1_MAX),
+                       dict(atom1="P", position2=62, atom2="NH1",
+                            min_distance=PRIOR_MIN, max_distance=PRIOR_MAX)],
 }
 PEP_POS = 4
 
 
 def contact(spec: dict) -> dict:
+    """One Protenix atom-contact entry.
+
+    `intra=True` puts BOTH atoms on the peptide at PEP_POS, which is how a
+    side-chain TORSION is reached through a distance-only schema: chi1
+    (N-CA-CB-OG) is a 1-4 torsion, so the N...OG distance determines its
+    magnitude. Such a demand needs no receptor geometry at all, which makes it
+    the most transferable kind available here.
+    """
+    intra = bool(spec.get("intra"))
     return {
         "entity1": PEP_ENTITY, "copy1": COPY, "position1": PEP_POS,
         "atom1": spec["atom1"],
-        "entity2": MHC_ENTITY, "copy2": COPY, "position2": spec["position2"],
+        "entity2": PEP_ENTITY if intra else MHC_ENTITY, "copy2": COPY,
+        "position2": PEP_POS if intra else spec["position2"],
         "atom2": spec["atom2"],
         "min_distance": float(spec["min_distance"]),
         "max_distance": float(spec["max_distance"]),
@@ -226,8 +287,12 @@ def main() -> int:
         for k, v in ARMS.items():
             print(f"  {k}")
             for s in v:
-                print(f"      pep P{PEP_POS} {s['atom1']} -- MHC "
-                      f"{s['position2']} {s['atom2']}  "
+                # an intra spec has no position2: both atoms sit on the peptide
+                if s.get("intra"):
+                    tgt = f"pep P{PEP_POS} {s['atom2']} (INTRA)"
+                else:
+                    tgt = f"MHC {s['position2']} {s['atom2']}"
+                print(f"      pep P{PEP_POS} {s['atom1']} -- {tgt}  "
                       f"min {s['min_distance']} max {s['max_distance']}")
         return 0
     arms = a.arm or list(ARMS)
@@ -287,6 +352,25 @@ def self_test() -> int:
         "the window must cover every measured deposit value"
     # each single-pair arm must carry EXACTLY ONE contact and reproduce v2's
     # window for that pair to the digit, or it is not a decomposition of v2
+    # the intra-peptide arm must put BOTH atoms on the peptide at position 4,
+    # or it is silently restraining the peptide to the MHC and means nothing
+    c1 = build(p, "g63_chi1", ARMS["g63_chi1"])[0]["constraint"]["contact"]
+    assert len(c1) == 1, c1
+    assert c1[0]["entity1"] == PEP_ENTITY and c1[0]["entity2"] == PEP_ENTITY, c1
+    assert c1[0]["position1"] == PEP_POS and c1[0]["position2"] == PEP_POS, c1
+    assert c1[0]["atom1"] == "N" and c1[0]["atom2"] == "OG", c1
+    # the window must cover every deposit, and the model must be OUTSIDE it
+    for v in (2.622, 3.048, 2.865, 2.884, 2.980, 2.815):
+        assert CHI1_MIN <= v <= CHI1_MAX, ("window misses a deposit", v)
+    assert CHI1_MAX < 3.17, "the model's closest sample must be outside it"
+    # the sham must be satisfiable (inside the physical 1-4 range) and wrong
+    assert CHI1_SHAM_MIN > CHI1_MAX and CHI1_SHAM_MAX <= 3.6, "sham unreachable"
+    cs = build(p, "g63_chi1_sham", ARMS["g63_chi1_sham"])[0]
+    assert cs["constraint"]["contact"][0]["entity2"] == PEP_ENTITY
+    # the stacked arm must carry exactly two contacts, one of each kind
+    c2 = build(p, "g63_chi1_prior", ARMS["g63_chi1_prior"])[0]["constraint"]["contact"]
+    assert len(c2) == 2, c2
+    assert c2[0]["entity2"] == PEP_ENTITY and c2[1]["entity2"] == MHC_ENTITY, c2
     for k in V2_PAIRS:
         cs = build(p, k, ARMS[k])[0]["constraint"]["contact"]
         assert len(cs) == 1, (k, len(cs))
