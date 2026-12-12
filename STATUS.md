@@ -15,73 +15,73 @@ neither the RMSD nor a defect-with-a-fix.
 
 ## LIVE — claims that currently stand
 
-- **P4 χ1 in `prune` is +37.1 ± 14.1° off**, unimodal (R=0.970) — but worth only
-  **~0.7 Å** of 2.56 Å. χ1+χ2 exactly right still leaves **1.82 Å**; the
-  **backbone frame contributes ~1.59 Å**, invisible to Cα distance.
-  `RESULT_p4_two_dihedrals.md` **RETRACTED** — see its banner.
-- **Typing damages placement, cause UNKNOWN.** With potentials ON (n=10) the
-  ester is fine in every arm (OG–P 1.53–1.71 Å, 0/10 detached) yet the ranking
-  holds: `prune` **2.56**/pepCα 0.609, `off` 3.05/0.663, `treatment`
-  3.45/0.931, `sham` 4.30/1.823. The 20/20 detachment was an artefact of
-  `--no_potentials`; the placement damage is real and now unexplained.
+- **Typing damages placement, cause UNKNOWN.** Potentials ON (n=10): ester fine
+  in every arm (OG–P 1.53–1.71, 0/10 detached) yet `prune` **2.56**/0.609 <
+  `off` 3.05/0.663 < `treatment` 3.45/0.931 < `sham` 4.30/1.823. The 20/20
+  detachment was a `--no_potentials` artefact; the damage is real, unexplained.
   `RESULT_typing_detaches_phosphate.md` (caveated)
-- **RETRACTED: "triangulation works."** A restraint named ARG62:**NH2**–O2P
-  (crystal **5.045 Å**) demanding 2.2–3.2; my "2.70" was NH1–O3P. Arms also
-  differ in **tokens (404/412/430)**; ladder n.s.; the committed gate calls the
-  real arm void. **Survives:** a contact moves the phosphate **0.58 Å
-  [0.47,0.69], p≈1e-5** vs matched sham, frame-free — but `tri` is satisfiable
-  and `sham` is not. **TRAP: a scorer that mins over an atom set cannot verify
-  a restraint naming one atom.** `RESULT_triangulation_works.md`
-- **P4 cannot be sampled; P6 can.** `prune` **n=200**: P4 median 2.46,
-  **0/200 < 1.5 Å** (n=20 spread reproduces ⇒ systematic, best-of-N dead); P6
-  **22/200 (11%) < 1.0 Å**; **0/200 good at both sites**. Peptide Cα median
-  **0.623 Å**. `RESULT_p4_floor_and_conditioning.md`
-- **Best unconditioned config is `prune`** (P4 2.56 / P6 2.00 Å) over `off`
-  (3.05/3.24) and our `treatment` (5.22/7.03).
-- **Confidence cannot rank poses.** The whole 0.28–4.64 Å spread sits inside
-  pLDDT 0.007; ρ=−0.32, n=20, p≈0.17. Best-of-20 by confidence gives 1.66 Å
-  where the true best is 0.28 Å.
-- **Parent typing fixes peptide-bond geometry.** 22/60 → 1/60, sham arm, and the
-  wrong parent costs 24/60 clashes. `RESULT_typing_four_arms.md`
+- **Backbone is the biggest term (~1.59 of 2.56 Å) and it's a MODEL error.** P4
+  φ off **+23.9°** (vs 7.7° at unmodified positions, n=1), while across **7 EPR
+  crystals / 4 chemistries** real φ holds to **sd 4.7°** with SER/SEP interleaved
+  — **phosphorylation does not move that backbone**. 7DYN's φ is 67° off the EPR
+  cluster: scaffold-set. **Dead end: P4/P5 φ don't compensate** (ρ=+0.01).
+  `RESULT_p4_backbone_dihedrals.md`, `RESULT_epr_p4_phi_conserved.md`
+- **A restrained contact moves the phosphate 0.58 Å** [0.47, 0.69], p≈1e-5 vs a
+  sham matched in presence, count AND tokens; survives frame-free. **Confounded:
+  `tri` is satisfiable and `sham` is not.** Being re-run correctly (3672188).
+- **P4 cannot be sampled; P6 can.** `prune` **n=200**: P4 median 2.46, **0/200
+  < 1.5 Å** (systematic, best-of-N dead); P6 **22/200 < 1.0 Å**; **0/200 good at
+  both**; pepCα median **0.623 Å**. `RESULT_p4_floor_and_conditioning.md` §1
+- **Best unconditioned config is `prune`**: P4 2.56 / P6 2.00 Å, vs `off` 3.05/3.24 and `treatment` 5.22/7.03.
+- **Confidence cannot rank poses.** A 0.28–4.64 Å spread inside pLDDT 0.007;
+  ρ=−0.32, p≈0.17. Best-of-20 by confidence: 1.66 Å; true best 0.28 Å.
+- **Parent typing fixes peptide-bond geometry** (22/60 → 1/60; wrong parent
+  costs 24/60 clashes). `RESULT_typing_four_arms.md`
 - **EPR ladder (typing OFF).** Seven crystals, one scaffold, chemistry only at
   P4: **6/6 too exposed** — one-directional bias is the robust claim. Magnitude
   **void** (self-occlusion); SASA un-audited. `RESULT_epr_ladder_p4.md`
-- **Single-sequence Protenix cannot fold MHC-I** (α1/α2 15–18 Å): always inject
-  real MSAs. `RESULT_protenix_msafree_fails.md`
+- **Single-sequence Protenix cannot fold MHC-I** (α1/α2 15–18 Å): inject real
+  MSAs. `RESULT_protenix_msafree_fails.md`
 
 ## DEAD — do not re-derive, do not re-quote
 
-- **CLOSED: Protenix restraints dead on the *default* ckpt** — real vs sham,
-  demands 4 Å apart, agreed to 0.01–0.27 Å. **Trap:** constraint *presence*
-  alone shifts it 2.71 Å; compare to present-different-content, never free.
-  `RESULT_protenix_constraint_dead.md`
-- **VOID: the basin sweep.** f ≤ 0.7 init noise ≥ 4.81 Å vs a ~6.8 Å effect;
-  pure-noise arm closest truth; f=0.9 corrupt. Rebuild on **σ, not f**.
-- **"Chemically perfect phosphate"**; **the "3× variance" ratio** (confounded).
-  `RESULT_rigid_group_test.md`
-- **Typing as a POSITION fix**; **charge for the Glu63 gap** (ASP→ASN +0.24 vs GLU→GLN −1.14 Å: signs disagree).
-- Also dead: **`p=8.7e-06` / "28% of magnitude" / "Spearman 1.000"** (ρ=1.000 on
-  n=3 has p=0.33); **7CIS as evidence** (groove register +1, sequence not
-  shifted — say groove-slot); **"EPR receptor chains differ"** (byte-identical);
-  **our 2.3–3.2 Å P-atom error as novel** (= Soultana's published 2.0 Å bar).
+- **Protenix restraints on the *default* ckpt** (real vs sham agree to 0.01–0.27 Å
+  with demands 4 Å apart). `RESULT_protenix_constraint_dead.md`
+- **The basin sweep** — init noise ≥ 4.81 Å swamps a ~6.8 Å effect; rebuild on **σ, not f**.
+- **"Chemically perfect phosphate"**; **"3× variance"** (confounded). `RESULT_rigid_group_test.md`
+- **Typing as a POSITION fix**; **charge for Glu63** (ASP→ASN +0.24 vs GLU→GLN −1.14: signs disagree).
+- **RETRACTED "two dihedrals"** (χ2 was a pseudo-torsion through a 4 Å non-bond)
+  and **RETRACTED "triangulation works"** (one restraint named NH2–O2P, crystal
+  5.045 Å, demanded 2.2–3.2; tokens 404/412/430; ladder n.s.). See their banners.
+- **TRAP: a scorer that mins over an atom set cannot verify a restraint that
+  names one atom** — it reported "Arg62 2.70" for a demand on a 5.045 Å pair.
+- **`p=8.7e-06`**, **"28% of magnitude"**, **"Spearman 1.000"** (ρ=1 on n=3 → p=0.33).
+- **7CIS as evidence** (groove register +1 — say groove-slot); **"EPR receptor
+  chains differ"** (byte-identical); **our 2.3–3.2 Å P error as novel** (= Soultana's 2.0 Å).
 
 ## RUNNING
 
-- Nothing. All LS6 jobs terminal; χ1/χ2 audit done (report retracted). **Nothing sent to Ernest or Dima.**
+- **3672188** corrected triangulation: `v2` (restraints at TRUE crystal values),
+  `v2_sham` (+4 Å), `v2_wide` (presence-only, token-matched), seed 202.
+- **3672192 / 3672193** paired val99: same ckpt, steering OFF vs ON — decides
+  whether 0.728 Å needs a qualifier beside MHC-Fine's 0.66.
+  **Nothing sent to Ernest or Dima.**
 
 ## NEXT, in order — presentation **Mon 15 Dec**, freeze Sun 20:00
 
-1. **Clear the χ1 audit**, then decide what goes in the deck.
-2. **Generalise χ1 to the EPR set** — seven crystals now on LS6, SER at P4 in
-   two records and SEP in three: the matched same-position control one record
-   cannot give. Solo dumps lack atom names; map to the crystals geometrically
-   via `true` and verify the match is bijective at ~0 Å. No scipy in
-   `.venv-sasa`.
-3. **Boltz-1's own steering potentials** — `fk_steering` / `guidance_update` are
-   `false` in every config we have run; the native lever, still untried.
-4. Rescore the EPR ladder batch-free on a matched convention; magnitude void.
-5. Fix the contact census (91/108/10 are pairs → unique 52/67/6, "6×" → 4.1×),
-   the B-factor atom set (2.71 is side-chain), and two self-contradicting reports.
+1. **Read out 3672188** — if `v2` reproduces 0.58 Å vs `v2_sham` with correct
+   restraints and `v2_wide` flat, there is a presentable positive result.
+   If not, the deck is the methodological story only. **Then audit it.**
+2. **Read out 3672192/3672193**; if steering-ON OOMs, rerun with fewer
+   `diffusion_samples`, never fewer records.
+3. **Predictions for the 7 EPR records**, to test the φ error per record rather
+   than on 7DYN alone. The eval path dumps no atom names, so either map
+   geometrically via `true` (verify bijective at ~0 Å; no scipy in `.venv-sasa`)
+   or run `boltz predict` with its own inputs. **The only route to a
+   multi-record MODEL claim.**
+4. **Explain why typing costs placement with the ester intact** — the mechanism
+   is now unknown (`prune` 2.56 vs `treatment` 3.45, pepCα 0.609 vs 0.931).
+5. Rescore the EPR ladder batch-free on a matched convention; magnitude void.
 6. Reconcile LS6 with origin (**50 behind**); `diffusion.py` docstring; guard
    basin truncation when steering is on.
 
