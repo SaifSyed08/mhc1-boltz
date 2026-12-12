@@ -29,6 +29,7 @@ import os
 from dataclasses import replace
 from pathlib import Path
 
+import pathlib
 import numpy as np
 from pytorch_lightning import Callback
 
@@ -99,6 +100,59 @@ class StructureDump(Callback):
         except Exception as exc:  # telemetry must never break a run
             print(f"[structure_dump] failed: {type(exc).__name__}: {exc}")
 
+    @staticmethod
+    def _atomic_savez(path, **arrays):
+        """Write an .npz that a reader either sees whole or not at all.
+
+        TWO writers race on this one path. (1) `_write` deliberately saves a
+        minimal coords.npz BEFORE anything that can raise, then replaces it with
+        a richer one once Structure.load() succeeds. (2) a single-record
+        validation set is padded across DDP ranks, so EVERY rank runs this for
+        the same record -- three `[structure_dump] will write 1 record(s)` lines
+        in the log, three writers, one filename.
+
+        np.savez_compressed truncates and then streams, so an interleaved write
+        leaves a torn zip. On 2026-12-11 that destroyed basin_f0.3 and
+        basin_f0.9 ("BadZipFile: Bad magic number for central directory") while
+        f0.0/f0.5/f0.7 happened to win their races -- nondeterministic, 2 of 5.
+
+        Writing to a per-rank temp file and os.replace()-ing it is atomic within
+        a filesystem, so every reader sees one writer's complete output. The
+        last finisher wins, and since all ranks compute the same record that is
+        a valid result either way.
+
+        NOT a rank-0 guard, deliberately: the distributed sampler decides which
+        rank gets the record, and with padding that need not be rank 0. Gating
+        on rank would silently write NOTHING whenever rank 0 was not the one
+        holding the data -- trading loud corruption for a silent empty dump,
+        which is the worse failure. Duplicated work on 2 ranks is the price.
+        """
+        import os
+        import tempfile
+        path = pathlib.Path(path)
+        tag = os.environ.get("RANK") or os.environ.get("LOCAL_RANK") or str(os.getpid())
+        # suffix MUST be .npz. np.savez_compressed appends ".npz" to any name
+        # lacking it, and mkstemp has ALREADY created the bare path as an empty
+        # file -- so with suffix=".tmp" the data lands in "<tmp>.tmp.npz" while
+        # the empty "<tmp>.tmp" still exists, an existence check picks the empty
+        # one, and os.replace puts a 0-byte file where the dump belongs. The
+        # first version of this helper did exactly that and silently emptied
+        # every record; the concurrency test below caught it. Keeping .npz means
+        # numpy writes precisely the path we rename.
+        fd, tmp = tempfile.mkstemp(dir=str(path.parent),
+                                   prefix=f".{path.name}.r{tag}.", suffix=".npz")
+        os.close(fd)
+        try:
+            np.savez_compressed(tmp, **arrays)
+            assert os.path.getsize(tmp) > 0, f"empty temp dump {tmp}"
+            os.replace(tmp, path)
+        finally:
+            if os.path.exists(tmp):
+                try:
+                    os.unlink(tmp)
+                except OSError:
+                    pass
+
     def _write(self, rid, batch, stash, b):
         from boltz.data.types import Interface, Structure
         from boltz.data.write.mmcif import to_mmcif
@@ -127,8 +181,8 @@ class StructureDump(Callback):
         # walk over unmasked chains, residues and atoms in order, so it can be
         # reconstructed locally from data/processed/structures/<id>.npz without
         # going through remove_invalid_chains.
-        np.savez_compressed(out / "coords.npz", true=true, resolved=resolved,
-                            pred=np.stack(preds), record_id=np.array(rid))
+        self._atomic_savez(out / "coords.npz", true=true, resolved=resolved,
+                           pred=np.stack(preds), record_id=np.array(rid))
 
         src = self._dirs.get(rid)
         if src is None:
@@ -148,7 +202,7 @@ class StructureDump(Callback):
         # structure did load, so analysis does not have to reconstruct it. Same
         # path: the richer file replaces the minimal one written above. A record
         # that never gets here still has coordinates, which is the point.
-        np.savez_compressed(
+        self._atomic_savez(
             out / "coords.npz",
             true=true, resolved=resolved, pred=np.stack(preds),
             atom_name=struct.atoms["name"], atom_res=np.concatenate(
