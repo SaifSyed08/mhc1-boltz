@@ -79,20 +79,33 @@ Statistics, with the estimand named:
 
 ## Two readings from the old version that are now dead
 
-- **"The correct restraints are almost never satisfied" was an artefact.** It
-  scored against an upper bound multiplied by zero. Against the bound the model
-  actually receives, `v2` is **30/30, 30/30, 10/30** satisfied. And the
-  "realized distances don't predict position" paradox dissolves with it — `wide`
-  only looked bad because it was scored against a 30 Å midpoint it never
-  requested.
-- **The "directional nudge" reading is inverted.** A lower bound can only
-  **repel**. From the `free` mean, the direction to the true phosphorus has
-  cos **+0.955** with *attraction* toward Glu63 OE2 — so cos **−0.955** with the
-  repulsion the restraint can actually apply. The inherited 0.955 reproduces, but
-  it is the cosine with the direction the mechanism *cannot* push. Consistently,
-  `v2`'s bounds all sit **below** the true distances and are therefore
-  near-inactive, while `sham`'s all sit **above** and are actively repulsive —
-  which is a simpler account of why `sham` is worst.
+- **"The correct restraints are almost never satisfied" was meaningless, not
+  merely wrong.** It scored against an upper bound multiplied by zero. Scored
+  against the transmitted *lower* bound, `v2` is 30/30, 30/30, 10/30 — but a
+  lower bound of 2.2 Å on a pair that sits at 5 Å is satisfied trivially, so
+  **"compliance" carries no information in either direction** and should simply
+  not be reported for this channel. The "realized distances don't predict
+  position" paradox dissolves with it: `wide` only looked bad because it was
+  scored against a 30 Å midpoint it never requested.
+- **No directional mechanism can be claimed at all — including the audit's.**
+  The audit that corrected this report argued that a lower bound "can only
+  repel", making the inherited cos **+0.955** toward Glu63 OE2 the cosine with a
+  direction the mechanism cannot push. **That does not follow either.** The
+  constraint is not a potential: `embedders.py:425-432` computes
+  `z_contact_atom = contact_atom_z_embedder(...)` and **adds it to the pair
+  representation** `z_constraint`. It is *learned conditioning*, so the mapping
+  from the scalar to the structure is whatever training made it — a trained
+  embedding of `min = 2.2` can perfectly well encode "these atoms are in contact
+  at about 2.2 Å, place them close". Repulsion-only is force semantics imported
+  into an embedding.
+
+  So **both** the original "directional nudge" reading and its correction are
+  unsupported, for the same reason: neither attraction nor repulsion is derivable
+  from the architecture. The cosines reproduce as numbers (0.955 from `free`,
+  0.981 from `wide` toward Glu63; 0.407/0.306 toward Arg62) and are reported here
+  as geometry only. **What the channel does with its scalar is learned and
+  unknown**, which is exactly why the dose-response above is the result and the
+  mechanism is not.
 
 ## Open: the control that was missing
 
