@@ -1,0 +1,224 @@
+{
+ "scaffold": "7CIQ",
+ "peptide": "RRFSRSPIRR",
+ "mhc_len": 276,
+ "b2m_len": 100,
+ "arms": {
+  "none": {
+   "modifications": [],
+   "replaces": [],
+   "deposit_with_same_chemistry": "7ciq",
+   "yaml": "data/chem_intervention/none.yaml"
+  },
+  "sep4": {
+   "modifications": [
+    {
+     "position": 4,
+     "ccd": "SEP"
+    }
+   ],
+   "replaces": [
+    "S"
+   ],
+   "deposit_with_same_chemistry": "7cir",
+   "yaml": "data/chem_intervention/sep4.yaml"
+  },
+  "sep4_sep6": {
+   "modifications": [
+    {
+     "position": 4,
+     "ccd": "SEP"
+    },
+    {
+     "position": 6,
+     "ccd": "SEP"
+    }
+   ],
+   "replaces": [
+    "S",
+    "S"
+   ],
+   "deposit_with_same_chemistry": "7dyn",
+   "yaml": "data/chem_intervention/sep4_sep6.yaml"
+  },
+  "asp4": {
+   "modifications": [
+    {
+     "position": 4,
+     "ccd": "ASP"
+    }
+   ],
+   "replaces": [
+    "S"
+   ],
+   "deposit_with_same_chemistry": null,
+   "yaml": "data/chem_intervention/asp4.yaml"
+  },
+  "asn4": {
+   "modifications": [
+    {
+     "position": 4,
+     "ccd": "ASN"
+    }
+   ],
+   "replaces": [
+    "S"
+   ],
+   "deposit_with_same_chemistry": null,
+   "yaml": "data/chem_intervention/asn4.yaml"
+  },
+  "gln4": {
+   "modifications": [
+    {
+     "position": 4,
+     "ccd": "GLN"
+    }
+   ],
+   "replaces": [
+    "S"
+   ],
+   "deposit_with_same_chemistry": null,
+   "yaml": "data/chem_intervention/gln4.yaml"
+  },
+  "glu4": {
+   "modifications": [
+    {
+     "position": 4,
+     "ccd": "GLU"
+    }
+   ],
+   "replaces": [
+    "S"
+   ],
+   "deposit_with_same_chemistry": null,
+   "yaml": "data/chem_intervention/glu4.yaml"
+  },
+  "ala4": {
+   "modifications": [
+    {
+     "position": 4,
+     "ccd": "ALA"
+    }
+   ],
+   "replaces": [
+    "S"
+   ],
+   "deposit_with_same_chemistry": null,
+   "yaml": "data/chem_intervention/ala4.yaml"
+  },
+  "tpo4": {
+   "modifications": [
+    {
+     "position": 4,
+     "ccd": "TPO"
+    }
+   ],
+   "replaces": [
+    "S"
+   ],
+   "deposit_with_same_chemistry": null,
+   "yaml": "data/chem_intervention/tpo4.yaml"
+  },
+  "ala4_ala6": {
+   "modifications": [
+    {
+     "position": 4,
+     "ccd": "ALA"
+    },
+    {
+     "position": 6,
+     "ccd": "ALA"
+    }
+   ],
+   "replaces": [
+    "S",
+    "S"
+   ],
+   "deposit_with_same_chemistry": null,
+   "yaml": "data/chem_intervention/ala4_ala6.yaml"
+  },
+  "asp4_asp6": {
+   "modifications": [
+    {
+     "position": 4,
+     "ccd": "ASP"
+    },
+    {
+     "position": 6,
+     "ccd": "ASP"
+    }
+   ],
+   "replaces": [
+    "S",
+    "S"
+   ],
+   "deposit_with_same_chemistry": null,
+   "yaml": "data/chem_intervention/asp4_asp6.yaml"
+  },
+  "ala6": {
+   "modifications": [
+    {
+     "position": 6,
+     "ccd": "ALA"
+    }
+   ],
+   "replaces": [
+    "S"
+   ],
+   "deposit_with_same_chemistry": null,
+   "yaml": "data/chem_intervention/ala6.yaml"
+  },
+  "asn6": {
+   "modifications": [
+    {
+     "position": 6,
+     "ccd": "ASN"
+    }
+   ],
+   "replaces": [
+    "S"
+   ],
+   "deposit_with_same_chemistry": null,
+   "yaml": "data/chem_intervention/asn6.yaml"
+  },
+  "asp6": {
+   "modifications": [
+    {
+     "position": 6,
+     "ccd": "ASP"
+    }
+   ],
+   "replaces": [
+    "S"
+   ],
+   "deposit_with_same_chemistry": null,
+   "yaml": "data/chem_intervention/asp6.yaml"
+  },
+  "glu6": {
+   "modifications": [
+    {
+     "position": 6,
+     "ccd": "GLU"
+    }
+   ],
+   "replaces": [
+    "S"
+   ],
+   "deposit_with_same_chemistry": null,
+   "yaml": "data/chem_intervention/glu6.yaml"
+  },
+  "sep6": {
+   "modifications": [
+    {
+     "position": 6,
+     "ccd": "SEP"
+    }
+   ],
+   "replaces": [
+    "S"
+   ],
+   "deposit_with_same_chemistry": null,
+   "yaml": "data/chem_intervention/sep6.yaml"
+  }
+ }
+}
