@@ -62,6 +62,20 @@ behaviour, only if it moves the RMSD or is a defect-with-a-fix.
   **per-position its null is 0.95 BY CONSTRUCTION**, so +0.91 is below chance.
   Use the projection against a matched-residual null.
 
+- **THE PHOSPHATE ERROR IS DOWNSTREAM OF SIDE-CHAIN PACKING — but my first
+  write-up of this was RETRACTED by audit (8 blockers, all correct).** Survives:
+  (a) the model's own backbone can place the **phosphorus** to 0.10–0.31 Å, so
+  the backbone is not the cap — *but the phosphate GROUP is not reachable by
+  chi1/chi2 alone* (oxygens up to 1.6 Å off, chi1 up to ~150° from crystal);
+  (b) **Arg62's guanidinium is 4.796 Å misplaced and 0.289 Å reachable** from
+  the model's own backbone, so the receptor error is a PACKING error — licensed
+  by a mutation test, not a tautology; (c) prospective joint repacking of Arg62
+  + peptide R1/R2/R5 removes only **12–14%**, which indicts my energy (a 2.6 Å
+  salt bridge scores exactly 0.00 in it). **NOT shown:** that fixing the
+  receptor recovers the phosphate. The graft probe is partly circular — crystal
+  Arg62 was refined against the crystal phosphate.
+  `RESULT_rotamer_selection_not_conditioning.md`
+
 ## RUNNING — watcher armed on all
 - **3673747/8** `g63_stack6`(+sham,+chi1): six conserved pairs at once, the
   biggest prospective test. **3673712/3** `g63_chi1`, the root-cause arm.
