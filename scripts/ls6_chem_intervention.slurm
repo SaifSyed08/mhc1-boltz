@@ -159,6 +159,18 @@ for spec in "${CKPTS[@]}"; do
     fi
     for yaml in "$IN"/*.yaml; do
         arm=$(basename "$yaml" .yaml)
+        # CHEM_ARMS restricts the run to named arms. Without it, raising
+        # CHEM_SAMPLES to re-run ONE contrast at higher n forces every other arm
+        # to report "only k/N present, REDOING" and overwrite results that
+        # current reports depend on. That is an irreversible cost for an
+        # unrelated experiment, so the filter exists to make a targeted rerun
+        # cheap instead. Empty or unset means every arm, as before.
+        if [ -n "${CHEM_ARMS:-}" ]; then
+            case " $CHEM_ARMS " in
+                *" $arm "*) ;;
+                *) continue ;;
+            esac
+        fi
         dest="$OUT/${cname}/${arm}"
         # Count, do not just test for existence. The old guard tested for ANY
         # .pdb, so an arm killed at the wall mid-write -- the writer emits the
