@@ -77,7 +77,9 @@ clusterings, same direction.
 
 **The conclusion of `RESULT_msa_enabled_baseline.md` stands, because it never
 rested on the intervals.** It rests on effect size against noise: 0.03–0.08 Å
-against a 0.171 Å run-to-run spread, and two runs of the same recipe disagreeing
+against a 0.171 Å run-to-run spread -- an invalid comparator, see the banner in
+`RESULT_msa_enabled_baseline.md`; the load-bearing fact is the next clause --
+and two runs of the same recipe disagreeing
 (b9 run1 −0.001, b9 run2 −0.081). Fixing the intervals moves several arms across
 zero; it does not make an effect smaller than the training-seed variation into a
 result.
