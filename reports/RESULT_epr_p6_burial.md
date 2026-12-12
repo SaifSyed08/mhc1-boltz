@@ -8,7 +8,7 @@ atom set to `RESULT_sasa.md`, so these numbers are comparable to the Zhao table.
 
 Regression check: the Zhao four reproduce 0.536 / 0.944 / 0.043 / 0.285 exactly
 on this script's convention. **Quote 0.109 for 7DYN, not 0.043**
-(`RESULT_sasa.md:105-155`): `pser_sasa.py:152` drops SEP's own phosphate atoms
+(`RESULT_sasa.md:105-155`): `pser_sasa.py:182` drops SEP's own phosphate atoms
 from the system, `pred_sasa.py:114` keeps them as occluders over OG. The
 regression check is still a valid regression check; the number it reproduces is
 just not the one to publish. 7CIS's 0.285 is withdrawn separately -- it is

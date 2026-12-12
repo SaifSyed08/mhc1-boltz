@@ -13,7 +13,7 @@ re-derivation artefact.
 
 **Convention note added 2026-12-11.** That regression check is valid -- it
 reproduces `pser_sasa.py`'s numbers exactly, which is what a regression check
-should do. But `pser_sasa.py:152` drops SEP's own P/O1P/O2P/O3P from the system
+should do. But `pser_sasa.py:182` drops SEP's own P/O1P/O2P/O3P from the system
 entirely, while `pred_sasa.py:114` keeps them as occluders over OG and returns
 **0.109** for 7DYN. `RESULT_sasa.md:105-155` adjudicated this and concluded
 verbatim "Quote the dump figures." The figure to quote is therefore **0.109**,
