@@ -207,6 +207,47 @@ would have discarded all three valid records), and the crystal N···OG values
 read out of the dump match those measured independently from the deposited CIFs
 by a different parser, to three decimals.
 
+## 5. The defect is phospho-SPECIFIC: ordinary serine chi1 is fine
+
+The strongest available control is **ordinary SER and THR in the same records** —
+same model, same samples, same frame, same parser. `score_ser_control.py`:
+
+| residue class | n | crystal N···OG | predicted | Δ | over-open |
+|---|---:|---:|---:|---:|---:|
+| ordinary SER | 64 | 3.030 | 3.056 | **+0.026 ± 0.163** | 35/64 (55%) |
+| ordinary THR | 81 | 2.960 | 2.971 | **+0.011 ± 0.061** | 43/81 (53%) |
+| **phospho-SER (SEP)** | **5** | 2.883 | 3.073 | **+0.190 ± 0.337** | **4/5** |
+
+**The model places ordinary serine and threonine chi1 essentially perfectly** —
+Δ within noise of zero, and the *direction* is a coin flip (53–55%). It is only
+the phosphorylated ones that open up. So this is **not a miscalibrated generic
+rotamer prior that phospho residues inherit; it is specific to the phospho
+chemistry**, which is what makes it addressable.
+
+A label-shuffle permutation test of SEP against ordinary SER in the same
+records gives **p = 0.0477 at n=5 vs n=64**. That is right at the boundary with
+five observations, so **this is suggestive, not established.** It is the kind of
+claim one more eval run with more phospho records would settle, and the four
+refused records are exactly those records.
+
+### They are not equally wrong, and the worst one is position 4
+
+| record | residue index | crystal | predicted | Δ |
+|---|---:|---:|---:|---:|
+| 7CIR | 3 | 3.048 | 3.128 | +0.080 |
+| 7CIS | 3 | 2.865 | 3.150 | +0.285 |
+| 7CIS | 5 | 2.734 | 2.959 | +0.224 |
+| **7DYN** | **3** | **2.622** | **3.324** | **+0.703** |
+| 7DYN | 5 | 3.146 | 2.805 | **−0.341** |
+
+Indices 3 and 5 are the two phospho sites, 0-indexed — peptide positions **4
+and 6**. Every position-4 SEP over-opens (+0.080, +0.285, +0.703); the two
+position-6 SEPs disagree in sign. And the single worst residue in the set is
+**7DYN position 4**, the exact residue this whole project is about.
+
+That is a fourth independent line arriving at the same place: **P4 is the
+position that breaks**, and at P4 the breakage is a chi1 over-opening.
+
 ## Honest limits
 
 - **N···OG is invariant to the sign of chi1**, so this constrains the rotamer's
