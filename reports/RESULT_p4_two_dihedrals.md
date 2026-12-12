@@ -31,12 +31,38 @@ without anything else being wrong.
 
 **3. Parent typing — our own patch — breaks χ2 by 86°.** `treatment` and `sham`
 put the ester at 77.8° and 83.0° against a crystal 163.5°. `treatment`'s spread
-is **0.8°**: it is not confused, it is confidently wrong. This is the expected
-consequence of typing a SEP as its SER parent — SER's reference geometry has no
-phosphorus, so the CB–OG–P torsion loses its restraint and relaxes to a
-SER-like rotamer. **It also explains the placement damage that
-`RESULT_typing_position.md` was superseded for**, and it explains why the damage
-survived with the backbone intact.
+is **0.8°**: it is not confused, it is confidently wrong. **It also explains the
+placement damage that `RESULT_typing_position.md` was superseded for**, and why
+that damage survived with the backbone intact.
+
+**CORRECTION (same day).** I first wrote that this happens because SER's
+reference geometry has no phosphorus, so the ester torsion loses its restraint.
+**That is false.** `PARENT_TYPING_REF_ATOMS["SEP"]` is
+`[N, CA, C, O, CB, OG, P, O1P, O2P, O3P]` — the phosphate is present — and
+`parent_typing_atoms()` returns the *same* list for `prune`, `treatment` and
+`sham`. `const.py:364` says so outright: *"The residue keeps its own atom list —
+only res_type changes between arms."*
+
+The true reading is stronger, because it is single-variable. The three arms have
+**identical atom sets** and differ only in declared identity: UNK (`prune`),
+SER (`treatment`), TRP (`sham`). So the 86° ester break is attributable to the
+**residue-identity token alone**:
+
+| arm | atom set | res_type | χ2 error |
+|---|---|---|---:|
+| `prune` | REF_ATOMS | UNK (22) | **+0.6°** |
+| `treatment` | REF_ATOMS (same) | SER (17) | **−85.7°** |
+| `sham` | REF_ATOMS (same) | TRP | **−80.4°** |
+
+**The side-chain torsion prior travels with res_type, not with the atom list.**
+Declaring a phosphoserine to be a serine imports serine's torsion prior and
+destroys the ester by 86° while every atom stays in place. TRP imports a third
+prior and lands nearby but for an unrelated reason.
+
+This changes the recommendation. Typing cannot be repaired by curating atom
+sets — they are already correct. **`prune` is best precisely because it fixes the
+atom set without importing a wrong torsion prior**, which is why it won on
+placement empirically.
 
 Note that χ1 error does **not** track placement (`sham` has the best χ1, +16.2°,
 and the worst phosphate, 6.36 Å). χ1 and χ2 are independent failure modes and
@@ -88,9 +114,12 @@ different residue, and comparing them would be comparing unlike things.)
    are already right, so ~37° of one dihedral is all that separates `prune` from
    the crystal. This is a far smaller and better-posed target than "condition the
    phosphate position".
-2. **Parent typing needs the phosphate in its reference atom set**, or it must
-   not be used where placement matters. It fixes bonds (22/60 → 1/60) and breaks
-   the ester by 86°. Those are separable; the patch currently couples them.
+2. **Do not retype modified residues where placement matters.** The atom-set fix
+   and the retyping are already separable in the patch — `prune` is the atom-set
+   fix alone — and only the retyping does the damage. `prune` keeps the bond
+   result (the atom set is what fixes 22/60 → 1/60) without the 86° ester break.
+   This is a change of recommendation: curating the atom set further cannot help,
+   because the atom sets are identical across arms.
 3. The Boltz-1 steering potentials (`fk_steering`, `guidance_update`, `false` in
    every config we have run) act on coordinates and are the native lever.
 
