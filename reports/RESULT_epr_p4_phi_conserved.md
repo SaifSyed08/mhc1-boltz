@@ -1,77 +1,91 @@
-# P4 chemistry does not move the P4 backbone — seven crystals, four chemistries
+# The P4 error is prior reversion: the model pulls an outlier kink toward canonical
 
-2026-12-12. **Zero GPU, crystals only.** No predictions, no superposition, no
-model. φ is an internal coordinate.
+2026-12-12, **rewritten the same day after an independent audit inverted the
+original conclusion.** Zero GPU; crystals plus already-computed predictions.
+Code: `scripts/backbone.py`.
 
-Context: `RESULT_p4_backbone_dihedrals.md` found Boltz-1 (`prune`) mis-predicts
-7DYN's P4 φ by **+23.9°** (unimodal, R=0.98), against a median error of 7.7° at
-the unmodified positions of the same peptide. That shows the error is large for
-that peptide. It does not say whether 24° is large *for this position* — if P4's
-backbone genuinely swings when the residue is phosphorylated, a model moving it
-would be modelling something real.
+> **What this file claimed first, and why it was wrong.** It reported that P4 φ
+> is conserved across seven EPR crystals (Mardia sd 4.7°) regardless of P4
+> chemistry, and concluded that Boltz-1's +23.9° φ error at 7DYN's P4 is
+> therefore "an error nature does not make". **Both halves failed.** The
+> conservation claim rests on six copies of one crystal lattice against a 1–2°
+> reproducibility floor, and the error turns out to point almost exactly *at*
+> nature's usual conformation for that position. The corrected result below is
+> stronger than the one withdrawn.
 
-The EPR set answers this directly: **one scaffold** (`EPRSPSHSM`, HLA-B*07),
-**seven deposits**, with P4 chemistry varying across **four** species.
+## The finding
 
-## Result
+In (φ, ψ) space, all measured independently:
 
-| pdb | P4 | φ | ψ |
-|---|---|---:|---:|
-| 7RZD | SER | −58.3 | 148.0 |
-| 7S8F | SER | −65.7 | 145.3 |
-| 7RZJ | SEP | −66.6 | 153.4 |
-| 7S8A | SEP | −69.1 | 147.0 |
-| 7S8E | SEP | −60.2 | 142.7 |
-| 7S79 | E7P | −70.6 | 148.8 |
-| 7S7D | OSE | −58.4 | 152.5 |
+| | φ | ψ |
+|---|---:|---:|
+| 7DYN P4 (SEP), crystal | **−131.2** | **+25.0** |
+| 7DYN P4, `prune` prediction | −107.3 | +56.2 |
+| **EPR canonical** (7-deposit circular mean) | **−64.1** | **+148.2** |
+| 7DYN **P6** (SEP), crystal | −64.8 | +130.6 |
 
-**Circular mean −64.1°, Mardia sd 4.7°, R = 0.997, total spread 12.3°.**
+- The model's error vector is **(+23.9, +31.2)**.
+- The crystal → canonical vector is **(+67.1, +123.2)**.
+- **cos between them = 0.988 — they are 8.9° from parallel.** The error closes
+  **27.5%** of the gap, cutting the distance to canonical from 140.2° to 101.6°.
+- **7DYN's own other phosphoserine, P6, already sits in the canonical cluster**
+  (17.6° from the mean, against P4's 140.3°) — and P6 is the site the model
+  predicts *well* (φ error −12.5°).
 
-**The chemistries interleave completely.** SER spans −58.3 to −65.7; SEP spans
-−60.2 to −69.1, inside the SER range. E7P (−70.6) and OSE (−58.4) sit at the two
-ends without separating. There is no phospho-vs-unphospho split in φ at all.
+**Reading:** the canonical phosphoserine backbone at this position is
+≈(−64°, +148°). 7DYN's P4 is an unusual kink — the only peptide position in the
+bridge region of the Ramachandran plot, every other position having ψ between
++124° and +165°. The model has learned the canonical conformation and applies
+it, reverting the outlier toward the mean along almost exactly the right line.
 
-## What this establishes
+**This is a mechanism, and it is more tractable than a random backbone error.**
+It predicts that the model will do well wherever the phosphosite adopts the
+common conformation (as 7DYN's P6 does) and fail specifically on the exceptions
+— which is a testable statement about *which* records will fail, not merely that
+they do.
 
-**Phosphorylation does not reposition the P4 backbone in real structures.** The
-backbone at that position is held to within ~5° whatever is attached to it.
+## What the seven crystals do and do not support
 
-So the model's **+23.9° φ error at 7DYN's P4 is not a real effect being
-captured** — it is an error nature does not make. That strengthens the backbone
-finding: the largest single contributor to the misplaced phosphate (~1.59 Å of
-2.56) is a backbone deviation with no counterpart in the crystals, across four
-chemistries.
+**They do** establish the canonical conformation: φ −64.1, ψ +148.2, across
+SER ×2, SEP ×3, E7P and OSE at the same position of one scaffold.
 
-## The caveat that bounds it
+**They do not** support "phosphorylation does not reposition the P4 backbone in
+real structures", which this file previously claimed. Four reasons, each measured:
 
-**7DYN's P4 φ is −131.2°, about 67° away from this cluster.** Different peptide
-(`RRFSRSPIRR`), different allele. So φ at P4 is **scaffold-determined, not
-position-universal**, and the 4.7° spread measured here does **not** bound what
-7DYN's φ may be. What transfers is the *conditional* statement — within a fixed
-scaffold, P4 chemistry does not move φ — not an absolute window.
+- **Six of the seven are one crystal form.** 7RZD, 7RZJ, 7S79, 7S7D, 7S8E, 7S8F
+  are all **P 4₁2₁2** with cells matching to <1% (65.3–65.9 × 238.1–238.9 Å);
+  only **7S8A** is a different lattice (**I 2₁3**, 147.8 Å cubic). One depositor,
+  a three-week window. "Seven crystals" is one form sampled six times plus one.
+  *The one point of comfort:* the independent lattice (7S8A, φ −69.1°) lands
+  within 5° of the mean.
+- **4.7° is loose, not tight.** The deposit-to-deposit reproducibility floor in
+  this crystal form is **1.0–1.2°** (PRO2 1.0, ARG3 1.2). P4 is **~4× looser
+  than the floor.** And the scaffold is not uniformly rigid: position 6 (SER,
+  chemically invariant across all seven) swings **61.6°** in the same set.
+- **The chemistry comparison is n=2 vs n=3 and null.** SER {−58.3, −65.7} vs
+  SEP {−66.6, −69.1, −60.2}; SEP's mean is 3.3° more negative; **exact
+  permutation p = 0.50** (5 of 10 arrangements). "The chemistries interleave
+  completely" was an eyeball on two SER values. **A 10° effect would be
+  undetectable here.**
+- **Pre-proline confound.** In `EPRSPSHSM`, P4 is immediately followed by
+  **PRO**, which restricts the preceding residue's Ramachandran. In 7DYN, P4 is
+  followed by ARG. So part of the EPR scaffold's tightness at P4 may be enforced
+  by a neighbour 7DYN does not have — an independent reason the conditional
+  statement does not transfer.
 
-Testing the model claim properly needs predictions for these seven records with
-the φ error measured per record. Those do not exist: the EPR work went through
-the hydra eval path, which dumps coordinates without atom names, so φ cannot be
-computed from it without a geometric atom mapping. That mapping is the obvious
-next step and is deliberately not attempted here.
+The defensible bound is that **any P4 chemistry effect on φ is ≲12° and is not
+demonstrably larger than noise** in this set.
 
 ## Not claimed
 
-- One scaffold and one allele. Seven deposits, but **not seven independent
-  backbones** — they are the same peptide in the same groove, so this measures
-  the reproducibility of a conformation, not its range across biology.
-- ψ is reported for completeness and is similarly tight (142.7–153.4) but was
-  not the subject.
-- No model number appears in this file except the 7DYN φ error quoted from
-  `RESULT_p4_backbone_dihedrals.md`, which is n=1 record and un-audited.
-- Resolution and B-factors are not weighted; a poorly determined φ counts the
-  same as a well determined one.
-
-## Method note
-
-The peptide is selected as **the shortest amino-acid polymer of ≥ 8 residues**,
-not the shortest chain. A first pass used shortest-chain and returned a
-two-residue "peptide" for 7RZJ, dropping that record — the trap already recorded
-in `scripts/score_restraint.py`'s own docstring. 7RZJ is SEP at P4 and is
-included above.
+- The reversion analysis is **n=1 record** (7DYN) against a canonical
+  conformation estimated from **one crystal form**. That the error is 8.9° from
+  parallel with the gap is exact arithmetic on measured angles, but a single
+  record cannot establish that prior reversion is the general mechanism.
+- Two of the three SEP records (7RZJ, 7S8E) carry a **minor backbone conformer
+  at the P4 Cα** (occupancies 0.80/0.20 and 0.70/0.30). The minor conformer's φ
+  differs by only 2.2° and 3.5°, so nothing here turns on it — but it was
+  undisclosed in the withdrawn version.
+- No P4 in the set is poorly determined (backbone B/mean B 1.00–1.34), so the
+  unweighted treatment is harmless here.
+- Not re-audited after this rewrite.

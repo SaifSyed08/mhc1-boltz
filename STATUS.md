@@ -20,12 +20,12 @@ neither the RMSD nor a defect-with-a-fix.
   `off` 3.05/0.663 < `treatment` 3.45/0.931 < `sham` 4.30/1.823. The 20/20
   detachment was a `--no_potentials` artefact; the damage is real, unexplained.
   `RESULT_typing_detaches_phosphate.md` (caveated)
-- **Backbone is the biggest term (~1.59 of 2.56 Å) and it's a MODEL error.** P4
-  φ off **+23.9°** (vs 7.7° at unmodified positions, n=1), while across **7 EPR
-  crystals / 4 chemistries** real φ holds to **sd 4.7°** with SER/SEP interleaved
-  — **phosphorylation does not move that backbone**. 7DYN's φ is 67° off the EPR
-  cluster: scaffold-set. **Dead end: P4/P5 φ don't compensate** (ρ=+0.01).
-  `RESULT_p4_backbone_dihedrals.md`, `RESULT_epr_p4_phi_conserved.md`
+- **The P4 error is PRIOR REVERSION.** P4 φ off **+24.0° [18.6, 29.3]** (4.6×
+  the 5.26° unmodified median) — and the (φ,ψ) error is **8.9° from parallel**
+  with 7DYN-P4 → canonical ≈(−64,+148), closing **27.5%** of a 140° gap. 7DYN's
+  **P6 is already canonical** (17.6°) and is predicted well. Frame vs side chain
+  are **indistinguishable** (~half each) — "1.59 Å biggest term" was never
+  measured. `RESULT_epr_p4_phi_conserved.md`, `RESULT_p4_backbone_dihedrals.md`
 - **A restrained contact moves the phosphate 0.58 Å** [0.47, 0.69], p≈1e-5 vs a
   sham matched in presence, count AND tokens; survives frame-free. **Confounded:
   `tri` is satisfiable and `sham` is not.** Being re-run correctly (3672188).
