@@ -41,10 +41,9 @@ neither the RMSD nor a defect-with-a-fix.
   where the true best is 0.28 Å.
 - **Parent typing fixes peptide-bond geometry.** 22/60 → 1/60, sham arm, and the
   wrong parent costs 24/60 clashes. `RESULT_typing_four_arms.md`
-- **EPR ladder (typing OFF).** Seven crystals, one scaffold, chemistry varying
-  only at P4: **6/6 predictions too exposed**, a one-directional bias — the
-  robust claim. Magnitude **void** (self-occlusion); SASA leg un-audited.
-  `RESULT_epr_ladder_p4.md`
+- **EPR ladder (typing OFF).** Seven crystals, one scaffold, chemistry only at
+  P4: **6/6 too exposed** — one-directional bias is the robust claim. Magnitude
+  **void** (self-occlusion); SASA un-audited. `RESULT_epr_ladder_p4.md`
 - **Single-sequence Protenix cannot fold MHC-I** (α1/α2 15–18 Å): always inject
   real MSAs. `RESULT_protenix_msafree_fails.md`
 
@@ -110,7 +109,8 @@ neither the RMSD nor a defect-with-a-fix.
 - **Knowing a flag is set ≠ knowing what it disables.** `--no_potentials` was on
   every chem run; it is the *only* consumer of `rdkit_bounds_constraints`, which
   carry the OG–P ester bound. Upstream defaults it ON.
-  `RESULT_potentials_were_off.md`. **Check whether val99 RMSD shares this.**
+  `RESULT_potentials_were_off.md`. **TRACED: val99's 0.728 Å shares it** — never
+  quote it beside MHC-Fine's 0.66 without saying steering was off.
 - **Don't fight the patch-state guard** — declare a new named state.
 - **A control must be satisfiable, not merely extreme** — a live channel may
   rightly ignore an impossible demand, and silence then means nothing. And
