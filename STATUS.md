@@ -15,16 +15,17 @@ neither the RMSD nor a defect-with-a-fix.
 
 ## LIVE — claims that currently stand
 
-- **TWO DIHEDRALS; THE BACKBONE IS NEVER WRONG.** P4 Cα right to 0.20–0.44 Å in
-  *every* arm. In `prune`, ester χ2 is right to **+0.6°** and χ1 off by
-  **+37.1°** — 37° of χ1 sweeps the phosphorus ~3 Å, the whole 2.56 Å error.
-  Median |χ1 err| **4.1°** at six unmodified positions vs ~**+38°** at *both*
-  SEPs. **UNDER AUDIT — do not present χ1 until it clears.**
-  `RESULT_p4_two_dihedrals.md`
-- **res_type alone swings χ2 by 86°.** `prune`/`treatment`/`sham` have
-  **identical atom sets** (`const.py:364`) and differ only in declared identity
-  — UNK/SER/TRP → χ2 +0.6° / −85.7° / −80.4°. The torsion prior rides the
-  identity token. This is why typing wrecked placement, and why `prune` wins.
+- **P4 χ1 in `prune` is +37.1 ± 14.1° off**, unimodal, all 20 in the crystal's
+  well (R=0.970) — but worth only **~0.7 Å** of the 2.56 Å error (P is 1.56 Å
+  from the CA–CB axis). Setting χ1+χ2 exactly right still leaves **1.82 Å**; the
+  **backbone frame contributes ~1.59 Å**, invisible to Cα distance.
+  `RESULT_p4_two_dihedrals.md` is **RETRACTED** — see its banner.
+- **res_type alone DETACHES THE PHOSPHATE.** Identical atom sets
+  (`const.py:364`), only identity differs: UNK keeps OG–P at **1.54 Å (0/20
+  broken)**; SER **3.97 Å** and TRP **4.20 Å**, **20/20 detached** (crystal
+  1.601). Not SER-specific. Typing fixes backbone C–N (22/60→1/60) and destroys
+  the side-chain ester — different bonds. `prune` gets both.
+  `RESULT_typing_detaches_phosphate.md`
 - **CONDITIONING WORKS, cumulatively.** On `protenix_base_constraint_v0.5.0`:
   P4 error free **2.72** → 1 restraint **2.30** → **3 restraints 1.82 ± 0.11 Å**
   vs matched sham 2.40 — content effect **0.58 Å (~10σ)**; pose *improves*.
@@ -51,10 +52,10 @@ neither the RMSD nor a defect-with-a-fix.
 ## DEAD — do not re-derive, do not re-quote
 
 - **CLOSED: Protenix restraints on the *default* ckpt are dead.** Real vs sham,
-  demands 4 Å apart, agreed to 0.01–0.27 Å on the pairs they name (satisfied
-  1/6, 0/6). **Trap:** mere *presence* of a constraint block shifts that model
-  up to 2.71 Å — compare a restraint arm to constraint-present-different-content,
-  **never to free**. `RESULT_protenix_constraint_dead.md`
+  demands 4 Å apart, agreed to 0.01–0.27 Å (satisfied 1/6, 0/6). **Trap:** mere
+  *presence* of a constraint block shifts it up to 2.71 Å — compare to
+  constraint-present-different-content, **never free**.
+  `RESULT_protenix_constraint_dead.md`
 - **VOID: the basin sweep.** At f ≤ 0.7 init noise ≥ 4.81 Å vs a ~6.8 Å effect;
   pure-noise arm closest to truth; f=0.9 corrupt. Rebuild on **σ, not f**, RMSD
   observable. f=0.0 ≠ upstream — use `BOLTZ_INIT_COORDS` unset.
@@ -71,8 +72,7 @@ neither the RMSD nor a defect-with-a-fix.
 
 ## RUNNING
 
-- Independent audit of the χ1/χ2 decomposition (resumed after a usage limit
-  killed it). All LS6 jobs terminal. **Nothing sent to Ernest or Dima.**
+- Nothing. All LS6 jobs terminal; χ1/χ2 audit done (report retracted). **Nothing sent to Ernest or Dima.**
 
 ## NEXT, in order — presentation **Mon 15 Dec**, freeze Sun 20:00
 
