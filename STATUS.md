@@ -14,20 +14,18 @@ behaviour, only if it moves the RMSD or is a defect-with-a-fix.
 Superseded background, in their reports only: `RESULT_phosphosites_not_special.md`,
 `RESULT_p4_is_a_position_problem.md`.
 - **THE PHOSPHATE IS CONTROLLABLE, CONTENT does it, and it REPLICATES.**
-  groove-180, 7DYN, n=10/arm, **two seeds**: `free` 2.874→`v2` 1.659 (s202),
-  2.849→1.771 (s303) = **~40% removed** (42.3/37.9%, CI [31,54]) — quote "about
+  groove-180, 7DYN, n=10/arm, two seeds: `free` 2.874→`v2` 1.659 (s202),
+  2.849→1.771 (s303) = **~40% removed** (42.3/37.9%, CI [31,54]) — say "about
   40%", never "42%". p=1.08e-5 both. `v2`−`sham` −0.778/−0.689 (Holm 0.0028 /
   p=5.4e-5) at matched pairs AND tokens, same job and seed — **the strongest
   claim**. `null`−`free` −0.129/−0.068 (p=0.47/0.61) is a failure to reject at
-  19–29% power, CI [−0.455,+0.204], **not** equivalence. pepCα p=0.58: pose
-  intact. `v2`−`wide` n.s. both. Survives Holm over all 20 pairwise tests
-  (`--all-pairs`). `RESULT_phosphate_is_controllable.md`
+  19–29% power, CI [−0.455,+0.204], **not** equivalence; pepCα p=0.58, pose
+  intact; `v2`−`wide` n.s. both. Survives Holm over all 20 tests.
 - **The channel improves the answer WITHOUT ITS DEMAND BEING MET.** v2 window
   2.2–3.2 Å: **1 of 20 samples over both seeds reached it**, yet the phosphate
   moved 1.08–1.22 Å closer (p=1.08e-5 both); no `free`/`null` pose came within
   2.4× of the 2.0 Å floor. Learned conditioning, not geometry.
-- **A published-contact demand also works** (`g63_prior`): −0.428 p=0.021; vs
-  sham −0.369/−0.381, replicated. **But its pair is a singleton** (see DEAD).
+- **A published-contact demand also works** (`g63_prior`): −0.428 p=0.021; vs sham −0.369/−0.381, replicated. **But its pair is a singleton** (see DEAD).
 - **A CROSS-FAMILY CONSERVED PAIR IS THE BEST SINGLE RESTRAINT YET, and it
   replicates.** `pep4 OG — Arg62 CZ` spread 0.94 Å over 4 deposits vs 3.42 Å
   for P–Arg62 NH1. `g63_invariant` (window = family range, no 7DYN-specific
@@ -36,21 +34,20 @@ Superseded background, in their reports only: `RESULT_phosphosites_not_special.m
   error from crystallography alone.** `RESULT_the_error_is_one_rotamer.md`
 - **MY VACUITY CEILING WAS WRONG — retracted by my own pre-registered test**
   (978434c, before readout): I predicted `g63_invariant` would buy ~nothing
-  since the model already satisfied it to 0.296 Å. It bought the most of any
-  single pair, **while moving the restrained distance AWAY from demand and
-  crystal** (4.705→3.836; demand 4.3–5.6, crystal 5.001). So "model already
-  satisfies it" does NOT filter out useful demands; all 13 held-out conserved
-  pairs are candidates. `g63_stack6`: **3673747/8**.
+  since the model already satisfied it to 0.296 Å; it bought the most of any
+  single pair **while moving the restrained distance AWAY from demand and
+  crystal** (4.705→3.836, demand 4.3–5.6, crystal 5.001). "Model already
+  satisfies it" does NOT filter useful demands — all 13 pairs are candidates.
 - **THE ERROR IS ONE ROTAMER.** P4 per-atom error walks outward: N 0.37, CA
   0.50, CB 1.33, OG 2.42, P 2.87. chi2 is already right (+20°) and conserved
   anti in all 6 deposits; **chi1 is wrong ~70°** and OG/P inherit it. chi1 is a
   1-4 torsion so its magnitude IS the N···OG distance: deposits **2.62–3.05**,
   model **3.274±0.089, all ten samples outside**. `g63_chi1` demands 2.6–3.05 —
   prospective, non-vacuous, root-cause, INTRA-PEPTIDE: **3673712/3**.
-- **Boltz-1 over-opens chi1 too, and fine-tuning makes it worse.** 3 of 3
-  usable records: pre +0.356 Å, fine-tuned +0.547. With Protenix (+0.652) that
-  is 3 configurations across 2 codebases. Only 3 of 7 records usable — the eval
-  dumps no atom names and 4 have mismatched counts, so the scorer refuses them.
+- **Boltz-1 over-opens chi1 too, and fine-tuning makes it worse**: 3 of 3
+  usable records, pre +0.356 Å, ft +0.547; with Protenix (+0.652) that is 3
+  configurations across 2 codebases. Only 3 of 7 usable — the eval dumps no
+  atom names and 4 have mismatched counts, so the scorer refuses them.
 - **The restraint's own anchors are ~3 Å wrong** and it does not move them.
   Groove-180 fits **0.171 Å**; Arg62 side chain 3.16–3.26 (mean CB…NH2),
   guanidinium alone **~5.1**, moves 0.027 Å `free`→`v2`. Glu163 ~1.6, Glu63
@@ -76,8 +73,7 @@ Superseded background, in their reports only: `RESULT_phosphosites_not_special.m
 - **THE COSINE IS NOT A STATISTIC — withdrawn at every dimension.** Scale-free,
   so n shrinks noise magnitude not direction (|cos|₉₅ 0.567/0.577/0.582 at
   k=5/20/1000 while |proj|₉₅ falls 0.402→0.197→0.028). **Per-position its null
-  is 0.95 BY CONSTRUCTION** (3-vector ⇒ |cos| uniform on [0,1]), so +0.91 is
-  below chance. **Pre-register the projection vs a matched-residual null.**
+  is 0.95 BY CONSTRUCTION**, so +0.91 is below chance. Use the projection.
 - **Confidence cannot rank poses**; 0.28–4.64 Å inside pLDDT 0.007, ρ=−0.32,
   and 0/200 good at P4 — best-of-N dead twice over.
 - **Parent typing fixes peptide-bond geometry** (22/60→1/60) but **collapses
@@ -96,8 +92,8 @@ swamped by init noise; phosphomimetics dead at both sites.
 - **3673747/8** `g63_stack6`(+sham,+chi1): six conserved pairs together, the
   biggest prospective test. **3673712/3** `g63_chi1`, the root-cause arm.
 - **3673665** single-pair decomposition — which anchor carries the effect.
-- **3673680/1/3673737** chem OXT control: typing prune / off / off+drop-leaving.
-  Only the third isolates "remove the wrong atom" from "retype the residue".
+- **3673680/1/3673737** chem OXT control: prune / off / off+drop-leaving. Only
+  the third separates "remove the wrong atom" from "retype the residue".
 - Steering-on eval is **impossible** on the hydra path
   (`RESULT_eval_cannot_steer.md`). **Nothing sent to Ernest or Dima.**
 
