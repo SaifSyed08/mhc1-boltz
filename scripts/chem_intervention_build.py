@@ -91,6 +91,20 @@ ARMS: dict[str, list[tuple[int, str]]] = {
     "sep4": [(4, "SEP")],
     "sep4_sep6": [(4, "SEP"), (6, "SEP")],
     "asp4": [(4, "ASP")],
+    # ISOSTERIC CHARGE CONTROLS, added 2026-12-11. ASN is ASP with one carboxyl
+    # oxygen replaced by NH2, and GLN is GLU likewise: same heavy-atom count,
+    # essentially the same side-chain reach, formal charge 0 instead of -1.
+    #
+    # They exist because the P4 arms already run (ALA/SER/ASP/GLU/SEP) are
+    # monotonic in distance from Glu63 -- 6.67 / 7.08 / 7.45 / 7.87 / 8.17 A --
+    # and that order is ALSO the order of increasing side-chain reach. Charge and
+    # length are perfectly collinear across that set, so the trend cannot be
+    # attributed to electrostatics. If the model is avoiding Glu63's carboxylate
+    # because of charge, ASN must sit closer to Glu63 than ASP and GLN closer
+    # than GLU at matched geometry. If ASN ~= ASP and GLN ~= GLU, the whole
+    # gradient is side-chain length and the electrostatic reading is dead.
+    "asn4": [(4, "ASN")],
+    "gln4": [(4, "GLN")],
     "glu4": [(4, "GLU")],
     "ala4": [(4, "ALA")],
     "tpo4": [(4, "TPO")],
@@ -147,6 +161,8 @@ ARM_DEPOSIT = {
     "sep4": "7cir",
     "sep4_sep6": "7dyn",
     "asp4": None,
+    "asn4": None,   # no deposit carries ASN at P4 in this groove
+    "gln4": None,
     "glu4": None,
     "ala4": None,
     "tpo4": None,
