@@ -1,4 +1,13 @@
-# The phosphate error is one rotamer angle — and my own ceiling argument was wrong
+# chi1 carries a quarter to a third of the phosphate error — not all of it
+
+> **THE TITLE OF THIS REPORT WAS AN OVERCLAIM AND IS CORRECTED, 2026-12-12.**
+> It read "the phosphate error is one rotamer angle". An exact
+> single-degree-of-freedom counterfactual (§6) says chi1 alone accounts for
+> **21.5% / 32.1%** of the free model's phosphate error across two seeds, not
+> all of it — and on the **restrained** arms, imposing the crystal's chi1 makes
+> the answer *worse*. The per-atom error walk and the N···OG statistics below
+> are unchanged and still hold; what was wrong was reading "the error grows
+> along the side chain" as "the error IS chi1".
 
 > **SECTION 2'S CONCLUSION IS RETRACTED, 2026-12-12, by my own pre-registered
 > test.** I argued that family-transferable pairs could not help because the
@@ -247,6 +256,39 @@ position-6 SEPs disagree in sign. And the single worst residue in the set is
 
 That is a fourth independent line arriving at the same place: **P4 is the
 position that breaks**, and at P4 the breakage is a chi1 over-opening.
+
+## 6. What chi1 alone can buy: an exact counterfactual
+
+Rather than wait for the GPU, rotate the side chain beyond CB about the CA–CB
+axis by exactly the amount that sets chi1 to the crystal's value, keeping the
+model's backbone, its chi2, and every bond length and angle. That changes chi1
+and nothing else. `scripts/score_chi1_counterfactual.py`:
+
+| arm | n | chi1 (circ. mean) | P error | P error, chi1 fixed | removed | |
+|---|---:|---:|---:|---:|---:|---:|
+| `g63_free_s202` | 10 | +104.7° | 2.874 | **2.255** | **+0.619** | **21.5%** |
+| `g63_free_s303` | 10 | +93.0° | 2.849 | **1.935** | **+0.915** | **32.1%** |
+| `g63_tri_v2` | 10 | +124.3° | 1.659 | 2.013 | **−0.354** | −21.3% |
+| `g63_invariant` | 10 | −155.1° | 2.338 | 2.701 | **−0.363** | −15.5% |
+
+Crystal chi1 is **+39.94°**, chi2 **+163.46°**.
+
+**Two findings, and the second is the more important.**
+
+**(a) chi1 is necessary but NOT sufficient.** Perfect chi1 on the free model
+still leaves **1.94–2.26 Å** of phosphate error. So the remaining two thirds sit
+in the backbone placement, the CB position, or chi2 — not in this torsion. Any
+claim that fixing one rotamer solves the family is wrong, mine included.
+
+**(b) The restraint does NOT work through chi1.** On both restrained arms,
+imposing the crystal's chi1 makes the phosphate *worse* — and their chi1 is
+*further* from the crystal (+124°, −155° vs +40°) while their P error is
+*lower*. The restraint reaches a better phosphate position by a route that is
+partly opposed to the chi1 correction.
+
+This predicts, before `g63_chi1` reads out (3673712/3), that **a chi1 demand
+and the contact demands will not simply add.** If `g63_chi1` helps, it should
+help the *free* model and conflict with `v2`, not stack with it.
 
 ## Honest limits
 
