@@ -15,11 +15,10 @@ neither the RMSD nor a defect-with-a-fix.
 
 ## LIVE — claims that currently stand
 
-- **P4 χ1 in `prune` is +37.1 ± 14.1° off**, unimodal, all 20 in the crystal's
-  well (R=0.970) — but worth only **~0.7 Å** of the 2.56 Å error (P is 1.56 Å
-  from the CA–CB axis). Setting χ1+χ2 exactly right still leaves **1.82 Å**; the
+- **P4 χ1 in `prune` is +37.1 ± 14.1° off**, unimodal (R=0.970) — but worth only
+  **~0.7 Å** of 2.56 Å. χ1+χ2 exactly right still leaves **1.82 Å**; the
   **backbone frame contributes ~1.59 Å**, invisible to Cα distance.
-  `RESULT_p4_two_dihedrals.md` is **RETRACTED** — see its banner.
+  `RESULT_p4_two_dihedrals.md` **RETRACTED** — see its banner.
 - **res_type alone DETACHES THE PHOSPHATE.** Identical atom sets
   (`const.py:364`), only identity differs: UNK keeps OG–P at **1.54 Å (0/20
   broken)**; SER **3.97 Å** and TRP **4.20 Å**, **20/20 detached** (crystal
@@ -51,20 +50,17 @@ neither the RMSD nor a defect-with-a-fix.
 
 ## DEAD — do not re-derive, do not re-quote
 
-- **CLOSED: Protenix restraints on the *default* ckpt are dead.** Real vs sham,
-  demands 4 Å apart, agreed to 0.01–0.27 Å (satisfied 1/6, 0/6). **Trap:** mere
-  *presence* of a constraint block shifts it up to 2.71 Å — compare to
-  constraint-present-different-content, **never free**.
+- **CLOSED: Protenix restraints dead on the *default* ckpt** — real vs sham,
+  demands 4 Å apart, agreed to 0.01–0.27 Å. **Trap:** constraint *presence*
+  alone shifts it 2.71 Å; compare to present-different-content, never free.
   `RESULT_protenix_constraint_dead.md`
-- **VOID: the basin sweep.** At f ≤ 0.7 init noise ≥ 4.81 Å vs a ~6.8 Å effect;
-  pure-noise arm closest to truth; f=0.9 corrupt. Rebuild on **σ, not f**, RMSD
-  observable. f=0.0 ≠ upstream — use `BOLTZ_INIT_COORDS` unset.
-- **"Chemically perfect phosphate"** (empty AND false: ester bonds contracted
-  1.548 vs 1.609, asymmetry 0.129 → 0.023 Å) and **the "3× internal variance"
-  ratio** (confounded; matched in-chain ~1.6×/2.5×). `RESULT_rigid_group_test.md`
-- **Typing as a POSITION fix** (mechanism now known: breaks χ2 by 86°). **The
-  charge story for the Glu63 gap** — isosteric pairs disagree in sign (ASP→ASN
-  +0.24, GLU→GLN −1.14 Å), so the gradient was side-chain reach.
+- **VOID: the basin sweep.** f ≤ 0.7 init noise ≥ 4.81 Å vs a ~6.8 Å effect;
+  pure-noise arm closest to truth; f=0.9 corrupt. Rebuild on **σ, not f**.
+  f=0.0 ≠ upstream — use `BOLTZ_INIT_COORDS` unset.
+- **"Chemically perfect phosphate"** (empty AND false) and **the "3× internal
+  variance" ratio** (confounded; ~1.6×/2.5×). `RESULT_rigid_group_test.md`
+- **Typing as a POSITION fix**; **the charge story for the Glu63 gap**
+  (isosteric pairs disagree in sign: ASP→ASN +0.24, GLU→GLN −1.14 Å).
 - Also dead: **`p=8.7e-06` / "28% of magnitude" / "Spearman 1.000"** (ρ=1.000 on
   n=3 has p=0.33); **7CIS as evidence** (groove register +1, sequence not
   shifted — say groove-slot); **"EPR receptor chains differ"** (byte-identical);
@@ -111,10 +107,14 @@ neither the RMSD nor a defect-with-a-fix.
 - **Burial is a projection; measure distance.** Typing "improved position" by
   burial while moving the phosphate 3.8 Å further away.
 - **Evaluate a pre-registered check on a DIFFERENT observable** than its claim.
+- **Knowing a flag is set ≠ knowing what it disables.** `--no_potentials` was on
+  every chem run; it is the *only* consumer of `rdkit_bounds_constraints`, which
+  carry the OG–P ester bound. Upstream defaults it ON.
+  `RESULT_potentials_were_off.md`. **Check whether val99 RMSD shares this.**
 - **Don't fight the patch-state guard** — declare a new named state.
-- **A control must be satisfiable, not merely extreme.** A live channel may
-  rightly ignore an impossible demand, and then "no response" means nothing.
-- **Satisfying a restrained distance ≠ getting the position right.** One
-  restraint moved its distance 2.14 Å and the true position only 0.42 Å.
-- **Never swallow an exception around a scorer.** A key-name typo of mine
-  returned "no scorable structures" for 200 good files — a bug posing as a null.
+- **A control must be satisfiable, not merely extreme** — a live channel may
+  rightly ignore an impossible demand, and silence then means nothing. And
+  **satisfying a restrained distance ≠ getting the position right** (2.14 Å of
+  distance bought 0.42 Å of position).
+- **Never swallow an exception around a scorer**, and **check a bond exists
+  before quoting a torsion through it** — the two bugs that cost a retraction.
