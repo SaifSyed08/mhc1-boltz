@@ -25,11 +25,14 @@ neither the RMSD nor a defect-with-a-fix.
   3.45/0.931, `sham` 4.30/1.823. The 20/20 detachment was an artefact of
   `--no_potentials`; the placement damage is real and now unexplained.
   `RESULT_typing_detaches_phosphate.md` (caveated)
-- **CONDITIONING WORKS, cumulatively.** On `protenix_base_constraint_v0.5.0`:
-  P4 error free **2.72** → 1 restraint **2.30** → **3 restraints 1.82 ± 0.11 Å**
-  vs matched sham 2.40 — content effect **0.58 Å (~10σ)**; pose *improves*.
-  **Restraints are crystal-derived: NOT blind prediction.**
-  `RESULT_triangulation_works.md`
+- **RETRACTED: "triangulation works."** One restraint named ARG62:**NH2**–O2P
+  (crystal **5.045 Å**) and demanded 2.2–3.2; the 2.70 I quoted was NH1–O3P.
+  Also: arms differ in **tokens (404/412/430)**, the ladder is n.s., and the
+  committed gate calls the real arm void. **Survives:** a restrained contact
+  moves the phosphate **0.58 Å [0.47, 0.69], p≈1e-5**, matched sham, frame-free
+  — but `tri` is satisfiable and `sham` is not. `RESULT_triangulation_works.md`
+- **TRAP: a scorer that mins over an atom set cannot verify a restraint that
+  names one atom.** It reported "Arg62 2.70" for a restraint on a 5.045 Å pair.
 - **P4 cannot be sampled; P6 can.** `prune` **n=200**: P4 median 2.46,
   **0/200 < 1.5 Å** (n=20 spread reproduces ⇒ systematic, best-of-N dead); P6
   **22/200 (11%) < 1.0 Å**; **0/200 good at both sites**. Peptide Cα median
@@ -54,10 +57,9 @@ neither the RMSD nor a defect-with-a-fix.
   alone shifts it 2.71 Å; compare to present-different-content, never free.
   `RESULT_protenix_constraint_dead.md`
 - **VOID: the basin sweep.** f ≤ 0.7 init noise ≥ 4.81 Å vs a ~6.8 Å effect;
-  pure-noise arm closest to truth; f=0.9 corrupt. Rebuild on **σ, not f**.
-  f=0.0 ≠ upstream — use `BOLTZ_INIT_COORDS` unset.
-- **"Chemically perfect phosphate"** (empty AND false) and **the "3× internal
-  variance" ratio** (confounded; ~1.6×/2.5×). `RESULT_rigid_group_test.md`
+  pure-noise arm closest truth; f=0.9 corrupt. Rebuild on **σ, not f**.
+- **"Chemically perfect phosphate"**; **the "3× variance" ratio** (confounded).
+  `RESULT_rigid_group_test.md`
 - **Typing as a POSITION fix**; **the charge story for the Glu63 gap**
   (isosteric pairs disagree in sign: ASP→ASN +0.24, GLU→GLN −1.14 Å).
 - Also dead: **`p=8.7e-06` / "28% of magnitude" / "Spearman 1.000"** (ρ=1.000 on

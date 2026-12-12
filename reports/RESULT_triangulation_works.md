@@ -1,3 +1,133 @@
+# RETRACTED 2026-12-12 — DO NOT PRESENT
+
+**The restraint set is not the crystal geometry.** Every refutation below was
+reproduced independently before this banner was written.
+
+## The fatal error
+
+`runs/protenix/inputs/g63_tri.json` demands **ARG62:NH2 — SEP4:O2P at
+2.20–3.20 Å**. That pair's crystal distance is **5.045 Å**. The "Arg62 2.70 Å" in
+this report is a *different* pair, **NH1–O3P** (crystal: NH1–O3P 2.698,
+NH1–O2P 2.992, NH2–O2P 5.045). So the sentence defining the whole experiment —
+"the restraints are the crystal's three partners, at their crystal values" — is
+**false for one of the three**, by 2.3 Å in the wrong direction.
+
+It went unseen because `scripts/score_restraint.py` scores a **min over an atom
+set**, so it reported 2.70 Å for "Arg62" regardless of which nitrogen the
+restraint actually named. **A scorer that mins over atoms cannot verify a
+restraint that names one atom.**
+
+Consequences, all measured:
+
+- **The crystal violates my own demand set by 1.85 Å.** The demanded point does
+  not exist at the truth, so nothing could have "triangulated" it.
+- **Satisfiability is not matched between arms — and it flatters the
+  treatment.** Over SEP4's full torsional envelope on the crystal backbone
+  (46656 conformers), `tri` is feasible **0/46656** and `sham` **94**. On the
+  *predicted* backbones it reverses: `tri` 291–449 feasible, `sham` **0**. So in
+  the geometry the model actually works in, the real arm is satisfiable and the
+  sham is impossible. **This is the identical confound that voided the forcing
+  control**, and it is why a matched-presence, matched-count sham was still not
+  enough.
+- **The arm complied only with the mis-specified restraint**, and made things
+  worse doing it: `tri` d(NH2–O2P) = 2.96 ± 0.10, 10/10 inside the window,
+  against a truth of 5.045 — while `free` sat at 5.18 ± 0.17, an error of only
+  **+0.14 Å**. I took the one distance the model already had right and pulled it
+  2.08 Å too short. The two correctly specified restraints were satisfied 0/10
+  and 2/10.
+- **The headline 1.82 Å is the ceiling of a buggy demand set**, not a measure of
+  what correct contact information buys. The best `tri`-feasible conformer lies
+  1.53–2.61 Å from the true phosphorus. What a correct triple would do is
+  **untested**.
+
+## The ladder is confounded and not significant
+
+**Token counts differ by arm**: `free` **404**, one-restraint arms **412**,
+`tri`/`sham` **430** (from `logs/px.3671190.err`, `.3671249`, `.3671280`). An
+atom-level contact re-tokenizes the named MHC residue atom-wise. So the whole
+2.72 → 2.30 → 1.82 progression, and the "≈12σ against free", compare **three
+different input representations**, not three doses of one.
+
+It is also not statistically distinguishable: `pull` vs `free` p = 0.064;
+`pull` vs matched `push` p = 0.187. **The three-restraint *sham* (2.399) is
+indistinguishable from the one-restraint *real* arm (2.298)**, t = 0.49 — one
+real restraint buys nothing three deliberately wrong ones do not. `pull` is
+bimodal (3 samples 1.27–1.62, 7 at 2.35–3.24), so "2.30 ± 0.60" is a mean ± sd
+across two modes.
+
+**`g63_pull` and `g63_real` are not an independent replication.** Same seed,
+same content, same checkpoint — matched samples agree to 0.023–0.174 Å raw, and
+samples 4 and 5 are written in swapped order. "Two jobs agree to 0.01 Å"
+measured GPU determinism. Pooling them to n=20 would be double counting. All 70
+md5s are distinct, so md5 was never going to catch it.
+
+## The pre-registered gate fails today, and this report never said so
+
+`python3 -I scripts/score_restraint.py` prints, on the current tree:
+`>>> GATE FAILED ... Treat the real arm as MEANINGLESS -- this is the 4th void`.
+The forcing arm is a flat null (2.736 vs free 2.725, permutation p = 0.88).
+**Neither this report nor the floor report mentions the forcing arm at all.** The
+gate may well be a bad gate — an impossible demand is rightly ignored, which is
+already a recorded trap — but a result cannot be presented while the committed
+scorer for that experiment calls it void and the write-up is silent.
+
+## Other defects
+
+- **"≈10σ" is wrong by ~18 orders of magnitude in p.** Correct pooled se is
+  0.0600 (not 0.056), Welch t = 9.67 on 16.9 df, exact permutation
+  **p ≈ 1e-5** — the resolution floor at n=10. 10σ would be p ≈ 1e-23.
+  Correct wording: **0.58 Å, 95% CI [0.47, 0.69], p ≈ 1e-5, n=10, one record,
+  one seed, one checkpoint.** Arms are also correlated across the same seed
+  (r ≈ +0.49), so they are not independent of each other.
+- **The stated mechanism is contradicted by the structures.** Rms deviation of
+  the three realized distances from their crystal values: `tri` 1.98 Å, `sham`
+  1.92 Å — `tri` is marginally *worse*. The real cause is directional, not
+  triangulation: from the free mean, the vector to the true phosphorus is almost
+  exactly the vector to Glu63 OE2 (**cos 0.955**) and nearly orthogonal to Arg62
+  NH2 (cos 0.108). `tri` moves 0.967 Å with 0.920 toward the truth; `sham` moves
+  0.924 Å with only 0.464 toward it. **One restraint points the right way.**
+- **"The pose improves" is unsupported.** The pepCα figures are **medians** while
+  the P4 column is a **mean ± sd** — an undisclosed estimator switch that flips a
+  conclusion (by means, `pull` 0.656 is *better* than `free` 0.822, the opposite
+  of the floor report's 0.597 → 0.674). `tri` vs `free` by means: p = 0.29;
+  index-wise sign test **p = 0.62**.
+- **The presence/content split is a metric artefact.** On the pair actually
+  restrained, 7/10 `free` samples already lie inside `push`'s demanded window,
+  and `push` achieves 0/10 while moving the pair 2.23 Å *against* its own demand.
+  Presence moves the named pair ~2.2 Å and content ~2.1 Å — roughly **1:1**, not
+  the reported 0.17 vs 1.96. This voids the floor report's
+  "responds to content, not presence" as quantified.
+- **I wrote "there is no config dump in the run output." That was false.**
+  `logs/px.3671280.err` carries the featurizer's `loaded atom contact info:{...}`
+  line with chain ids, residue names, atom names and both windows, for every
+  arm. The evidence I claimed was missing was already on disk, and it is exactly
+  what would have exposed the wrong atom.
+
+## What survives
+
+The **0.58 Å `tri`-vs-`sham` difference is real**: it reproduces exactly under
+independent code, presence and count and tokenization are genuinely matched
+(430 vs 430), it is not a superposition artefact (per-arm MHC Cα fit rmsd varies
+by only 0.006 Å across arms), and it survives **frame-free** measurement — the
+distance profile from P4's phosphorus to all 276 MHC Cα gives
+`free` 1.759 → `tri` 1.226 → `sham` 1.616, p ≈ 1e-5. The constraint channel on
+this checkpoint **is live**, confirmed both by tracing
+`runner/inference.py:722-734` into `ConstraintEmbedder` and empirically.
+
+So: **a restrained contact moves the phosphate, and the direction of the demand
+matters.** That is a real and much smaller claim than this report makes, and it
+is still confounded by satisfiability.
+
+## Minimum to revive
+
+Rerun `g63_tri` with the Arg62 restraint on **the atom pair whose crystal
+distance is being quoted**, with a **token-matched free arm** (e.g. a dummy
+contact between distant residues), on a **different seed**; drop the ladder or
+rebuild it token-matched; and report the effect as 0.58 Å [0.47, 0.69],
+p ≈ 1e-5, n=10, one record.
+
+---
+
 # Three-point conditioning beats the 200-sample floor
 
 2026-12-12. Job 3671280 on `protenix_base_constraint_v0.5.0`, n=10 per arm.

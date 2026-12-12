@@ -1,3 +1,25 @@
+# PARTIAL WITHDRAWAL 2026-12-12
+
+**Section 1, the n=200 sampling floor, STANDS.** All nine of its numbers were
+reproduced independently (P4 median 2.460, min 1.978, p5–p95 2.187–2.872, 0/200
+below 1.5 Å, 1/200 below 2.0; P6 median 1.987, min 0.343, 22/200 below 1.0,
+1/200 below 0.5; both-good 0/200; pepCα median 0.623, 121/200 under 0.66).
+
+**Section 2, the single-restraint conditioning result, IS WITHDRAWN.** Its
+headline "0.42 Å of real position" is p = 0.064 against an unmatched control and
+p = 0.187 against the matched one; the arms differ in token count (404 vs 412),
+so it is not a controlled comparison; its presence-vs-content ratio is an
+artefact of min-over-atoms scoring (true ratio ~1:1, not 0.17 vs 1.96); and its
+claimed replication across `g63_pull` and `g63_real` is the same computation
+twice under one seed. See the retraction banner on
+`RESULT_triangulation_works.md` for the measurements.
+
+Also wrong here: "all three at their crystal values" — one of the three
+restraints names ARG62:NH2–O2P, whose crystal distance is 5.045 Å, and demands
+2.20–3.20 Å.
+
+---
+
 # P4 cannot be sampled and can be partly conditioned
 
 2026-12-11. Two experiments that answer the same question from opposite sides:
