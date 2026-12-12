@@ -17,6 +17,7 @@ per atom**. `parse/schema.py` sets `is_standard` False for `prune` and True for
 | arm | residues | atoms | **tokens** | each SEP position |
 |---|---:|---:|---:|---|
 | `off` | 386 | 3190 | 406 | 11 atoms, std=False → **11 tokens** |
+| | | | | *(`off`'s extra atom is **OXT** — a terminal carboxyl oxygen on internal residues 4 and 6, chemically spurious; cf. upstream issue #94)* |
 | `prune` | 386 | 3188 | 404 | 10 atoms, std=False → **10 tokens** |
 | `treatment` | 386 | 3188 | **386** | 10 atoms, std=**True** → **1 token** |
 | `sham` | 386 | 3188 | **386** | 10 atoms, std=True → **1 token** |
@@ -29,25 +30,39 @@ from the comment — but they have **no token-level representation**. The single
 token that replaces them is typed `SER` (or `TRP` in the sham), neither of which
 has a phosphate at all.
 
-## What it explains
+## What it is consistent with
 
-- **Why typing costs placement.** The model cannot attend to the phosphate
-  atoms; they are positioned from a residue template and a token that denies
-  their existence.
-- **Why `sham` is worst** (4.30 Å): its one token says TRP, maximally wrong.
-- **Why the damage is not local.** `treatment` degrades the *whole* peptide
-  (pepCα 0.931 vs 0.609), which a side-chain-only defect would not do. Removing
-  18 tokens changes the pair representation globally.
-- **Why typing simultaneously *fixes* backbone geometry** (peptide C–N 22/60 →
-  1/60, `RESULT_typing_four_arms.md`): a standard residue inherits correct
+*(Causal language is deliberately avoided here: see Not claimed. The
+representational fact is measured; its share of the placement damage is not.)*
+
+- **The placement cost.** The model has no token through which to attend to the
+  phosphate atoms; they are positioned from a residue template and a token that
+  denies their existence. Consistent with `treatment` being worse than `prune`,
+  though not shown to be the cause.
+- **`sham` being worst** (4.30 Å) fits the same picture: its one token says TRP,
+  maximally wrong for a phosphoserine.
+- **The damage is not local.** `treatment` degrades the *whole* peptide
+  (pepCα 0.931 vs 0.609), which a purely side-chain defect would not do. Removing
+  18 tokens does change the pair representation globally, so that is a plausible
+  route — but the link to the measured pepCα gap is argued, not demonstrated.
+- **Typing simultaneously *fixes* backbone geometry** (peptide C–N, properly
+  scoped to this peptide: **19/20 → 1/20** of the 22/60 → 1/60 total, since
+  `RESULT_typing_four_arms.md:18` attributes 19 of the 22 breaks to `sep4_sep6`
+  and this report concerns only that record): a standard residue inherits correct
   template bonded geometry. Typing repairs the mainchain and erases the side
-  chain. Both results stand; they concern different bonds.
+  chain — different bonds, so both results stand.
 
 ## The consequence that matters most
 
 **In Boltz-1, residue identity and tokenization are inseparable.** A residue
-cannot be typed without collapsing its atoms to one token, because the single
-flag `is_standard` drives both. So the question "does giving the model the right
+cannot be typed without collapsing its atoms to one token — and `is_standard`
+drives **at least four** coupled things, not two. Diffing the residues arrays,
+`prune` → `treatment` changes `res_type`, `is_standard`, **`atom_center`
+(3120 → 3121)** and **`atom_disto` (3120 → 3124)**: the token's centre atom
+becomes CA and the distogram reference becomes CB, plus the frame changes
+recorded in `RESULT_typing_four_arms.md`. (`treatment` vs `sham` differ in
+`res_type` alone, 17 vs 19, which independently validates `const.py:364`.)
+**This makes the inseparability stronger than first stated.** So the question "does giving the model the right
 residue identity help?" **cannot be answered in this architecture** — every
 experiment that supplies an identity also deletes the side chain's
 representation, and the two effects have opposite signs.
@@ -72,4 +87,11 @@ variable — the Protenix conditioning ladder was confounded the same way
 - One record, one peptide, two modified positions.
 - The token counts are exact and reproducible; the placement numbers they explain
   are n=10 per arm, potentials on.
-- Not independently audited.
+- **Independently audited 2026-12-12.** The auditor replicated
+  `BoltzTokenizer.tokenize()` and, decisively, checked the model's own
+  token-level output arrays — `plddt_*.npz['plddt'].shape` gives
+  **406 / 404 / 386 / 386**, matching the counts above. It also found the atom
+  record arrays byte-identical across `prune`/`treatment`/`sham`
+  (sha256 `97add64cbdd68d31`), so "identical atom set" is literally true rather
+  than merely equal in count. It could not break the result; the edits it
+  required are above.
