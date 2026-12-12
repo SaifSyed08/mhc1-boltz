@@ -42,10 +42,9 @@ behaviour, only if it moves the RMSD or a defect-with-a-fix.
   side-chain representation cannot be varied independently in Boltz-1.
   `RESULT_typing_four_arms.md`, `RESULT_typing_collapses_tokens.md`
 - **EPR ladder (typing OFF).** 6/6 too exposed; direction robust, magnitude **void**.
-- **Single-sequence Protenix cannot fold MHC-I** (α1/α2 15–18 Å): inject MSAs.
 
 ## DEAD — do not re-derive, do not re-quote
-
+- **Single-sequence Protenix** cannot fold MHC-I (α1/α2 15–18 Å): inject MSAs.
 - **Protenix restraints on the *default* ckpt** (real vs sham agree to 0.01–0.27 Å
   with demands 4 Å apart). `RESULT_protenix_constraint_dead.md`
 - **The basin sweep** — init noise ≥4.81 Å swamps a ~6.8 Å effect; rebuild on σ.
