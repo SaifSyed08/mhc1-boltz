@@ -84,9 +84,18 @@ scatter.
 The two SER crystals differ from each other by **0.102** and the three SEP
 crystals span **0.059**. That spread is irreducible for any sequence-only
 predictor, because the model cannot know which crystal it is being compared
-against -- and it demonstrably cannot: **the two SER records receive identical
-predictions to three decimals, per sample** (0.108 / 0.175 / 0.223 for both).
-Same input, same output; the model is deterministic in sequence.
+against -- and it demonstrably does not: the two SER records, whose crystals
+differ by 0.102, both predict a mean of **0.153**, with per-sample values
+0.108 / 0.175 / 0.223 and 0.108 / 0.176 / 0.223.
+
+**Corrected:** the first version of this report called those "identical to three
+decimals, per sample". They are not -- 0.175 against 0.176 -- and I had misread
+the digit. The predictions are *near*-identical, not bit-identical, which is
+what the dumps say too: distinct md5s and coordinates differing in the second
+decimal. The argument does not need bit-identity, only that the model's two
+predictions agree far more closely with each other (0.001 in the mean) than the
+two crystals do with each other (0.102), which is what rules out crystal choice
+as an explanation for the error.
 
 So the comparison that matters is error vs floor: errors are **0.13-0.39**
 against a floor of **~0.10**. The shortfall is **real signal, not
@@ -102,9 +111,21 @@ to answer and the invented P6 ladder never could.
   separates charge from geometry -- is still open.
 - **Burial is one projection.** It is not RMSD and not a pose. A model could in
   principle get burial right with the phosphate pointing the wrong way.
-- **n=10 at one seed per record**, no MSA-regime comparison, and 7RZJ predicts
-  0.367 against 7S8A/7S8E's 0.410, so the three SEP records are not identical
-  systems despite the identical peptide; the receptor chains differ.
+- **n=10 at one seed per record**, and no MSA-regime comparison.
+- **WITHDRAWN caveat.** The first version said the three SEP records "are not
+  identical systems despite the identical peptide; the receptor chains differ."
+  The receptor chains do **not** differ: all seven records are byte-identical in
+  both, chain A1 (275 res, md5 06ac7e7a44) and chain B1 (100 res, md5
+  c737dfcd8b). Same allele, same beta-2 microglobulin, same 9-mer scaffold, so
+  this is a cleaner series than I first described.
+  What actually differs between records is **crystallization additives**: the
+  deposited entries carry 4 to 11 chains of glycerol, PEG, acetate, chloride,
+  sodium and sucrose, giving processed atom counts of 3175-3287. Those are real
+  input tokens. In the dumps the counts collapse to just two values -- 3161 for
+  both SER records and 3165 for all three SEP records -- so within a chemistry
+  the scored systems match in size, and 7RZJ's 0.367 against 7S8A/7S8E's 0.410
+  remains unexplained and is worth chasing: at 10 samples it is roughly 2 SEM,
+  so it may be nothing.
 - Nothing here is independently audited yet. The audit agent died at a usage
   limit mid-run earlier today with no findings delivered.
 - **Not Boltz-1's ceiling.** Typing was off; see the banner above.
