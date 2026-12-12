@@ -4,7 +4,18 @@ An independent audit reproduced every measurement here exactly — including all
 three p-values by **full exact enumeration of all 184,756 splits** — and found
 three things that invalidate the conclusions built on them.
 
-**FATAL (bookkeeping, mine): `g63_free` was never run at seed 202.** It ran at
+> **RESOLVED 2026-12-12 by job 3672965.** `g63_free` has now been run at seed
+> 202: **2.874 ± 0.409** (seed 101 gave 2.725, so the seed effect on this arm
+> alone is **+0.149 Å** — comparable to the content effect, which is its own
+> warning about n=10). The within-seed contrast is **null − free = −0.129 Å,
+> p = 0.469, 95% CI [−0.458, +0.195]**. That CI **excludes the +0.261 Å content
+> effect**, where the audit's cross-seed version contained it. So the equivalence
+> claim is now supported on a matched comparison: **presence and tokenization
+> alone buy nothing.** The direction even reverses slightly. Everything else
+> below stands as withdrawn — "monotone throughout", the badly-wrong-bound
+> pocket result, and the min-only mechanism.
+
+**FATAL AS ORIGINALLY PUBLISHED (bookkeeping, mine): `g63_free` was never run at seed 202.** It ran at
 **seed 101**, job **3671190**, 2026-12-11 20:35 — a day before the other four arms
 (jobs 3672188 / 3672277, seed 202). The resolution table is headed "All arms seed
 202, n=10" and **that is false for the one arm carrying the headline inference**.
