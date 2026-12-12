@@ -25,14 +25,13 @@ neither the RMSD nor a defect-with-a-fix.
   3.45/0.931, `sham` 4.30/1.823. The 20/20 detachment was an artefact of
   `--no_potentials`; the placement damage is real and now unexplained.
   `RESULT_typing_detaches_phosphate.md` (caveated)
-- **RETRACTED: "triangulation works."** One restraint named ARG62:**NH2**–O2P
-  (crystal **5.045 Å**) and demanded 2.2–3.2; the 2.70 I quoted was NH1–O3P.
-  Also: arms differ in **tokens (404/412/430)**, the ladder is n.s., and the
-  committed gate calls the real arm void. **Survives:** a restrained contact
-  moves the phosphate **0.58 Å [0.47, 0.69], p≈1e-5**, matched sham, frame-free
-  — but `tri` is satisfiable and `sham` is not. `RESULT_triangulation_works.md`
-- **TRAP: a scorer that mins over an atom set cannot verify a restraint that
-  names one atom.** It reported "Arg62 2.70" for a restraint on a 5.045 Å pair.
+- **RETRACTED: "triangulation works."** A restraint named ARG62:**NH2**–O2P
+  (crystal **5.045 Å**) demanding 2.2–3.2; my "2.70" was NH1–O3P. Arms also
+  differ in **tokens (404/412/430)**; ladder n.s.; the committed gate calls the
+  real arm void. **Survives:** a contact moves the phosphate **0.58 Å
+  [0.47,0.69], p≈1e-5** vs matched sham, frame-free — but `tri` is satisfiable
+  and `sham` is not. **TRAP: a scorer that mins over an atom set cannot verify
+  a restraint naming one atom.** `RESULT_triangulation_works.md`
 - **P4 cannot be sampled; P6 can.** `prune` **n=200**: P4 median 2.46,
   **0/200 < 1.5 Å** (n=20 spread reproduces ⇒ systematic, best-of-N dead); P6
   **22/200 (11%) < 1.0 Å**; **0/200 good at both sites**. Peptide Cα median
@@ -60,8 +59,7 @@ neither the RMSD nor a defect-with-a-fix.
   pure-noise arm closest truth; f=0.9 corrupt. Rebuild on **σ, not f**.
 - **"Chemically perfect phosphate"**; **the "3× variance" ratio** (confounded).
   `RESULT_rigid_group_test.md`
-- **Typing as a POSITION fix**; **the charge story for the Glu63 gap**
-  (isosteric pairs disagree in sign: ASP→ASN +0.24, GLU→GLN −1.14 Å).
+- **Typing as a POSITION fix**; **charge for the Glu63 gap** (ASP→ASN +0.24 vs GLU→GLN −1.14 Å: signs disagree).
 - Also dead: **`p=8.7e-06` / "28% of magnitude" / "Spearman 1.000"** (ρ=1.000 on
   n=3 has p=0.33); **7CIS as evidence** (groove register +1, sequence not
   shifted — say groove-slot); **"EPR receptor chains differ"** (byte-identical);
