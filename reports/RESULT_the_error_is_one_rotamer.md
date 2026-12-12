@@ -109,6 +109,43 @@ whether they add).
 `g63_free_s202` (2.874 Å), and beats its own sham. If chi1 is the cause, fixing
 it should move OG and P without any receptor information at all.
 
+## 4. It is not a Protenix quirk — Boltz-1 does it too, and fine-tuning makes it worse
+
+The effect above was found in Protenix restraint runs. **Boltz-1's own
+validation eval shows the same thing**, on a different code path, a different
+model and a different checkpoint — `scripts/score_chi1_multirecord.py`:
+
+| record | crystal N···OG | Boltz-1 `pre` | Δ | Boltz-1 fine-tuned | Δ |
+|---|---:|---:|---:|---:|---:|
+| 7CIR | 3.048 | 3.128 | +0.080 | 3.440 | +0.392 |
+| 7CIS | 2.865 | 3.150 | +0.285 | 3.178 | +0.313 |
+| 7DYN | 2.622 | 3.324 | **+0.703** | 3.557 | **+0.936** |
+| mean | | | **+0.356** | | **+0.547** |
+
+**3 of 3 records over-open, in both configurations, and fine-tuning makes it
+~50% worse.** Together with Protenix (+0.652 on 7DYN), the same systematic
+error appears in three model configurations across two codebases. It is a
+property of the model family, not of one run.
+
+Two things keep this honest:
+
+- **Only 3 of the 7 phospho validation records are usable.** The eval dumps no
+  atom names, so they must be recovered by index from the processed structure —
+  and for 7RZJ, 7S7F, 7S8A and 7S8E the dump has **fewer atoms** than the
+  structure, so the mapping is invalid. The script refuses those rather than
+  reporting a number. This is the blocker `STATUS.md` recorded; it is open only
+  where the counts match.
+- `epr_pre_a` and `epr_pre_b` give **identical** numbers, so they are one
+  configuration, not two. The independent count is 2 configurations, 3 records,
+  3 samples each.
+
+The mapping is verified two ways: internal pairwise distances agree with the
+processed structure to **0.0000 Å** over 300 random pairs (a raw coordinate
+diff is ~19 Å because the dump is in another frame — reading that as a mismatch
+would have discarded all three valid records), and the crystal N···OG values
+read out of the dump match those measured independently from the deposited CIFs
+by a different parser, to three decimals.
+
 ## Honest limits
 
 - **N···OG is invariant to the sign of chi1**, so this constrains the rotamer's
