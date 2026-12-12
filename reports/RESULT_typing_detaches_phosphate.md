@@ -1,3 +1,45 @@
+# MAJOR CAVEAT 2026-12-12 (same day): THE DETACHMENT IS CONDITIONAL ON `--no_potentials`
+
+**Rerunning all four arms with the steering potentials ENABLED reattaches the
+phosphate completely.** Jobs 3672142-45, n=10 per arm:
+
+| arm | OG-P, potentials OFF | OG-P, potentials **ON** | detached (ON) |
+|---|---:|---:|---:|
+| `off` | 1.533 | 1.531 +- 0.010 | 0/10 |
+| `prune` | 1.543 | 1.536 +- 0.012 | 0/10 |
+| **`treatment`** | **3.970** | **1.714 +- 0.090** | **0/10** |
+| **`sham`** | **4.195** | **1.588 +- 0.084** | **0/10** |
+
+Crystal OG-P is 1.601 A. **The 20/20 detachment reported below is an artefact of
+a flag I set**, not an intrinsic consequence of typing. `rdkit_bounds_constraints`
+carry the OG-P ester bound and are consumed only by the potentials, so
+`--no_potentials` discarded the one restraint holding the bond
+(`RESULT_potentials_were_off.md`). With it restored, the bond is correct in every
+sample of every arm. **Do not present "typing detaches the phosphate" without
+this condition.**
+
+## What survives, and is now cleaner
+
+**The arm ranking is unchanged with the bond intact**, n=10, potentials on:
+
+| arm | P4 phosphorus error | peptide Ca |
+|---|---:|---:|
+| `prune` | **2.56** | **0.609** |
+| `off` | 3.05 | 0.663 |
+| `treatment` | 3.45 | 0.931 |
+| `sham` | 4.30 | 1.823 |
+
+So **typing still damages placement, and the detachment was never the reason.**
+The damage is real, survives the bond being correct, and is now *unexplained* --
+the mechanism proposed below is withdrawn. Note also that `treatment` degrades
+the whole peptide (pepCa 0.931 vs `prune` 0.609), not merely the phosphate, so
+whatever typing costs is not local to the modified side chain.
+
+`prune` remains the best arm on every measure, which is the one practical
+conclusion that has held through two retractions.
+
+---
+
 # The identity token alone decides whether the phosphate stays attached
 
 2026-12-12. Replaces the retracted `RESULT_p4_two_dihedrals.md`. **Zero GPU** —

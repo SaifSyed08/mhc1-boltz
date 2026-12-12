@@ -19,12 +19,12 @@ neither the RMSD nor a defect-with-a-fix.
   **~0.7 Å** of 2.56 Å. χ1+χ2 exactly right still leaves **1.82 Å**; the
   **backbone frame contributes ~1.59 Å**, invisible to Cα distance.
   `RESULT_p4_two_dihedrals.md` **RETRACTED** — see its banner.
-- **res_type alone DETACHES THE PHOSPHATE.** Identical atom sets
-  (`const.py:364`), only identity differs: UNK keeps OG–P at **1.54 Å (0/20
-  broken)**; SER **3.97 Å** and TRP **4.20 Å**, **20/20 detached** (crystal
-  1.601). Not SER-specific. Typing fixes backbone C–N (22/60→1/60) and destroys
-  the side-chain ester — different bonds. `prune` gets both.
-  `RESULT_typing_detaches_phosphate.md`
+- **Typing damages placement, cause UNKNOWN.** With potentials ON (n=10) the
+  ester is fine in every arm (OG–P 1.53–1.71 Å, 0/10 detached) yet the ranking
+  holds: `prune` **2.56**/pepCα 0.609, `off` 3.05/0.663, `treatment`
+  3.45/0.931, `sham` 4.30/1.823. The 20/20 detachment was an artefact of
+  `--no_potentials`; the placement damage is real and now unexplained.
+  `RESULT_typing_detaches_phosphate.md` (caveated)
 - **CONDITIONING WORKS, cumulatively.** On `protenix_base_constraint_v0.5.0`:
   P4 error free **2.72** → 1 restraint **2.30** → **3 restraints 1.82 ± 0.11 Å**
   vs matched sham 2.40 — content effect **0.58 Å (~10σ)**; pose *improves*.
