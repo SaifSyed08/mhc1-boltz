@@ -90,6 +90,38 @@ inference-time trick that is OFF in..." — so it was a deliberate choice, made
 and recorded. What was never checked is **what the flag controls**. Knowing a
 flag is set is not knowing what it disables.
 
+## Partial readout (2 of 4 arms)
+
+| arm | OG–P, potentials OFF | OG–P, potentials ON | detached | pepCα (ON) |
+|---|---:|---:|---:|---:|
+| `off` | 1.533 | 1.531 ± 0.010 | 0/10 | 0.663 |
+| `prune` | 1.543 | 1.536 ± 0.012 | 0/10 | 0.609 |
+| `treatment` | 3.970 | *running* | | |
+| `sham` | 4.195 | *running* | | |
+
+**Where the phosphate is already attached, steering changes nothing** — OG–P
+moves by 0.002–0.007 Å. Structures do differ (distinct md5 per sample), so these
+are genuine reruns, not skipped ones; the P4 error coming back at exactly 3.05
+and 2.56 Å, matching the potentials-off means to two decimals, is coincidence
+and was checked rather than assumed.
+
+Two implications while the decisive arms finish:
+
+- The hypothesis that potentials would *rescue* the typed arms is now weaker. If
+  steering barely perturbs an attached phosphate, it may not reattach a
+  detached one either.
+- **`prune` pepCα is 0.609 with steering on against a 0.623 median at n=200
+  with it off.** Early and underpowered (n=10 vs 200, and a median against a
+  median), but it suggests steering does **not** materially change pose quality
+  on this system — which would mean the val99 RMSD is comparable after all. It
+  does not remove the need to measure it.
+
+**Provenance gap:** jobs 3672142–45 were submitted *before* the stamp was
+patched, so their `PROVENANCE.json` records `parent_typing` and the sampler but
+**not** `potentials`. They are distinguishable only by living under `runs/pot_*`.
+Future runs stamp it; these four do not, and must not be pooled with
+`runs/chem_typing_*` on the strength of the stamp alone.
+
 ## Not claimed
 
 - No new structures measured yet; the jobs are in flight.
