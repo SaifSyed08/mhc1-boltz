@@ -11,10 +11,8 @@ held-out 69, 0.744 all 99. Not met.** `GOAL.md` Secondary: modified-residue
 behaviour, only if it moves the RMSD or is a defect-with-a-fix.
 
 ## LIVE — claims that currently stand
-
 - **Phosphosites are NOT special — POSITION 4 is.** 17 phospho vs 129 ordinary
-  9-mers: 142.6° vs 150.5° from PPII, p=0.75.
-  `RESULT_phosphosites_not_special.md`
+  9-mers: 142.6° vs 150.5° from PPII, p=0.75. `RESULT_phosphosites_not_special.md`
 - **Stock Boltz-1 is NOT prior-dominated there** (58 ordinary 9-mers): ψ spread
   matches crystal, slope +0.41 [0.21,0.60]; 7DYN's P4 error is at the
   population MEDIAN. Verdict **ambiguous**. `RESULT_p4_is_a_position_problem.md`
@@ -100,7 +98,6 @@ swamped by init noise; phosphomimetics dead at both sites.
   (`RESULT_eval_cannot_steer.md`). **Nothing sent to Ernest or Dima.**
 
 ## NEXT, in order — presentation **Mon 15 Dec**, freeze Sun 20:00
-
 1. **Read out 3673657/8 (invariant), 3673665 (pairs), 3673680/1 (OXT).** The
    invariant arm decides whether there is a *method*; the pair arms decide what
    to anchor to; the OXT arms decide whether the P6 signal is real. All
