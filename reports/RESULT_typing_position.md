@@ -1,5 +1,42 @@
 # Parent typing moves the residue's POSITION, not only its bonds
 
+> # SUPERSEDED THE SAME NIGHT. BURIAL IMPROVED; THE PHOSPHATE MOVED AWAY.
+>
+> Measured in Angstroms against the 7DYN crystal, superposed on the MHC Ca 1-180
+> groove frame (`scripts/pose_rmsd.py`), same 20 structures per arm:
+>
+> | arm | peptide Ca | P4 phosphorus | P6 phosphorus |
+> |---|---:|---:|---:|
+> | `off` | **0.723** | 3.05 | 3.24 |
+> | `prune` | 0.855 | **2.56** | **2.00** |
+> | `treatment` | 0.793 | **5.22** | **7.03** |
+> | `sham` | 1.820 | 6.36 | 10.72 |
+>
+> **Parent typing more than doubles the phosphate placement error at P6**
+> (3.24 -> 7.03 A) and raises it by 2.2 A at P4. The burial improvement reported
+> below is real as a burial measurement and **worthless as a position claim**:
+> burial is a scalar projection, and the phosphate can sit at the right occlusion
+> while pointing the wrong way. It does.
+>
+> **The pre-registered failure mode DID occur.** The section below says it did
+> not. That was wrong, and wrong because I checked it against burial -- the same
+> observable the claim was built from -- instead of against distance. A
+> pre-registered check is worthless if it is evaluated on the metric it was meant
+> to police.
+>
+> **What this means for the actual goal.** For phosphopeptide *prediction*, the
+> best arm is **`prune`** -- the atom-set fix with typing left `UNK`, which is
+> what upstream Boltz already does. It is best at both phosphate positions
+> (2.56 / 2.00 A) and more than 3x better than `treatment` at P6. Our typing
+> patch helps bond geometry (22/60 -> 1/60 broken C-N,
+> `RESULT_typing_four_arms.md`) and **hurts placement**. Those are separate
+> channels and the fix trades one for the other.
+>
+> **Do not present typing as a position fix.** Present it as a bond-geometry fix
+> with a measured placement cost, and present `prune` as the best available
+> configuration for the pose.
+
+
 2026-12-11. **No new inference.** Scored with `scripts/score_typing_burial.py`
 on structures that had been on disk since jobs 3666139/40/41 and 3666774.
 
