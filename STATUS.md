@@ -48,8 +48,7 @@ defect-with-a-fix.
   poorly determined (B/meanB 2.71). `RESULT_typing_position.md`
 - **Single-sequence Protenix cannot fold MHC-I** (α1/α2 fit 15–18 Å). Always
   inject real MSAs. `RESULT_protenix_msafree_fails.md`
-- **Burial figure to quote is 0.109, not 0.043.** `RESULT_sasa.md` adjudicates
-  the two conventions.
+- **Burial to quote is 0.109, not 0.043** (`RESULT_sasa.md` adjudicates).
 
 ## DEAD — do not re-derive, do not re-quote
 
@@ -81,8 +80,7 @@ defect-with-a-fix.
 
 ## RUNNING
 
-- LS6 queue **empty**. Organizer agent writing `reports/INDEX.md` and
-  `reports/INDEX_CONFLICTS.md`. Nothing has been sent to Ernest or Dima.
+- Solo runs 3671123/4/5 (7RZJ). Nothing sent to Ernest or Dima.
 
 ## NEXT, in order
 
@@ -100,8 +98,8 @@ defect-with-a-fix.
    `prune`) via the YAML path; typing acts at parse time only and cannot be
    tested on the eval path. E7P and OSE are free untreated controls.
 5. Relaunch restraints on the constraint checkpoint; rebuild basin on σ.
-6. Reconcile LS6 with origin (**50 commits behind**); fix the `diffusion.py`
-   docstring; add a guard refusing basin truncation when steering is on.
+6. Reconcile LS6 with origin (**50 behind**); fix the `diffusion.py` docstring;
+   guard basin truncation when steering is on.
 
 ## TRAPS — each has already cost a run
 
@@ -114,12 +112,11 @@ defect-with-a-fix.
   `is_amino_acid` filter silently drops E7P/OSE and shifts everything by one.
 - **"COMPLETED" ≠ did the work.** A 1-second job printed *"already done,
   skipping"*. Verify outputs, not exit states.
-- **A channel that changes the output is not a channel that works.** Different
-  outputs from different inputs is circular. Demand a positive control that must
-  deform the output, and a same-input-twice control. Check the feature is
-  **enabled**, not merely parsed.
-- **Patches are env-gated and default off** (`BOLTZ_PARENT_TYPING`), and some
-  act only at parse time.
-- **Cite line numbers you have just read.** Four reports cited
-  `pser_sasa.py:152`, a `sys.exit`, for months; the reference is line 182.
+- **A channel that changes the output is not one that works.** Different outputs
+  from different inputs is circular — demand a control that *must* deform the
+  output, plus same-input-twice. Check the feature is **enabled**, not parsed.
+- **Patches are env-gated, default off, and some act only at parse time.**
+- **Cite line numbers you just read.** Four reports cited `pser_sasa.py:152`, a
+  `sys.exit`, for months; the reference is line 182.
+- **Two burial conventions exist** (0.043 vs 0.109). Never mix them in a table.
 - **Don't fight the patch-state guard** — declare a new named state.
