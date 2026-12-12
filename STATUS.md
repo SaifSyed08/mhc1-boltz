@@ -26,9 +26,10 @@ neither the RMSD nor a defect-with-a-fix.
   **P6 is already canonical** (17.6°) and is predicted well. Frame vs side chain
   are **indistinguishable** (~half each) — "1.59 Å biggest term" was never
   measured. `RESULT_epr_p4_phi_conserved.md`, `RESULT_p4_backbone_dihedrals.md`
-- **A restrained contact moves the phosphate 0.58 Å** [0.47, 0.69], p≈1e-5 vs a
-  sham matched in presence, count AND tokens; survives frame-free. **Confounded:
-  `tri` is satisfiable and `sham` is not.** Being re-run correctly (3672188).
+- **Channel reads `min_distance` ONLY** (`max_distance` weight col is bit-exact
+  zero). P4 error monotone in bound error: 0.498/1.885/3.502 → **1.659/1.924/2.437**
+  (seed 202), frame-free. **No presence-only control existed**; 3672277 runs it.
+- **TRAP: check the varied feature has a nonzero weight before comparing arms.**
 - **P4 cannot be sampled; P6 can.** `prune` **n=200**: P4 median 2.46, **0/200
   < 1.5 Å** (systematic, best-of-N dead); P6 **22/200 < 1.0 Å**; **0/200 good at
   both**; pepCα median **0.623 Å**. `RESULT_p4_floor_and_conditioning.md` §1
@@ -55,9 +56,8 @@ neither the RMSD nor a defect-with-a-fix.
   5.045 Å, demanded 2.2–3.2; tokens 404/412/430; ladder n.s.). See their banners.
 - **TRAP: a scorer that mins over an atom set cannot verify a restraint that
   names one atom** — it reported "Arg62 2.70" for a demand on a 5.045 Å pair.
-- **`p=8.7e-06`**, **"28% of magnitude"**, **"Spearman 1.000"** (ρ=1 on n=3 → p=0.33).
-- **7CIS as evidence** (groove register +1 — say groove-slot); **"EPR receptor
-  chains differ"** (byte-identical); **our 2.3–3.2 Å P error as novel** (= Soultana's 2.0 Å).
+- **`p=8.7e-06`**, **"28% of magnitude"**, **"Spearman 1.000"**; **7CIS as evidence**
+  (register +1); **"EPR receptor chains differ"**; **our P error as novel** (= Soultana's 2.0 Å).
 
 ## RUNNING
 
