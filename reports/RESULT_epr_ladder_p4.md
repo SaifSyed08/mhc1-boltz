@@ -56,6 +56,52 @@ is SER in every member of the scaffold, so scoring the default position 6 finds
 an unmodified serine seven times and looks like a flat negative. **A ladder that
 comes back perfectly flat is a reason to check the index before believing it.**
 
+> # THE +0.44 CRYSTAL EFFECT IS ~74% SELF-OCCLUSION. DO NOT PRESENT IT.
+>
+> Added 2026-12-11, latest. This is the most serious defect found in this report
+> and it is structural, not arithmetic.
+>
+> The same five crystals, scored with the target's **own phosphate excluded from
+> both the probe set and the occluders** (`pser_sasa.py`, the 0.043 convention):
+>
+> | record | P4 | pser | pred_sasa (used below) |
+> |---|---|---:|---:|
+> | 7RZJ | SEP | **0.459** | 0.741 |
+> | 7S8A | SEP | **0.453** | 0.800 |
+> | 7S8E | SEP | **0.432** | 0.781 |
+> | 7RZD | SER | 0.385 | 0.385 |
+> | 7S8F | SER | 0.283 | 0.283 |
+>
+> **The SER rows are identical across conventions; only the SEP rows move.** SEP
+> carries a phosphate that shadows its own OG; SER has nothing to shadow with. So
+> the contrast is:
+>
+> - **+0.114** on a matched atom set (SEP mean 0.448 vs SER mean 0.334)
+> - **+0.440** when the phosphate may occlude its own hydroxyl
+>
+> **About 74% of the headline effect (0.326 of 0.440) is the phosphate occluding
+> itself, not the MHC groove burying the residue.** Per record the self-occlusion
+> term is 0.282 / 0.347 / 0.349.
+>
+> This is not a convention preference. A self-occlusion term exists for every
+> phosphorylated residue and *cannot* exist for the unmodified one, so it is
+> guaranteed to inflate any SER-versus-SEP contrast. `RESULT_sasa.md` ruled in
+> favour of the dump figures for **reproducing one record's number**; that ruling
+> does not license using them for a **cross-chemistry contrast**, and applying it
+> here was my error.
+>
+> **What must change.** The claim "phosphorylation buries P4 by +0.44" becomes
+> "by **+0.114** on a matched atom set", and the predicted effect has to be
+> rescored on the same convention before any percentage-of-magnitude figure is
+> quoted. The 55% / 59% figures below are void: numerator and denominator were
+> computed on a convention that favours SEP.
+>
+> **What survives untouched:** the **6/6 one-directional bias** (every prediction
+> too exposed), which the audit already identified as the robust claim and which
+> needs no effect size at all. Lead with that.
+>
+> ---
+>
 > **HEADLINE NUMBER IS PROVISIONAL, 2026-12-11 late. Batch composition is a
 > confound and the effect size below has not yet been corrected for it.**
 >
