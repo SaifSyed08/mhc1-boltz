@@ -3,6 +3,32 @@
 2026-12-11. Job 3670484 (`epr7_dump`), 10 diffusion samples/record, pretrained
 Boltz-1 v1.0.0, no restraints. Burial scored by `pred_sasa.py` at **position 4**.
 
+> **CONDITION THIS RESULT DEPENDS ON, added after the fact.** This run had
+> `BOLTZ_PARENT_TYPING` **unset, i.e. off**, which the first version of this
+> report failed to state. Every modified residue here therefore reached the
+> model typed as **UNK (res_type 22)**: `SEP`, `E7P` and `OSE` are all 22, so
+> phosphoserine, phosphonate and sulfo-analogue were *the same residue identity*
+> as far as the model was concerned, distinguishable only by their per-atom CCD
+> tokens. Two consequences. (1) The ~55% magnitude capture below was achieved
+> **without** the model being told the residue is a serine derivative, so that
+> signal comes from atom-level chemistry, not residue identity -- a stronger
+> statement than the one I originally wrote. (2) This is a typing-OFF
+> measurement and must never be quoted as Boltz-1's best achievable, nor
+> compared against any typing-on number as though the runs were matched.
+>
+> Noted because Saif asked whether the position-6 serines were an artefact of
+> our own parent-typing fix. They are not -- 7RZJ carries `4:SEP/t22` and
+> `6:SER/t17` in the same chain, so names are not rewritten and the
+> modification really is at position 4 -- but the question exposed that the
+> governing experimental condition was missing from this file.
+>
+> **Parent typing cannot be tested on this code path at all.** It acts in
+> `boltz-src/src/boltz/data/parse/schema.py`, i.e. at parse time, while the
+> val99 eval path loads pre-processed `.npz` in which `res_type` is already
+> fixed. Setting the variable on an eval job would change nothing and would
+> have produced a confident null. The typing comparison requires rebuilding
+> these records through the YAML/predict path.
+
 ## Why this series and not the one I invented
 
 Earlier today I built a P6 ladder (ala6/asn6/asp6/glu6/sep6) by mutating 7DYN in
@@ -81,3 +107,32 @@ to answer and the invented P6 ladder never could.
   systems despite the identical peptide; the receptor chains differ.
 - Nothing here is independently audited yet. The audit agent died at a usage
   limit mid-run earlier today with no findings delivered.
+- **Not Boltz-1's ceiling.** Typing was off; see the banner above.
+
+## The experiment this sets up
+
+Run the same seven records through the YAML/predict path under the four arms the
+patch already implements, and score P4 burial against these same crystals:
+
+| arm | `BOLTZ_PARENT_TYPING` | what it changes |
+|---|---|---|
+| off | unset | upstream, byte for byte |
+| treatment | `treatment` | SEP typed **SER** + curated atom set |
+| sham | `sham` | SEP typed **TRP** -- gross mis-identity, same atom set |
+| prune | `prune` | curated atom set only, identity left UNK |
+
+`treatment` vs `prune` isolates identity from atom set; `sham` is the negative
+control for "any typing at all helps". The ladder supplies two further controls
+for free, because `PARENT_TYPING_REF_ATOMS` covers only SEP, TPO and PTR:
+**E7P (7S79) and OSE (7S7D) are non-standard but untreated in every arm**, and
+the two SER records are standard and untouched. So an arm that moves SEP burial
+toward the crystal while leaving E7P, OSE and SER flat has isolated the typing
+change from run-to-run drift, with no extra jobs.
+
+Prediction, recorded before running so it cannot be fitted afterwards: if the
+~0.37 under-burial of SEP is caused by frame-free UNK typing, `treatment` should
+recover a substantial part of it and `sham` should not. **If `treatment` instead
+drags SEP burial down toward the SER prediction of 0.153, the fix helps bond
+geometry and hurts placement**, which is a real possible outcome and worth
+knowing -- the 22/60 -> 1/60 peptide-bond result says nothing either way about
+burial.
