@@ -59,7 +59,14 @@ FRAME_LEN = 180
 # atom -> (heavy-chain residue number, atom name). Crystal values are computed,
 # never typed in.
 PAIRS = (("O3P", 62, "NH1"), ("O2P", 63, "OE2"), ("O1P", 163, "OE1"))
-ARMS = ("g63_free", "g63_tri_v2_null", "g63_tri_v2_wide",
+# THE BASELINE IS `g63_free_s202`, NOT `g63_free`. `g63_free` is SEED 101
+# (job 3671190); every other arm here is seed 202. Comparing against it is a
+# cross-seed contrast, and that exact error -- in this exact directory -- is
+# what fatally retracted RESULT_conditioning_content.md once and what this
+# report had to be corrected for on 2026-12-12. The seed is in the output path
+# (`.../g63_free/seed_101/predictions/...`), so the directory NAME does not
+# carry it and nothing warns you.
+ARMS = ("g63_free_s202", "g63_tri_v2_null", "g63_tri_v2_wide",
         "g63_tri_v2", "g63_tri_v2_sham")
 
 
@@ -282,6 +289,25 @@ def main() -> int:
     if not res:
         print("no arms scored")
         return 1
+    # Refuse to pool arms whose coordinates came from different seeds. Protenix
+    # writes the seed into the output path, so this is recoverable from the
+    # filenames even though the arm directory name hides it.
+    import re as _re
+    seeds: dict[str, set] = {}
+    for arm in res:
+        fs = glob.glob(str(root / arm / "**" / "*.cif"), recursive=True)
+        seeds[arm] = {m.group(1) for f in fs
+                      for m in [_re.search(r"seed[_-]?(\d+)", f)] if m}
+    allseeds = set().union(*seeds.values()) if seeds else set()
+    print("seeds per arm: " + "  ".join(
+        f"{a}={sorted(v) or ['?']}" for a, v in sorted(seeds.items())))
+    if len(allseeds) > 1:
+        print("!! ARMS SPAN MORE THAN ONE SEED -- these are not comparable.")
+        print("!! A cross-seed contrast is what retracted "
+              "RESULT_conditioning_content.md; the free arm alone has a "
+              "+0.149 A seed effect on record.")
+        raise SystemExit("refusing to pool arms from different seeds")
+
     nf = {r["n_frame"] for rows in res.values() for r in rows}
     print(f"frame: heavy-chain CA resnum <= {FRAME_LEN}, n = "
           f"{sorted(nf)} shared with the deposit")
