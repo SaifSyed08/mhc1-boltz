@@ -189,6 +189,14 @@ CHI1_SHAM_MIN, CHI1_SHAM_MAX = 3.3, 3.6
 # its CONTENT still matters, and geometric satisfaction is not the mechanism.
 # Which means all thirteen held-out conserved pairs are candidates, not dead
 # ends -- this arm tests whether they ADD.
+#
+# AND THE SINGLE-PAIR DECOMPOSITION SAYS THEY SHOULD. Job 3673665 ran v2's three
+# pairs singly: -0.461 (arg62), +0.280 (glu63, one blown-up sample), -0.227
+# (glu163), summing to -0.408 against the triple's -1.215. SUPER-additive, and
+# the sign holds under mean, median and 20% trimmed mean. An earlier comment of
+# mine here called the effects SUB-additive; that was wrong, because it compared
+# v2's triple against the PROSPECTIVE single pairs (invariant, prior) rather
+# than against v2's own. See RESULT_the_set_is_the_unit.md.
 STACK_PAIRS = [
     dict(atom1="OG", position2=62,  atom2="CZ",  min_distance=4.3, max_distance=5.6),
     dict(atom1="CB", position2=62,  atom2="CZ",  min_distance=4.0, max_distance=5.9),
