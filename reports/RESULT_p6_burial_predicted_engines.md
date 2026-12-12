@@ -126,7 +126,7 @@ Both statements are true and the weaker one governs.
 P6 burial across the Zhao crystals: 7CIQ 0.536, 7CIR 0.944, **7DYN 0.109**.
 
 **7DYN is 0.109, not 0.043** (corrected 2026-12-11). 0.043 comes from
-`pser_sasa.py:152`, which drops SEP's own P/O1P/O2P/O3P from the system
+`pser_sasa.py:182`, which drops SEP's own P/O1P/O2P/O3P from the system
 entirely; `pred_sasa.py:114` keeps them as occluders over OG and returns 0.109.
 `RESULT_sasa.md:105-155` had already diagnosed exactly this and concluded
 verbatim "Quote the dump figures." The 0.043 here contradicted this project's

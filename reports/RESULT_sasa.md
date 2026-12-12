@@ -123,7 +123,7 @@ correction blamed the dump's `resolved` mask. That was wrong. The two scripts
 differ in whether the target residue's **own phosphate group** stays in the SASA
 system as an occluder:
 
-- `scripts/pser_sasa.py:152` builds the reference from
+- `scripts/pser_sasa.py:182` builds the reference from
   `[r for r in peptide if r is not target]`, so every atom of the target residue
   outside `SHARED_SER_SEP` -- for SEP that is P, O1P, O2P, O3P -- is **dropped
   from the system entirely**.
