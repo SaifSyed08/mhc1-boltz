@@ -1,88 +1,126 @@
-# Restraint content matters, by 0.26 Å — the controlled version
+# The constraint channel reads a lower bound only, and P4 error tracks how wrong it is
 
-2026-12-12. Jobs 3672188 (n=10, seed 202) and 3672196 (n=30, seeds 303/404/505),
-`protenix_base_constraint_v0.5.0`, 7DYN. **Replaces the retracted
-`RESULT_triangulation_works.md`**, which claimed 0.58 Å from an experiment whose
-restraint set did not match the crystal and whose arms differed in token count.
+2026-12-12, **rewritten the same day after an independent audit invalidated the
+framing.** Jobs 3672188 (seed 202) and 3672196 (seeds 303/404/505),
+`protenix_base_constraint_v0.5.0`, 7DYN.
 
-## What was fixed
+> **What this file claimed, and why it was wrong.** It reported a 0.26 Å effect
+> of restraint *content* "beyond the effect of merely having restraints
+> present", using a `[2.0, 30.0]` arm as the presence-only control. **The
+> checkpoint ignores `max_distance` entirely**, so that arm transmitted
+> `min = 2.0` — content, not silence. **The experiment contained no
+> presence-only control.** Every measurement in the old version reproduced
+> exactly; the interpretation did not survive.
 
-The retracted run demanded `ARG62:NH2 — SEP4:O2P` at 2.20–3.20 Å; that pair's
-crystal distance is **5.045 Å**. The real 2.7 Å contact is **NH1–O3P** (2.698),
-which already falls inside that window, so only the atom names needed changing.
-The other two demands — `GLU63:OE2–O2P` (4.471) and `GLU163:OE1–O1P` (4.486) —
-were verified correct. **All three were checked, not only the one the audit
-named.**
+## The finding that forced the rewrite
 
-The retracted run also compared against a *free* arm with **404 tokens** against
-the restrained arms' 430: an atom-level contact re-tokenizes the named residue,
-so restraint count was confounded with input representation. This run drops the
-free arm entirely and replaces it with:
+Read straight from the trained weights
+(`protenix_base_constraint_v0.5.0.pt`, `weights_only=True`):
 
-- **`v2`** — the three demands at their true crystal values
-- **`v2_sham`** — the same three pairs, every window shifted **+4.0 Å**
-- **`v2_wide`** — the same three pairs, windows **2.0–30.0 Å**
+```
+constraint_embedder.contact_atom_z_embedder.weight   (128, 2)
+   col0  min_distance : 128/128 nonzero,  L2 = 5.788846
+   col1  max_distance :   0/128 nonzero,  L2 = 0.000000   <-- bit-exact zero
+constraint_embedder.contact_z_embedder.weight        (128, 2)
+   col0 : 0/128 nonzero, L2 = 0.000000
+   col1 : 128/128 nonzero, L2 = 4.929083
+```
 
-All three carry **the same three restraints on the same atom pairs**, so
-presence, count and tokenization are held constant. **`v2_wide` is the control
-the original lacked:** it is a restraint that says nothing.
+The atom-contact feature is `continuous`, passed unchanged into a
+`LinearNoBias(2 → 128)` whose channel 1 is `max_distance`. **That column is
+exactly zero, so `max_distance` has no effect on the forward pass.** The
+mirror-image asymmetry in the *token*-level embedder (col0 zero, col1 trained)
+rules out a transpose misreading: atom contacts read **min only**, token contacts
+read **max only**.
 
-## Result
+**So the whole "window" vocabulary was wrong.** A demand written `[2.2, 3.2]` is
+read as "≥ 2.2". Nothing was ever asked to stay *under* anything.
 
-| arm | n | P4 phosphorus error | pepCα |
-|---|---:|---:|---:|
-| `v2` (true values) | 30 | **1.864 ± 0.427** | 0.557 |
-| `v2_wide` (presence only) | 30 | **2.124 ± 0.299** | 0.567 |
-| `v2_sham` (+4 Å) | 10 | 2.437 ± 0.257 | 0.675 |
+## What the arms actually said, and what came back
 
-**Content effect (`wide` − `v2`) = +0.261 Å, 95% CI [+0.087, +0.455],
-permutation p = 0.0055, n=30 per arm.**
+All three name the **same three atom pairs**, so restraint count, atom pairs and
+tokenization are identical. They differ only in the transmitted lower bounds.
+Seed 202, n=10 each — **one seed, so this is a within-seed comparison**:
 
-It replicates in **every seed separately** — 303: 1.751 vs 1.912; 404: 2.011 vs
-2.484; 505: 1.829 vs 1.977. `v2` is better in 3/3.
+| arm | transmitted mins | mean \|min − crystal\| | P4 P error |
+|---|---|---:|---:|
+| `v2` | 2.2 / 3.97 / 3.99 | **0.498** | **1.659** |
+| `wide` | 2.0 / 2.0 / 2.0 | **1.885** | **1.924** |
+| `sham` | 6.2 / 7.97 / 7.99 | **3.502** | **2.437** |
+| `free` (no restraints) | — | — | 2.725 |
 
-At n=10 this same contrast was +0.265 Å at **p = 0.134** — the effect size was
-right and the test was underpowered. Recorded because the honest move at that
-point was to add power rather than to report a null as a finding.
+**P4 error is monotone in how wrong the transmitted bound is.** That is the
+result: content sensitivity with a dose-response, on a channel whose mechanism is
+now identified. Crystal targets for reference: 2.698 / 4.471 / 4.486.
 
-**Wrong content is worse than no content:** `sham` 2.437 against `wide` 2.124.
-So the channel is not merely detecting that a restraint exists; it follows the
-numbers, for better and for worse.
+The ordering survives a **frame-free** measure (rms deviation of the P4-P → MHC
+Cα distance profile from crystal, no superposition at all): `v2` 1.057, `wide`
+1.197, `sham` 1.353, `free` 1.513. And per-arm MHC Cα fit rmsd is flat
+(0.1707–0.1724), so none of this is a superposition artefact.
 
-## The uncomfortable part, which belongs in the result
+## The powered contrast, correctly described
 
-**The correct restraints are almost never satisfied.** Realized distances in
-`v2` (n=10): `ARG62 NH1–O3P` 5.08 ± 1.38 against a demanded 2.2–3.2 (**0/10
-inside**); `GLU63 OE2–O2P` 6.71 ± 0.56 against 3.97–4.97 (**0/10**);
-`GLU163 OE1–O1P` 4.23 ± 0.65 against 3.99–4.99 (**4/10**).
+At n=30 (3 seeds × 10 draws), `v2` **1.864 ± 0.427** vs `wide` **2.124 ± 0.299**:
+difference **+0.261 Å**, replicating in all three seeds. **This is
+content-vs-content, not content-vs-presence.**
 
-And **realized-distance accuracy does not predict position accuracy.** Rms
-deviation of the three realized distances from their crystal values: `v2` 1.89 Å,
-`sham` 2.68, **`wide` 3.00** — yet `wide` has the *second best* phosphate
-position. The arm with the worst distances is not the arm with the worst
-position.
+Statistics, with the estimand named:
 
-So the mechanism is **not** "the restraints are satisfied and the phosphate
-follows". It is closer to a directional nudge: a demand that points the right way
-helps even unsatisfied, and one that points the wrong way hurts. That is
-consistent with the retracted report's own direction analysis, where the vector
-to the true phosphorus was almost collinear with the Glu63 demand (cos 0.955) and
-nearly orthogonal to the Arg62 one.
+- Unstratified permutation **p = 0.0056**; iid bootstrap 95% CI
+  **[+0.087, +0.455]**.
+- The **correct stratified (within-seed) permutation is p = 0.0011**, and the
+  **cluster bootstrap over seeds gives [+0.147, +0.473]** — both *stronger* than
+  what was quoted, so the original numbers were conservative.
+- **But "n=30 per arm" overstates the replication.** There are **three seeds**.
+  A seed-level paired interval is **[−0.197, +0.718], t(2) = 2.451, p = 0.134**,
+  and an exact sign test on 3 seeds cannot beat p = 0.25 by construction.
+  **Defensible phrasing: significant conditional on these three trunks; three
+  seeds are too few for an interval that generalises.**
+
+## Two readings from the old version that are now dead
+
+- **"The correct restraints are almost never satisfied" was an artefact.** It
+  scored against an upper bound multiplied by zero. Against the bound the model
+  actually receives, `v2` is **30/30, 30/30, 10/30** satisfied. And the
+  "realized distances don't predict position" paradox dissolves with it — `wide`
+  only looked bad because it was scored against a 30 Å midpoint it never
+  requested.
+- **The "directional nudge" reading is inverted.** A lower bound can only
+  **repel**. From the `free` mean, the direction to the true phosphorus has
+  cos **+0.955** with *attraction* toward Glu63 OE2 — so cos **−0.955** with the
+  repulsion the restraint can actually apply. The inherited 0.955 reproduces, but
+  it is the cosine with the direction the mechanism *cannot* push. Consistently,
+  `v2`'s bounds all sit **below** the true distances and are therefore
+  near-inactive, while `sham`'s all sit **above** and are actively repulsive —
+  which is a simpler account of why `sham` is worst.
+
+## Open: the control that was missing
+
+**Job 3672277** runs the real presence-only arm — the same three pairs with
+`min_distance = 0`, which embeds to exactly zero (the pad for an unconstrained
+pair is `(0,0)`) while still naming the same residues and so still
+re-tokenizing them. That isolates presence-via-tokenization from transmitted
+content. Until it reads out, **no claim of the form "content beyond presence" is
+supported.**
 
 ## Not claimed
 
-- **The restraints are crystal-derived. This is NOT blind prediction.** It is a
-  probe showing the constraint channel reads content, not a method for improving
-  a structure you do not already know.
-- **0.26 Å on a ~2.1 Å error is ~12%.** The phosphate remains badly placed in
-  every arm; no arm reaches 1.5 Å.
-- One record, one peptide, one checkpoint. The absolute values are seed-sensitive
-  (`v2` is 1.659 at seed 202 and 1.864 across 303/404/505 — a shift comparable
-  to the effect itself), which is why the effect is only ever quoted as a
-  within-seed contrast between arms.
-- `v2_sham` was run at n=10 only, so the "wrong content is worse" comparison is
-  the weakest of the three.
-- Protenix's **default** checkpoint ignores these restraints entirely
-  (`RESULT_protenix_constraint_dead.md`); everything here is specific to
-  `protenix_base_constraint_v0.5.0`.
-- **Not independently audited.**
+- **Restraints are crystal-derived. This is not blind prediction**, and not a
+  method for improving a structure you do not already know.
+- Three seeds. The dose-response table is a **single seed**, n=10 per arm.
+- Absolute values are seed-sensitive (`v2` is 1.659 at seed 202 and 1.864 across
+  303/404/505), which is why contrasts are only quoted within a seed set.
+- Compliance figures are seed-202 and were previously printed beside an
+  n=30 headline without saying so.
+- The rms-from-crystal figures are rms of the **arm-mean** distances, not
+  per-sample.
+- Specific to `protenix_base_constraint_v0.5.0`; the default checkpoint ignores
+  these restraints entirely (`RESULT_protenix_constraint_dead.md`).
+
+## The standing rule this produced
+
+**Before comparing conditioning arms, confirm the feature you varied has a
+nonzero weight.** One `torch.load` would have caught this before the GPU time
+was spent. It is the same class of error as the token confound that retracted
+`RESULT_triangulation_works.md` — the arms were equalised on everything visible
+in the input JSON, and nobody checked what the trained model actually reads.
