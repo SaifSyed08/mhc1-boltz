@@ -9,7 +9,7 @@ MHC Ca 1-180 groove frame (`scripts/pose_rmsd.py`).
 | | crystal burial | crystal B/meanB | polar MHC atoms within 4.5 A | prediction error spread (20 samples) |
 |---|---:|---:|---|---|
 | **P4** | 0.528 | **1.30** (well determined) | **Arg62 2.70 A**, Glu63 4.47, Glu163 4.49 | **2.20 - 2.91 A** |
-| P6 | 0.043 | 2.71 (flagged) | **none** -- unanchored | 0.28 - 4.64 A |
+| P6 | 0.043 | 1.85 scored / 2.71 all-atom | **none** -- unanchored | 0.28 - 4.64 A |
 
 This split governs everything else:
 

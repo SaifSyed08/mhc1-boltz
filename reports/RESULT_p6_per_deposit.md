@@ -71,8 +71,11 @@ asks.
 **That gap is smaller than the spread inside the unmodified group.** The split
 is real on these four structures but the margin is narrower than the
 crystal-to-crystal variation, with two records per group, and **both
-phosphorylated records are the two flagged as poorly determined** (B/meanB 2.71
-and 2.05). The entire "exposed" group is the part of the data the B-factors say
+phosphorylated records are the two flagged as poorly determined** (B/meanB 2.05
+and, for 7DYN, **1.85 on the six atoms burial actually scores** -- the 2.71
+figure covers all SEP atoms including the phosphate, which this table does not
+measure, and 1.85 is *below* the 2.0 threshold this report's own method applies;
+see `RESULT_p6_burial_predicted_engines.md:148`). The entire "exposed" group is the part of the data the B-factors say
 not to quote to three decimals.
 
 ## 2. The geometry null, which avoids the SASA denominator problem

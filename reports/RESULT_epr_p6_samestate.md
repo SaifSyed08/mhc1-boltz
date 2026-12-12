@@ -1,3 +1,27 @@
+# BANNER 2026-12-12 — THE 0.258 SPREAD STANDS; THE CONCLUSION DOES NOT FOLLOW
+
+**"Control spread 0.258 against a claimed gap of 0.251 — withdraw it" (:96-97)
+no longer follows from its own inputs.** That 0.251 comparator is built on the
+superseded 7DYN 0.043 and the **withdrawn, register-shifted** 7CIS 0.285
+(`RESULT_epr_p6_burial.md:14`, `RESULT_p6_per_deposit.md:33`). On the convention
+this project rules authoritative (`RESULT_sasa.md:147`) and with 7CIS removed,
+the corrected cross-state gap is **0.427** (`RESULT_p6_per_deposit.md:50`).
+
+0.427 is **larger** than the 0.258 same-state control, so the argument as
+written — that the control swamps the effect — is inverted by the corrected
+numbers. **This does not revive the burial claim:** the corrected gap rests on
+**n=1 exposed structure**, which is weaker evidence than the original n=2, and
+the magnitude figures are separately void on the self-occlusion convention. The
+honest position is that the comparison is currently **undetermined**, not that
+it was refuted.
+
+**What stands unchanged:** the same-state spread itself, **0.258 across five
+SER-at-P6 EPR deposits**. That measurement is independent of the Zhao
+comparator and of both conventions. It is the part of this file to quote.
+Full conflict map: `INDEX_CONFLICTS.md` (b)3.
+
+---
+
 # The same-state P6 control, from the EPR family: geometry separates, burial does not
 
 2026-12-10. `RESULT_p6_per_deposit.md` could only get **n=1** same-state pair out

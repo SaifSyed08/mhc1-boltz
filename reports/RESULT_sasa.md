@@ -1,3 +1,27 @@
+# BANNER 2026-12-12 — TWO CONVENTIONS IN ONE FILE; QUOTE ONLY §105-147
+
+**Do not quote the P6 burial numbers in lines 1-104 or 158-226.** They are on the
+`pser_sasa.py:152` convention (SEP's own phosphate atoms dropped): 7DYN 0.043,
+7CIS 0.285. The mid-file correction at **:105-147** moves to the pipeline
+convention (phosphate kept as occluder): **7DYN 0.109**, 7CIS 0.309, and **:147
+rules that those are the figures to quote.** The old numbers were never struck
+from the surrounding text, so this file contradicts itself by a factor of ~2.5
+on 7DYN depending on which paragraph you read.
+
+**Additionally, every 7CIS figure in this file is withdrawn** — 0.285 and 0.309
+are the same **register-shifted (+1) residue**, i.e. not P6 at all
+(`RESULT_epr_p6_burial.md:14`, `RESULT_p6_burial_predicted_engines.md:135-139`,
+`RESULT_p6_per_deposit.md:33`).
+
+**Consequence for the headline:** "phosphorylated P6 separates perfectly from
+unphosphorylated, gap 0.251" (:39-49) is built from 7DYN 0.043 and 7CIS 0.285 —
+one superseded value and one withdrawn one. The corrected gap is **0.427 on n=1
+exposed structure** (`RESULT_p6_per_deposit.md:50`). Authority for the
+convention ruling: **this file, :105-147**. Full conflict map:
+`INDEX_CONFLICTS.md` A-cluster and B2.
+
+---
+
 # Solvent accessibility at P6: the ground truth Ernest asked for
 
 Computed 2026-12-07 on the backup machine, blind. The previous machine's
