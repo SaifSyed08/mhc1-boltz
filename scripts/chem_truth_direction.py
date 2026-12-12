@@ -170,6 +170,37 @@ def into_frame(ca: dict, mhc_ch: str, pep_ch: str, frame: list[int],
     return out
 
 
+def matched_null(arm_P: np.ndarray, base_P: np.ndarray, that: np.ndarray,
+                 rng, pos: int | None = None, B: int = 4000) -> tuple:
+    """95th pct of |cos| and |proj| under the arm's OWN noise, at its own n.
+
+    Pools the within-arm residuals of the arm and of `none`, then resamples
+    n+n from that pool and recomputes the statistic. This is the null the
+    docstring always promised and the code did not build: an isotropic
+    direction null is too lenient because sample noise is not isotropic.
+    Returns (cos95, proj95). With pos, the statistic is that residue only.
+    """
+    pool = np.concatenate([arm_P - arm_P.mean(0), base_P - base_P.mean(0)])
+    k = len(arm_P)
+    # u MUST be unit length or `v @ u / |v|` is not a cosine. `that` is unit in
+    # 30 dims, so a single ROW of it is not -- taking that[pos] raw scaled the
+    # per-position cosine down by |that[pos]| and gave a null of 0.42 where the
+    # true value is 0.95. Caught by the synthetic self-check, which knows the
+    # answer analytically. Normalise here, always.
+    u = that.ravel() if pos is None else that[pos]
+    u = u / np.linalg.norm(u)
+    cs, ps = [], []
+    for _ in range(B):
+        r = (pool[rng.integers(0, len(pool), k)].mean(0)
+             - pool[rng.integers(0, len(pool), k)].mean(0))
+        v = r.ravel() if pos is None else r[pos]
+        n = float(np.linalg.norm(v))
+        if n > 0:
+            cs.append(abs(float(v @ u) / n))
+            ps.append(abs(float(v @ u)))
+    return (float(np.quantile(cs, 0.95)), float(np.quantile(ps, 0.95)))
+
+
 def cos(a: np.ndarray, b: np.ndarray) -> float:
     na, nb = np.linalg.norm(a), np.linalg.norm(b)
     if na < 1e-9 or nb < 1e-9:
@@ -317,17 +348,37 @@ def main() -> int:
               f"{PEP_LEN} CA (rmsd {rmsd(dep_pep[c1], dep_pep[c0]):.3f} A)")
         print(f"         per position: "
               + " ".join(f"{v:.2f}" for v in per))
-    # 30-dim random-direction null, the thing that makes a cosine readable
+    # ---- NULLS. Read this before quoting any cosine. ----------------------
+    # The isotropic random-direction null below is NOT the operative one, and
+    # an earlier version of this file used it as the criterion. Two reasons,
+    # both established 2026-12-12:
+    #
+    #  (a) IT IS TOO LENIENT. Sample noise is not isotropic. Rebuilt from the
+    #      real within-arm residuals, the |cos| 95th percentile on the 30-dim
+    #      axis is 0.52-0.58, not 0.355 -- so the threshold sat at about half
+    #      its correct value and passed noise. `matched_null` below builds it.
+    #  (b) A COSINE CANNOT BE FIXED BY MORE SAMPLES. It is scale-free, so
+    #      averaging more samples shrinks the noise MAGNITUDE but leaves its
+    #      DIRECTION distribution alone: resampling one residual pool at
+    #      k=5/20/1000 gives |cos|95 = 0.567/0.577/0.582 while |proj|95 falls
+    #      0.402 -> 0.197 -> 0.028 A. **The projection is the statistic that
+    #      benefits from n; the cosine is not.** Pre-register the projection.
+    #
+    # And at a SINGLE POSITION the cosine is not a statistic at all: the vector
+    # is 3-dimensional, so for an isotropic direction cos(theta) is uniform on
+    # [-1,1], |cos| is uniform on [0,1], and its 95th percentile is 0.95 BY
+    # CONSTRUCTION (verified, 400k draws: mean 0.501, 95th 0.950). A per-residue
+    # cosine of +0.91 therefore sits BELOW its own null. Never quote one.
     ndim = PEP_LEN * 3
     _v = rng.normal(size=(20000, ndim))
     _u = rng.normal(size=ndim)
     rand_cos = np.abs(_v @ _u) / (np.linalg.norm(_v, axis=1) *
                                   np.linalg.norm(_u))
     c95 = float(np.quantile(rand_cos, 0.95))
-    print(f"\n  random-direction null in {ndim} dimensions: |cos| 95th "
-          f"percentile = {c95:.3f}")
-    print(f"  ANY cosine below {c95:.3f} is indistinguishable from a random "
-          f"direction and means nothing.\n")
+    print(f"\n  isotropic {ndim}-dim null: |cos| 95th pct = {c95:.3f}  "
+          f"-- TOO LENIENT, do not use as the criterion")
+    print("  the matched-residual null printed per arm below is the operative "
+          "one; a per-POSITION cosine has a null of 0.95 and is never usable")
 
     # ---- within-arm scatter, the empirical noise scale ---------------------
     print("=== within-arm sampling scatter (the yardstick) ===")
@@ -345,7 +396,8 @@ def main() -> int:
     print("  proj = component of the model's response along t-hat, in A.")
     print("  |t|  = how far the crystal actually moves. proj/|t| is the "
           "fraction reproduced.")
-    print(f"  cos must clear {c95:.3f} to differ from a random direction.\n")
+    print("  CRITERION: proj against the arm's own matched-residual null "
+          "(null95 column), NOT cos.\n")
     hdr = (f"  {'arm':11s} {'axis':6s} {'|r|':>6s} {'cos':>7s} {'proj':>7s} "
            f"{'|t|':>6s} {'frac':>6s} {'d(arm,tgt)':>11s} {'d(none,tgt)':>12s} "
            f"{'gain':>7s}")
