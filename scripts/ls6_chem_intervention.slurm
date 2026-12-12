@@ -18,7 +18,9 @@
 #                        reads off DIFFERENCES between arms. Unseeded, the
 #                        arm-to-arm difference is confounded with run-to-run
 #                        noise, which on this dataset is a per-record median of
-#                        0.171 A -- the same size as the effect being looked for.
+#                        ~0.08 A same-recipe seed spread -- the same size as the
+#                        effect being looked for. (Formerly cited 0.171 A: an
+#                        unpaired estimand and an acknowledged upper bound.)
 #                        Every arm gets the SAME seed, so the noise is common.
 #   --diffusion_samples 5
 #                        enough to measure the within-arm spread, which is the

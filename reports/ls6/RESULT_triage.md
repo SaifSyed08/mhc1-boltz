@@ -127,7 +127,10 @@ and three on the held-out 69.~~
 > Recomputed correctly, **4 of 9 arms exclude zero on the clean held-out set**
 > (3 of 9 on the pooled-record estimand), not 0 of 8. The conclusion that
 > survives is different and weaker than either version: the effect against the
-> MSA-enabled baseline is **0.03–0.08 Å**, which is inside the 0.171 Å
+> MSA-enabled baseline is **0.03–0.08 Å**, the size of same-recipe seed spread
+> (~0.08 Å). The 0.171 Å figure this line formerly cited is an unpaired
+> estimand and an acknowledged upper bound; see the banner in
+> `RESULT_msa_enabled_baseline.md`. Formerly: "inside the 0.171 Å
 > run-to-run spread, and two runs of the same recipe disagree (b9 run1 −0.001,
 > b9 run2 −0.081). Treat it as consistent with a null because the effect is
 > smaller than the noise, **not** because no interval clears zero. The significance came from records whose peptides

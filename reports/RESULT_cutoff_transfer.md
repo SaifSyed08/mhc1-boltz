@@ -82,7 +82,9 @@ contrast between strata, not that the pre-cutoff difference is zero.**
 
 ## Open
 
-n = 29 is small. The MSA-enabled −0.116 Å sits near the 0.171 Å seed-to-seed
+n = 29 is small. The MSA-enabled −0.116 Å sits near the ~0.08 Å same-recipe
+seed spread (NOT the 0.171 Å unpaired figure this line used to cite; see
+`RESULT_msa_enabled_baseline.md` comparator banner)  -- formerly "the 0.171 Å seed-to-seed
 spread, so a second training run of that recipe is wanted before leaning on it.
 The matched-depth −0.55 to −0.67 Å is 3–4× the seed spread and already
 replicated.

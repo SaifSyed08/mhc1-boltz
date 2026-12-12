@@ -1,5 +1,31 @@
 # Is the fine-tuning gain measured against a handicapped baseline?
 
+> **COMPARATOR CORRECTED 2026-12-11.** Earlier versions of this argument used
+> **0.171 A** as "the" run-to-run noise level. That is wrong twice over, and the
+> conclusion below does **not** depend on it.
+>
+> 1. **Wrong provenance.** 0.171 comes from `RESULT_epr_family.md:38`, whose own
+>    audit at `:390` states it is *"an upper bound mixing seed and settings, not
+>    seed-only noise"* -- the runs behind it predate seeding and never echoed
+>    their settings. The properly measured per-record median |delta| is **0.162**
+>    (`RESULT_run_to_run.md:46`).
+> 2. **Wrong estimand, which matters more.** 0.171/0.162 is an **unpaired**
+>    median |delta| between two independent runs. The effect it was compared
+>    against is a **paired** median per-record effect. A paired comparison
+>    cancels the shared per-record variance, so an unpaired spread is far too
+>    strict a bar and will dismiss real effects as noise.
+>
+> **The correct comparator is the between-seed spread of the SAME recipe**, which
+> this project measured: b9 run1 **-0.001** vs run2 **-0.081**, a ~0.08 A swing.
+> The effect against the MSA-enabled baseline is 0.03-0.08 A -- the same size as
+> seed variation of an identical recipe. That is the valid version of the
+> cautious reading, and it is what the conclusion now rests on.
+>
+> Still owed: a proper **paired signed-rank test** on the per-record deltas
+> (`runs/*/val_peptide_rank*.jsonl`), which is the only thing that can say
+> whether 0.03-0.08 A is distinguishable from zero. Zero GPU; not yet run.
+
+
 Settled 2026-12-08, `scripts/msa_enabled_comparison.py`. The short answer is
 **yes, and the repo already said so in the right places — but the one report that
 quantified it got the answer wrong, in the project's favour and then against it.**
@@ -16,8 +42,11 @@ quantified it got the answer wrong, in the project's favour and then against it.
    arms exclude zero** on the clean held-out set (3 of 9 on the pooled-record
    estimand).
 3. **And the cautious reading still wins, for a reason neither report gives.**
-   The effect against the MSA-enabled baseline is 0.03–0.08 Å, which is **well
-   inside the 0.171 Å run-to-run spread** measured in `RESULT_epr_family.md` §0.
+   The effect against the MSA-enabled baseline is 0.03–0.08 Å, **the same size as
+   the between-seed spread of an identical recipe** (b9 run1 −0.001 vs run2
+   −0.081). See the comparator banner at the top of this file: the earlier
+   version of this sentence compared it to a 0.171 Å *unpaired* spread, which is
+   the wrong estimand for a paired effect.
    Five of nine arms contain zero, and two arms of the same recipe disagree
    (b9 run1 is −0.001, b9 run2 is −0.081). Training-seed variation is larger
    than the effect.
