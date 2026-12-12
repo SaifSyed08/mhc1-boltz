@@ -56,6 +56,41 @@ is SER in every member of the scaffold, so scoring the default position 6 finds
 an unmodified serine seven times and looks like a flat negative. **A ladder that
 comes back perfectly flat is a reason to check the index before believing it.**
 
+> **HEADLINE NUMBER IS PROVISIONAL, 2026-12-11 late. Batch composition is a
+> confound and the effect size below has not yet been corrected for it.**
+>
+> Jobs 3671123/4/5 reran the three SEP records **one record per job**. Run alone
+> they agree to **0.002** (0.490 / 0.492 / 0.490, per-sample values matching to
+> three decimals). So:
+>
+> **(1) The 7RZJ anomaly is explained and 7RZJ is NOT excluded.** Its 0.97 A
+> deviation from its sequence-identical partners was **batch composition**, not
+> an input difference. MSA was eliminated (all seven records share the same
+> heavy-chain and b2m MSA files; peptide MSAs are depth 1 throughout) and
+> additive `connections` were eliminated (the guard at
+> `boltz-src/src/boltz/data/tokenize/boltz.py:175-177` skips any connection whose
+> atoms were masked out). Determinism in sequence therefore holds, and more
+> cleanly than first claimed.
+>
+> **(2) But batch composition moves the observable by ~0.08-0.12.** Batched, the
+> three SEP records gave 0.367 / 0.412 / 0.410; solo they give ~0.491. That is
+> the same magnitude as the 0.059-0.102 crystal-to-crystal spread this report
+> calls a floor.
+>
+> **(3) And the headline comparison spans batches.** In job 3670484 the two SER
+> records were batched with 7RZJ while 7S8A/7S8E sat in a different batch, so the
+> SER-versus-SEP contrast below is partly a between-batch contrast. **The +0.44
+> crystal effect is unaffected** -- that is measured on deposited structures --
+> **but the predicted effect of +0.24 to +0.26 and the "55-59% of magnitude"
+> figure are not yet trustworthy.**
+>
+> Jobs 3671144/5/6/7 are rerunning the remaining four records solo so that all
+> seven are scored one-per-batch and the contrast is batch-free. Do not quote a
+> percentage from this file until that lands. Note the solo values move *toward*
+> the crystal (0.491 vs 0.78 truth, error -0.29 rather than -0.38), so the
+> correction is expected to help rather than hurt -- which is not a reason to
+> quote it early.
+
 ## Result
 
 Burial: 1.0 = fully occluded, 0.0 = as exposed as the peptide alone.

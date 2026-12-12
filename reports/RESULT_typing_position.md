@@ -77,6 +77,36 @@ a crystal 0.043, the wrong parent mislocates the residue by **14x** the crystal
 value. Previously the sham's harm was documented only as clashes (24/60 in
 `RESULT_typing_four_arms.md`). It also destroys position, and that is new.
 
+## The specificity control, and it passes cleanly
+
+If the P4 effect were arm-level noise rather than typing, it would also appear on
+a sequence with nothing to type. `PARENT_TYPING_REF_ATOMS` covers only SEP, TPO
+and PTR, so on a **standard** residue at P4 every arm must be a no-op and all
+four must agree exactly.
+
+Sequence `none` (SER at P4), 20 samples per arm, P4 burial:
+
+| arm | mean | sd | min | max |
+|---|---:|---:|---:|---:|
+| `off` | 0.503 | 0.021 | 0.470 | 0.536 |
+| `prune` | 0.503 | 0.021 | 0.470 | 0.536 |
+| `treatment` | 0.503 | 0.021 | 0.470 | 0.536 |
+| `sham` | 0.503 | 0.021 | 0.470 | 0.536 |
+
+`treatment - off`, `treatment - prune` and `treatment - sham` are all **+0.000**.
+Identical to three decimals on every statistic. **The arms are inert where typing
+is inert**, so the +0.057 on `sep4_sep6` is attributable to typing and not to
+run-to-run or arm-level variation.
+
+`asp4` and `glu4` could not serve here: ASP and GLU have no `OG`, so
+`burial_one` correctly refuses them rather than scoring a smaller, incomparable
+atom set. `none` is the valid control because SER carries all six shared atoms.
+
+**One caveat on reading this.** All four arms being bit-identical also means
+these runs are deterministic given the input, so this control proves specificity
+but says nothing about sampling noise. The noise scale for the P4 claim comes
+from the within-arm sd (0.017-0.056), not from here.
+
 ## Pre-registered outcome check
 
 `RESULT_epr_ladder_p4.md` recorded, before any of this ran, the result that would
