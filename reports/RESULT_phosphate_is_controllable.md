@@ -74,21 +74,85 @@ All arms **seed 202**, n=10 each. Holm over the ten tests actually read.
 | `null` − `free_s202` — presence + tokenization | −0.129 | 0.471 | 1.0 |
 | peptide Cα, `v2` − `free_s202` | −0.106 | 0.577 | 1.0 |
 
+**Multiplicity, done honestly.** These five contrasts were chosen *after*
+seeing the arm means, so the defensible family is all ten pairwise × both
+metrics. Over that family of 20, the survivors are `wide`−`free`, `v2`−`free`,
+`wide`−`null`, `v2`−`null` (all 2.2e-04), `wide`−`sham` (3.5e-04) and
+**`v2`−`sham` at 0.0052**. No verdict changes; the three claims below all
+survive. `score_restraint_v2.py --all-pairs` prints it.
+
 The corrected `null`−`free` of **−0.129 Å, p=0.47** now agrees exactly with the
 figure `RESULT_conditioning_content.md` already published from job 3672965 —
 the independent check that the right baseline is finally being used.
 
-### 1. The restraint removes 42% of the phosphate's position error
+### 1. The restraint removes 42% of the phosphate's position error — but 42% is a mixture, not a description
 
-2.874 → 1.659 Å, Holm p = 1.1e-04. This is the first intervention in this
+2.874 → 1.659 Å, Holm p = 1.08e-04, **95% bootstrap CI on the percentage
+[31%, 54%]**. Quote it as **42% [31–54]**, never as "42%".
+
+**And the mean describes no sample.** `v2`'s sd is 0.487 Å against `wide`'s
+0.152. The reason is that `v2`'s samples differ in whether they complied with
+the Arg62 demand at all, and the position error follows almost
+deterministically — `corr(pos_P, realized O3P–Arg62 NH1) = +0.981` in `v2`.
+The realized distances, sorted:
+
+```
+v2    O3P–62NH1:  2.036 | 4.249 4.636 4.723 4.814 4.950 5.040 | 6.714 6.760 6.851
+wide  O3P–62NH1:  6.571 6.699 6.750 6.805 6.805 6.816 6.833 6.840 6.844 6.844
+free  O3P–62NH1:  5.228 5.252 5.411 5.436 5.453 5.759 6.024 6.278 6.970 7.122
+```
+
+Seven `v2` samples moved toward the demand; **three sat at 6.7–6.9 Å, i.e.
+further out than the unrestrained arm.** Splitting there: engaged (n=7) mean
+pos_P **1.415 Å** (51% of the error removed), ignored (n=3) **2.229 Å** (22%,
+in the range of `free`, `null` and `sham`). So the honest form of the headline
+is **a hit rate plus an effect size**: the demand lands in 7 of 10 draws, and
+when it lands it removes about half the error.
+
+Two caveats that keep this descriptive:
+
+- The 7/3 split is **post hoc**, chosen from a gap I found after looking, and
+  it is not even the largest gap — that is 2.21 Å, between 2.036 and 4.249, so
+  the partition is not unique. No p-value is quoted on it and none should be.
+- **The correlation is partly definitional.** `pos_P` measures distance from
+  the crystal's phosphorus, and the crystal puts that phosphorus 3.33 Å from
+  Arg62 NH1 — so a prediction nearer Arg62 NH1 is nearer the answer almost by
+  construction. The same correlation is **+0.879 in the unrestrained arm**,
+  which no restraint can explain. What is genuinely specific to `v2` is the
+  **heterogeneity**: sd of that distance is 1.378 Å in `v2` against 0.083 in
+  `wide` and 0.659 in `free`.
+
+The lever this identifies — raise the compliance rate (more steps, more
+samples, or select on the realized distance, which is observable without the
+answer) — is testable and is the obvious next move. Whether 7/10 replicates is
+what seed 303 settles. This is the first intervention in this
 project that moves the phosphate toward the deposit by more than noise and
 survives correction.
 
 ### 2. It is the CONTENT of the demand, not its presence
 
-`v2` − `sham` = **−0.778 Å, Holm 0.0028**, with the same three atom pairs and
-the same token count in both arms. And presence alone is a clean null:
-`null` − `free_s202` = −0.129 Å, p = 0.471. This is the controlled version of a
+`v2` − `sham` = **−0.778 Å, Holm 0.0028** (0.0052 over the 20-test family),
+with the same three atom pairs and the same token count in both arms. **This is
+the strongest claim in the report**: both arms come from the *same job*, the
+same seed and the same token count, so nothing but the numbers in the window
+differs.
+
+Presence alone shows no effect: `null` − `free_s202` = −0.129 Å, p = 0.471.
+**That is a failure to reject, not an equivalence**, and it must not be called
+a clean null: 95% CI **[−0.455, +0.204]**, and power at n=10/10 with the pooled
+sd of 0.398 is **19% for a true 0.2 Å effect and 29% for 0.265 Å**. The CI
+still admits an effect half the size of the content effect. The correct
+statement is *no presence effect detected, with power too low to exclude a
+modest one.*
+
+Note also that `sham` is **not** a wrong-information control, as I had assumed.
+Its demand is wrong by a mean of 3.502 Å — and `free`'s own realized distances
+are wrong by a mean of 3.513 Å. **`sham` is an equally-wrong-information
+control**, so `sham ≈ free` is expected rather than surprising, and the earlier
+version of this file called it "unexplained" when it is not. This does not
+touch `wide`−`null` (which never involves `sham`), but it does mean the ladder
+`free → null → sham → wide → v2` is not a dose-response: its bottom rungs are
+the same rung. This is the controlled version of a
 claim this repo has voided four times, and it is now on a position metric
 rather than on the restrained distance.
 
@@ -134,9 +198,19 @@ backbone — did not happen. (`wide` and `v2` both sit at 0.64–0.65 Å against
   atom-pair distance restraint, so the result does not transfer to the
   project's main model as a method. It transfers as a statement about
   AF3-family conditioning.
-- `sham` sits *better* than `free` (2.437 vs 2.725, not tested against each
-  other here). Under a pure min-only reading a demand to stay ≥6–8 Å away
-  should be worse than no demand. It is not, and that is unexplained.
+- `sham` sits *better* than `free`. This is **explained** (see §2): its demand
+  is wrong by as much as `free`'s own geometry already was, so it is an
+  equally-wrong control, not a wrong one.
+- **The `min_distance` floor was never geometrically binding.** The closest any
+  `free` or `null` pose came to the 2.0 Å floor is **4.85 Å** — unviolatable by
+  a factor of 2.4. So the 0.821 Å response to `min_distance` is a response to
+  *a number in an embedding*, not to a geometric constraint. That is consistent
+  with the channel being additive learned conditioning, and it means the
+  "satisfiable floor" language must not imply a mechanical one.
+- **The anchors the restraint names are themselves ~3 Å wrong**, and the
+  guanidinium it names is ~5 Å wrong. See
+  `RESULT_the_anchors_are_wrong_too.md`. Which of the three pairs carries the
+  effect is not identifiable here; job 3673665 runs them one at a time.
 
 ## The framing, which must not be overstated
 
@@ -147,14 +221,60 @@ when the information is supplied, and it measures how much of the error is
 removable that way — **42%**. It says nothing whatever about where to obtain
 those distances without already having the answer.
 
-That is exactly the gap the next experiment closes, and it is the one worth
-running: supply the restraint from **prior knowledge instead of from the
-crystal**. Zhao et al., *iScience* 2022;25(4):104013 — the deposition paper for
-this very family — report that **Arg62 contacts the P4 phosphosite**. A single
-generic salt-bridge demand between the P4 phosphorus and Arg62's guanidinium,
-at a textbook distance rather than at this crystal's measured one, uses
-published prior knowledge and no answer. If it keeps most of the 42%, the
-controllability result becomes a method.
+### The knowledge-based arm has now run, and it is NOT the gap-closer I claimed
+
+An earlier version of this section said a demand built from Zhao et al.'s
+published Arg62 contact "uses published prior knowledge and no answer" and that
+if it kept most of the 42% "the controllability result becomes a method."
+**Both halves were wrong**, and the arm has since run (job 3673604, seed 202,
+`use_msa=true`, `N_msa 12424`, n=10):
+
+| arm | demand | P error (Å) | vs `free_s202` | exact p |
+|---|---|---:|---:|---:|
+| `g63_free_s202` | none | 2.874 | — | — |
+| `g63_prior_sham` | P–Arg62 NH1, 7.8–8.3 | 2.815 | −0.059 | — |
+| **`g63_prior`** | **P–Arg62 NH1, 3.8–4.3** | **2.446** | **−0.428** | **0.021** |
+| `g63_tri_v2` | the crystal's own three pairs | 1.659 | −1.215 | 1.1e-05 |
+
+So a published, textbook-distance, single-pair demand **does** help —
+−0.428 Å, p=0.021 — and it is **content, not presence**: against its own sham
+at the same pair and token count, −0.369 Å, p=0.027. But the oracle buys
+**another −0.787 Å** (p=3.0e-04) on top of it. The knowledge-based restraint
+recovers roughly a third of what the crystal-derived one does.
+
+**And it is not prospective.** The Arg62 NH1 contact is a **singleton across
+this family**: P–Arg62 NH1 is 3.334 Å in 7DYN but **6.753 Å in 7CIR** and
+**6.187 Å in 7CIS** — the latter despite sharing 7DYN's di-phosphorylated
+state. A demand built on it is true of one deposit and wrong by ~3 Å in its two
+siblings, so naming Arg62 NH1 *is* partly naming this deposit's answer. See
+`RESULT_the_prior_is_state_dependent.md`.
+
+### What a genuinely prospective demand looks like, and it is running
+
+The named-atom pair fails across the family because *which* guanidinium
+nitrogen pairs with *which* phosphate oxygen is exactly what varies (7DYN
+NH1–O3P, 7CIR NH2–O1P, 7CIS NH2–O2P). All three deposits **do** make a
+guanidinium-N to phosphate-O salt bridge, at 2.70–3.56 Å; only the labels move.
+Restraining the *centroids* captures what the labelled pair destroys:
+
+| pair | 7DYN | 7CIR | 7CIS | EPR family | spread |
+|---|---:|---:|---:|---:|---:|
+| P — Arg62 NH1 *(the `g63_prior` demand)* | 3.334 | 6.753 | 6.187 | 6.18–6.24 | **3.42** |
+| **pep4 OG — Arg62 CZ** | 5.001 | 5.431 | 5.106 | 4.48–4.51 | **0.94** |
+
+The EPR column is 7RZJ/7S8A/7S8E — **a different peptide (EPRSPSHSM), a
+different family and a different scaffold** — so the pair choice is held out,
+and it is 3.6× tighter than the pair now in use. `g63_invariant` demands
+4.3–5.5 Å on it, a window derived from the family range rather than from this
+deposit's measurement, with a +4 Å sham. **Jobs 3673657/3673658, seeds 202 and
+303.**
+
+Honest limits on that arm, stated before it reads out: n=4 independent
+deposits; the pair was selected by searching seven candidates on the Zhao
+family, so the *choice* is held out but the *value* only partly — the two
+families sit 0.69 Å apart, which is why the window is wide; and both families
+happen to carry ARG at position 62, so this is not yet a rule for an allele
+that does not.
 
 ## Reproduce
 

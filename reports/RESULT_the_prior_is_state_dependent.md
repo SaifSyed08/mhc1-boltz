@@ -1,4 +1,13 @@
-# The contact a knowledge-based restraint would use is itself phosphorylation-dependent
+# The contact a knowledge-based restraint would name is a singleton — but the contact it SHOULD name is conserved
+
+> **TITLE AND CAUSAL CLAIM CORRECTED 2026-12-12** after an independent audit
+> supplied a fourth deposit I had omitted. The original title was
+> *"...is itself phosphorylation-dependent"* and the original claim was that
+> phosphorylating P6 moves the P4 phosphate 3.42 Å. **7CIS refutes the
+> attribution**: it is di-phosphorylated exactly like 7DYN and still has no
+> Arg62 NH1 contact (P–NH1 **6.187 Å**). With one record per cell, "has the
+> NH1 bidentate" correlates with nothing but *being 7DYN*. The negative
+> conclusion is **stronger** than I wrote; the mechanism is withdrawn.
 
 2026-12-12. Zero GPU — measured from the deposits with
 `scripts/score_restraint_v2.py`'s reader. **This weakens a framing I wrote
@@ -24,29 +33,40 @@ All heavy-atom contacts under 4.0 Å between the P4 phosphate
 
 | deposit, site | contacts < 4 Å | P — Arg62 NH1 |
 |---|---|---|
-| **7DYN P4** (di-phospho) | Arg62 NH1–O3P **2.698**, NH1–O2P 2.992, NE–O2P 3.783, CZ–O2P 3.796, CG–O2P 3.891, CD–O2P 2.987 | **3.334 Å** |
-| **7CIR P4** (mono-phospho) | Arg62 **NH2**–O1P 3.559 — *and nothing else* | **6.753 Å** |
+| **7DYN P4** (10-mer, di-phospho) | Arg62 NH1–O3P **2.698**, NH1–O2P 2.992, CD–O2P 2.987, NE–O2P 3.783, CZ–O2P 3.796, CG–O2P 3.891 | **3.334 Å** |
+| **7CIR P4** (10-mer, mono-phospho) | Arg62 **NH2**–O1P 3.559 — *and nothing else* | **6.753 Å** |
+| **7CIS P4** (**9-mer, di-phospho**) | Arg62 **NH2**–O2P 2.817, CZ–O2P 3.878 | **6.187 Å** |
 | 7DYN P6 | none | 9.108 Å |
 
-Same peptide, `RRFSRSPIRR`. Same groove, same allele. The two records differ
-only in **whether position 6 is also phosphorylated** — and that moves the P4
-phosphorus **3.42 Å** relative to Arg62 NH1, from a bidentate salt bridge to no
-contact at all.
+**The Arg62 NH1 bidentate exists in exactly one of the three phosphorylated
+deposits.** 7CIR lacks it (6.753 Å) and so does 7CIS (6.187 Å) — and 7CIS
+carries SEP at both 4 and 6, the same chemical state as 7DYN. So the contact
+does not track phosphorylation state.
 
-**This independently reproduces Zhao et al.'s own finding**, which this
-project's notes record as: *P6 phosphorylation changes how the P4 phosphosite
-binds; Arg62 contacts the P4 phosphosite only in Dip-RR10.* Dip-RR10 is 7DYN.
-I measured it from the coordinates without having read their figure, and the
-direction and the specificity both match.
+**I cannot say what does.** The design is one record per cell: 7DYN is a 10-mer
+di-phospho, 7CIR a 10-mer mono-phospho, 7CIS a **9-mer** di-phospho. P6 state,
+peptide length and plain crystal-to-crystal variation are mutually
+inseparable, and the single variable that predicts the bidentate is *being
+7DYN*. My original sentence — "the records differ only in whether position 6 is
+phosphorylated, and that moves the phosphorus 3.42 Å" — is **withdrawn**.
+
+This is *consistent with* this project's notes on Zhao et al. (Arg62 contacts
+the P4 phosphosite in the di-phosphorylated form). **I have not read the paper
+— the full text is paywalled — and 7CIS, also di-phosphorylated, does not show
+the contact, so the published statement is probably narrower than the notes
+record.** An earlier version of this file claimed to "independently reproduce"
+their finding; that was wrong twice over, because the notes are the thing under
+test rather than a second source, and because 7CIS contradicts the
+generalisation as the notes state it.
 
 ## What this costs the earlier framing
 
 Three corrections, in increasing order of how much they matter.
 
-1. **"A general rule" is wrong.** "The P4 phosphate contacts Arg62 at
-   salt-bridge distance" cannot be written as a rule for this family: it is
-   true of 7DYN and false of 7CIR by 3.4 Å. A restraint scheme built on it
-   would be actively wrong for the mono-phosphorylated member.
+1. **"A general rule" is wrong, and worse than I said.** "The P4 phosphate
+   contacts Arg62 **NH1** at salt-bridge distance" is true of 7DYN and false of
+   **both** siblings, by 3.4 Å and 2.9 Å. It is a singleton, 1 of 3. A
+   restraint built on it is wrong for two thirds of the available deposits.
 
 2. **The prior is less answer-independent than I implied.** Zhao et al. report
    the Arg62–P4 contact *for the di-phosphorylated form specifically*, which is

@@ -31,15 +31,27 @@ The prospective version supplies the demand from prior knowledge instead.
   DISCLOSURE, because it affects how this must be reported: 7DYN's actual
   P4 P -- Arg62 NH1 distance is **3.334 A**, and I had already computed it when
   I chose 3.8-4.3. The demand is nonetheless derived from the geometry above and
-  is **0.45 A too long**, so the arm tests an imperfect prior rather than a
-  tuned one. It must never be described as blind.
+  is **+0.466 A too long** (window midpoint 4.05 is +0.716 long), so the arm
+  tests an imperfect prior rather than a tuned one. It must never be described
+  as blind.
 
-  SIGN WARNING. `wide` (min 2.0, max 30.0) pulled the phosphate 0.821 A CLOSER
-  to its partner than `null` (min 0.0, max 30.0) did, p=1.1e-5 -- so in this
-  release the number in `min_distance` behaves like a TARGET, not a floor. A
-  demand of "at least 3.8 A" is therefore expected to act as "about 3.8 A". If
-  that reading is wrong the prior arm will read as a repulsion and the sham arm
-  is what will show it.
+  AND IT IS NOT PROSPECTIVE AT ALL, established after the arm was built. The
+  Arg62 NH1 contact is a SINGLETON across this family: P -- Arg62 NH1 is
+  3.334 A in 7DYN but 6.753 in 7CIR and 6.187 in 7CIS -- the last despite
+  sharing 7DYN's di-phosphorylated state. A demand built on it is true of one
+  deposit and wrong by ~3 A in its two siblings. See
+  reports/RESULT_the_prior_is_state_dependent.md. The g63_prior arm therefore
+  measures only tolerance to an imperfect number on a deposit-specific pair.
+
+  SIGN WARNING, CORRECTED after audit. An earlier version of this docstring
+  said "`wide` pulled the phosphate 0.821 A CLOSER TO ITS PARTNER than `null`".
+  **That was false and was the distance/position conflation this repo has paid
+  for twice.** The 0.821 A is `wide`'s improvement in POSITION ERROR AGAINST THE
+  CRYSTAL; the distance to the restrained partner moved the other way on that
+  pair -- wide's O3P--Arg62 NH1 is 6.781 A against null's 5.337, i.e. 1.44 A
+  FARTHER. The target-not-floor reading is still arguable, but from a different
+  pair: O1P--Glu163 OE1 goes null 6.482 -> wide 3.268 toward a 2.0 A demand.
+  Treat the sign as UNRESOLVED; the sham arm is what will show it.
 
 USAGE
     python3 -I scripts/build_restraint_input.py --list
@@ -67,6 +79,58 @@ PEP_ENTITY, MHC_ENTITY, COPY = 3, 1, 1
 PRIOR_MIN, PRIOR_MAX = 3.8, 4.3
 SHAM_SHIFT = 4.0             # the +4 A convention used by every sham here
 
+# THE ONE PAIR THAT IS ACTUALLY CONSERVED, measured 2026-12-12 across every
+# phosphorylated deposit available, and the reason this arm exists.
+#
+#   pep4 OG -- Arg62 CZ      pep4 P -- Arg62 NH1   (the pair g63_prior uses)
+#   7DYN  5.001                3.334
+#   7CIR  5.431                6.753
+#   7CIS  5.106                6.187
+#   EPR   4.475-4.509          6.178-6.242      (7RZJ/7S8A/7S8E, HLA-B*07,
+#                                                peptide EPRSPSHSM -- a
+#                                                DIFFERENT family and scaffold)
+#
+# Spread over the four independent deposits (the EPR trio has byte-identical
+# inputs and counts once): OG--CZ **0.94 A**, P--NH1 **3.42 A**. OG--CZ is
+# ~3.6x tighter and it holds across two peptide families, two scaffolds and
+# both peptide lengths.
+#
+# WHY these two atoms rather than the ones that make the hydrogen bond: OG is
+# the serine oxygen the phosphate hangs off and CZ is the guanidinium's central
+# carbon, so neither cares WHICH guanidinium nitrogen pairs with WHICH phosphate
+# oxygen -- and that pairing is exactly what varies (7DYN NH1-O3P, 7CIR NH2-O1P,
+# 7CIS NH2-O2P). All three deposits DO make a guanidinium-N to phosphate-O
+# salt bridge at 2.70-3.56 A; only its atom labels move. Restraining the
+# centroids captures the invariant that the named-atom demand destroys.
+#
+# HONEST LIMITS. The pair was chosen by searching seven candidates on the Zhao
+# family and then checked on EPR, so the CHOICE is held out but the VALUE is
+# not fully: the two families sit 0.69 A apart (Zhao 5.18, EPR 4.49), which is
+# why the window is wide. n = 4 independent deposits. Both families happen to
+# carry ARG at position 62; an allele that does not needs a different partner,
+# so this is not yet a general rule.
+# The window must COVER every measured deposit value, 4.475-5.431, or the
+# demand is known-wrong for a deposit before the run starts. The self-test
+# asserts exactly that -- it caught a first attempt at 4.3-5.3, which excluded
+# 7CIR's 5.431.
+INVARIANT_MIN, INVARIANT_MAX = 4.3, 5.5     # covers 4.475-5.431 with margin
+
+# SINGLE-PAIR DECOMPOSITION. g63_tri_v2 restrains all three pairs at once, so
+# which one carries the 42% is NOT IDENTIFIABLE from it -- a point I got wrong
+# in RESULT_the_anchors_are_wrong_too.md, where I attributed it to Glu63 on the
+# strength of a cross-seed artifact. These three arms are v2's own windows,
+# one pair each, nothing else changed, same seed as v2 (202) plus 303.
+# Each window is copied verbatim from g63_tri_v2.json so the only difference
+# between an arm and v2 is the ABSENCE of the other two pairs.
+V2_PAIRS = {
+    "g63_pair_arg62":  dict(atom1="O3P", position2=62,  atom2="NH1",
+                            min_distance=2.2,  max_distance=3.2),
+    "g63_pair_glu63":  dict(atom1="O2P", position2=63,  atom2="OE2",
+                            min_distance=3.97, max_distance=4.97),
+    "g63_pair_glu163": dict(atom1="O1P", position2=163, atom2="OE1",
+                            min_distance=3.99, max_distance=4.99),
+}
+
 ARMS = {
     # one published contact, one geometric distance, on the phosphorus
     "g63_prior": [dict(atom1="P", position2=62, atom2="NH1",
@@ -75,6 +139,15 @@ ARMS = {
     "g63_prior_sham": [dict(atom1="P", position2=62, atom2="NH1",
                             min_distance=PRIOR_MIN + SHAM_SHIFT,
                             max_distance=PRIOR_MAX + SHAM_SHIFT)],
+    # The cross-family conserved pair. This is the genuinely prospective arm:
+    # the demand is the family-level range, not this deposit's measurement.
+    "g63_invariant": [dict(atom1="OG", position2=62, atom2="CZ",
+                           min_distance=INVARIANT_MIN,
+                           max_distance=INVARIANT_MAX)],
+    "g63_invariant_sham": [dict(atom1="OG", position2=62, atom2="CZ",
+                                min_distance=INVARIANT_MIN + SHAM_SHIFT,
+                                max_distance=INVARIANT_MAX + SHAM_SHIFT)],
+    **{k: [v] for k, v in V2_PAIRS.items()},
 }
 PEP_POS = 4
 
@@ -205,6 +278,20 @@ def self_test() -> int:
     pn = math.sqrt(1.50 ** 2 + 2.8 ** 2 - 2 * 1.50 * 2.8 * math.cos(math.radians(120)))
     assert abs(pn - 3.78) < 0.01, pn
     assert abs(PRIOR_MIN - round(pn, 1)) < 1e-9, (PRIOR_MIN, pn)
+    # the invariant arm must name the centroid atoms, not the H-bond partners
+    iv = build(p, "g63_invariant", ARMS["g63_invariant"])[0]["constraint"]["contact"][0]
+    assert iv["atom1"] == "OG" and iv["atom2"] == "CZ", iv
+    assert iv["min_distance"] == INVARIANT_MIN and \
+           iv["max_distance"] == INVARIANT_MAX, iv
+    assert 4.475 >= INVARIANT_MIN and 5.431 <= INVARIANT_MAX, \
+        "the window must cover every measured deposit value"
+    # each single-pair arm must carry EXACTLY ONE contact and reproduce v2's
+    # window for that pair to the digit, or it is not a decomposition of v2
+    for k in V2_PAIRS:
+        cs = build(p, k, ARMS[k])[0]["constraint"]["contact"]
+        assert len(cs) == 1, (k, len(cs))
+        for fld, val in V2_PAIRS[k].items():
+            assert cs[0][fld] == val, (k, fld, cs[0][fld], val)
     # a base with two constraint keys must be refused
     two = [{"constraint": {}, "a": {"constraint": {}}}]
     p.write_text(json.dumps(two))

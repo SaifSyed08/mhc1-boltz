@@ -248,6 +248,9 @@ def main() -> int:
     ap.add_argument("--pos", type=int, default=4)
     ap.add_argument("--json-out", type=Path)
     ap.add_argument("--self-test", action="store_true")
+    ap.add_argument("--all-pairs", action="store_true",
+                    help="Holm over every arm pair x both metrics -- the "
+                         "family that is honest about post-hoc selection")
     a = ap.parse_args()
     if a.self_test:
         return self_test()
@@ -272,6 +275,7 @@ def main() -> int:
 
     root = a.root.expanduser()
     res: dict[str, list[dict]] = {}
+    failures: list[str] = []
     for arm in ARMS:
         fs = sorted(glob.glob(str(root / arm / "**" / "*.cif"), recursive=True))
         if not fs:
@@ -279,10 +283,15 @@ def main() -> int:
             continue
         rows = []
         for f in fs:
+            # DO NOT turn this back into a bare `except: print` and continue.
+            # That is STATUS.md's own trap ("never swallow an exception around
+            # a scorer"): an arm then scores at n<10 and the table still looks
+            # fine. Collect failures and refuse at the end instead.
             try:
                 rows.append(score_one(read_atoms_cif(Path(f)), xtal, a.pos))
             except Exception as e:                       # noqa: BLE001
-                print(f"!! {arm}/{Path(f).name}: {e}")
+                print(f"!! {arm}/{Path(f).name}: {type(e).__name__}: {e}")
+                failures.append(f"{arm}/{Path(f).name}: {e}")
         if rows:
             res[arm] = rows
 
@@ -345,14 +354,32 @@ def main() -> int:
                           if len(v) > 1 else "n/a").rjust(24))
         print(f"  {arm:18s}" + "".join(cells))
 
+    if failures:
+        print(f"\n!! {len(failures)} structure(s) failed to score:")
+        for f in failures:
+            print(f"   {f}")
+        raise SystemExit("refusing to report means over a partial arm")
+    ns = {arm: len(rows) for arm, rows in res.items()}
+    if len(set(ns.values())) > 1:
+        print(f"\n!! arms have unequal n: {ns}")
+        raise SystemExit("refusing to report contrasts over ragged arms")
+
     print("\n=== contrasts, exact permutation, two-sided ===")
     print("  PRESENCE = free vs null (both untyped demands); "
           "CONTENT = v2 vs sham (same pairs, windows 4 A apart)")
-    want = [("g63_free", "g63_tri_v2_null", "presence+tokenization"),
-            ("g63_tri_v2_null", "g63_tri_v2_wide", "a satisfiable floor"),
-            ("g63_tri_v2_sham", "g63_tri_v2", "CONTENT (the one that matters)"),
-            ("g63_tri_v2_wide", "g63_tri_v2", "content vs a vacuous window"),
-            ("g63_free", "g63_tri_v2", "free vs the real restraint")]
+    # The five contrasts were CHOSEN AFTER SEEING THE ARM MEANS, so the honest
+    # family is every pair x both metrics, not these five. --all-pairs reports
+    # that family; the five are kept because they are what the report argues.
+    if a.all_pairs:
+        arms = [x for x in ARMS if x in res]
+        want = [(x, y, "all-pairs") for i, x in enumerate(arms)
+                for y in arms[i + 1:]]
+    else:
+        want = [("g63_free_s202", "g63_tri_v2_null", "presence+tokenization"),
+                ("g63_tri_v2_null", "g63_tri_v2_wide", "a satisfiable floor"),
+                ("g63_tri_v2_sham", "g63_tri_v2", "CONTENT (the one that matters)"),
+                ("g63_tri_v2_wide", "g63_tri_v2", "content vs a vacuous window"),
+                ("g63_free_s202", "g63_tri_v2", "free vs the real restraint")]
     out_rows = []
     for x, y, label in want:
         if x not in res or y not in res:
@@ -369,11 +396,21 @@ def main() -> int:
                                  n_a=len(u), n_b=len(v), label=label))
             print(f"  {c:14s} {y} - {x}: {delta:+.3f} A  "
                   f"(exact p = {p:.4g}, n={len(u)}/{len(v)})   {label}")
-    print("\n  Five contrasts x two metrics are being read. Holm over the ten:")
+    print(f"\n  {len(out_rows)} tests read "
+          f"({'ALL PAIRS x 2 metrics' if a.all_pairs else '5 contrasts x 2 metrics'})"
+          f". Holm over them:")
     ps = sorted(((r["p"], r) for r in out_rows), key=lambda t: t[0])
     m = len(ps)
+    # Holm REQUIRES a running maximum: the adjusted p-values must be
+    # non-decreasing in rank. Without it, tied raw p-values get DECREASING
+    # adjusted values and the smaller one is reported too small -- which is
+    # how this script once printed 9.7e-05 for one of two contrasts tied at
+    # 1.083e-05, purely by list order. Both are 1.083e-04. Found by audit
+    # 2026-12-12; the published report inherited the wrong number.
+    run = 0.0
     for k, (p, r) in enumerate(ps):
-        adj = min(1.0, p * (m - k))
+        adj = max(run, min(1.0, p * (m - k)))
+        run = adj
         r["p_holm"] = adj
         print(f"    {r['metric']:14s} {r['b']} - {r['a']}: p={p:.4g} "
               f"-> Holm {adj:.4g}" + ("  SURVIVES" if adj < 0.05 else ""))
