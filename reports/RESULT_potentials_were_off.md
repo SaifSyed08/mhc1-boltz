@@ -47,16 +47,41 @@ reproducible). Readout is OG–P per arm. Three outcomes:
 - **everything changes** — then no chem-arm number transfers across the flag and
   the whole series needs rerunning before the 15th.
 
-## The wider exposure, unverified
+## The wider exposure — now TRACED, not speculation
 
-`configs/mhc1_eval_basin_7dyn.yaml:402-403` sets `fk_steering: false` on the
-**eval** path. If that governs the val99 evaluation, then **our headline
-0.728 Å / 0.744 Å RMSD was also produced with steering off**, and so was the
-MHC-Fine comparison that the project goal is stated against. I have not traced
-whether the hydra eval path honours that block the way `boltz predict` honours
-`--no_potentials`. **This must be checked before any RMSD number goes in the
-deck**, because a default-on feature being off would make our numbers
-incomparable to anyone else's.
+**Our headline 0.728 Å / 0.744 Å val99 RMSD was also measured with steering
+off.** The code path, end to end:
+
+- `configs/mhc1_eval_basin_7dyn.yaml:402-408` sets `fk_steering: false` and
+  `guidance_update: false`, and its own comment says the values "mirror
+  `boltz predict --no_potentials`".
+- `model/model.py:140` stores it; `model.py:350` passes `steering_args=self.
+  steering_args` into `structure_module.sample()`, which is the call used
+  whenever the module is not training — i.e. at validation.
+- `model/modules/diffusion.py:467` and `:473` gate the fk-steering and
+  guidance-update branches on exactly those two flags.
+
+So the eval honours the block the same way `boltz predict` honours the flag.
+Confirmed, not inferred.
+
+**This is a defensible choice, and it was made deliberately** — the yaml comment
+argues steering is an inference-time trick rather than part of the training
+objective, so disabling it makes the metric "a clean measure of the model
+itself", and notes that `num_particles: 3` would triple the diffusion batch on
+top of `diffusion_samples`. Both points are sound.
+
+**But it must be stated whenever the number is compared.** `GOAL.md` defines the
+target against MHC-Fine's published median. Ours is "Boltz-1 with
+inference-time steering disabled"; a Boltz-1 user running defaults gets steering
+on, and MHC-Fine's figure comes from their own pipeline with whatever it
+includes. **We do not know what default Boltz-1 scores on our split**, because we
+have never measured it. Until we do, "0.728 Å" cannot be set beside 0.66 Å
+without that qualifier.
+
+The measurement is worth making and is the obvious follow-up, with one real
+obstacle: `num_particles: 3` triples the diffusion batch, so a steering-on val99
+may not fit in memory at the current `diffusion_samples`. Lower the samples
+rather than the record count, so the split stays comparable.
 
 ## Why this went unnoticed
 
@@ -70,4 +95,5 @@ flag is set is not knowing what it disables.
 - No new structures measured yet; the jobs are in flight.
 - I have not read `potentials.py` to confirm the OG–P bound is actually
   *enforced* rather than merely present among the constraints.
-- The eval-path exposure is a reading of the config, not a traced code path.
+- I have not measured val99 with steering on; the exposure is traced, the
+  consequence is not quantified.
