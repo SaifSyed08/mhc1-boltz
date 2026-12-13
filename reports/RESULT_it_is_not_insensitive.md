@@ -65,3 +65,88 @@ project was named after, and the two should not be conflated again.
   typing=off. The other 11 arms and the `prune` condition are not scored here.
 - The self-check has teeth: an identical input gives exactly 0.000000 Å and the
   crystal pair gives a non-trivial 1.523 Å mean, so the metric is not inert.
+
+---
+
+# The real defect: the phosphate token is UNDER-DIFFERENTIATED
+
+`scripts/score_response_profile.py` runs the same measurement for all 12
+modified states, both typing conditions. Per-position |mean(arm) − mean(none)|,
+peptide Cα, groove-180 frame. **No crystal denominator is needed to see the
+shape, so the crystal-form caveat does not apply to the model rows.**
+
+The model's own split-half floor for "no response" is **0.093 Å**.
+
+| arm | P4 | P5 | P6 | P7 | P8 | mean |
+|---|---:|---:|---:|---:|---:|---:|
+| *CRYSTAL (7DYN−7CIQ)* | 0.30 | 1.43 | **5.61** | **3.80** | 1.99 | *1.523* |
+| *(noise floor)* | 0.06 | 0.11 | 0.11 | 0.19 | 0.17 | *0.093* |
+| `sep4` | 0.30 | 0.48 | 0.43 | 0.41 | 0.35 | **0.329** |
+| `sep6` | 0.10 | 1.08 | 1.56 | 1.67 | 1.72 | **0.701** |
+| `sep4_sep6` | 0.14 | 1.13 | 1.56 | 1.21 | 2.47 | **0.788** |
+| `tpo4` | 0.32 | 0.71 | 0.59 | 0.41 | 0.58 | **0.395** |
+| `asp6` | 1.14 | 4.73 | 1.79 | 3.61 | 4.32 | **1.793** |
+| `glu4` | 1.08 | 4.01 | 1.74 | 3.20 | 3.88 | **1.780** |
+| `ala6` | 1.13 | 4.57 | 1.70 | 3.34 | 4.28 | **1.736** |
+| `asn6` | 1.11 | 4.33 | 2.10 | 3.01 | 4.15 | **1.864** |
+| `ala4_ala6` | 0.24 | 1.26 | 1.34 | 0.69 | 1.81 | **0.723** |
+
+## What this says, and it is the clearest statement of the problem so far
+
+**1. Every state produces a response far above the 0.093 Å floor.** There is no
+insensitivity to explain. The model distinguishes all twelve inputs.
+
+**2. The phosphate states produce the SMALLEST responses; ordinary
+substitutions produce the LARGEST.** `sep6` moves 0.701 Å. **`ala6` — deleting
+the side chain entirely — moves 1.736 Å, two and a half times more.** `asp6`
+1.793, `asn6` 1.864, `glu4` 1.780. All of those *exceed* the crystal pair's own
+1.523 Å.
+
+So the model is not short of sensitivity at these positions. It has plenty, and
+spends it freely on ordinary chemistry. It is **phosphorylation specifically**
+that it treats as a near-no-op — as though SEP were barely different from SER.
+
+**3. Combine that with the direction result and the diagnosis closes.** From
+`RESULT_chem_direction_n20.md`: the mimics move the **wrong way** (asp6, asn6,
+ala6 all strongly negative projections) while `sep6` moves the **right way**
+(+0.94 to +1.20). Together:
+
+> **The model gives a large, confident, WRONG response to an ordinary
+> substitution, and a small, correct response to the real modification.**
+
+That is a **representation** problem, not a geometry problem: the modified-residue
+token is under-differentiated — close to its parent amino acid — while ordinary
+residues are well separated. It is exactly what a rare token in a large model
+looks like.
+
+**4. It explains the restraint ceiling.** Single-pair restraints buy ~15–19% of
+the phosphorus error and nothing at all on peptide Cα, and six pairs are worse
+than one. Of course: geometric conditioning is being used to fight a weak
+*representation*, and it works by content rather than satisfaction precisely
+because it is injecting information, not enforcing shape.
+
+**5. The shape is also displaced, not just damped.** Reality peaks at **P6
+(5.61)**; `sep4_sep6` peaks at **P8 (2.47)**. The model puts its largest
+movement two residues downstream of where it belongs.
+
+## What this predicts, and therefore what to try next
+
+If the token is under-differentiated, then **amplifying the modification's
+representation should help, and more geometric restraints should not.** The
+second half of that is already confirmed. Candidates for the first half,
+in order of cost: re-weight or re-embed the SEP/TPO/PTR tokens; fine-tune on
+phospho records only (our earlier whole-model fine-tune made chi1 worse, which
+is consistent — it diluted rather than amplified); or feed the modification as
+an explicit extra feature channel rather than a residue-type substitution.
+
+## Limits
+
+- **MSA-free.** All chem runs are single-sequence. The restraint work is not.
+- The CRYSTAL row is one deposit pair and mixes phosphorylation with
+  crystal-form difference. Every model row is free of that problem.
+- These are means of n=20 against a 0.093 Å floor; the large values are far
+  clear of it, but no per-position significance test has been run.
+- Magnitude only. Direction comes from the separate projection analysis.
+- The nine non-phospho arms are **bit-identical** across the two typing
+  conditions and exactly the phospho arms move — the flag behaving as specified,
+  for the second time.
