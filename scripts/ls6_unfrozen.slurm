@@ -93,6 +93,34 @@ elif [ -f patches/boltz-src-with-keyed.expected.diff ] && \
     # trajectory rows mid-run, which breaks the sample-index correspondence the
     # coupling rests on. The patch raises rather than decoupling silently.
     _declared="training-path + parent_typing + basin-init + drop-leaving + keyed-noise"
+elif [ -f patches/boltz-src-with-atomtyping.expected.diff ] && \
+     [ "$_bsrc" = "$(grep -v '^index ' patches/boltz-src-with-atomtyping.expected.diff || true)" ]; then
+    # SIXTH DECLARED STATE: keyed noise PLUS atom-parent typing.
+    # patches/atom_parent_typing.py, armed by BOLTZ_ATOM_TYPING=off|parent|shared|sham.
+    #
+    # WHAT IT CHANGES. Upstream tokenises a non-standard residue one token per
+    # atom and hard-codes every one of those tokens to res_type=unk;
+    # res["res_type"], which the preprocessed data carries, is never read. This
+    # patch supplies the PARENT standard residue's type (SEP->SER, TPO->THR,
+    # PTR->TYR, OSE->SER, E7P->SER) on those per-atom tokens and changes nothing
+    # else -- no tokenisation change, no atom list change, no reference
+    # conformer change. Reference geometry was verified intact beforehand:
+    # ref_space_uid is keyed on the residue rather than the token, and SEP's
+    # conformer has OG-P at 1.706 A (RESULT_identity_xor_geometry.md addenda).
+    #
+    # DISTINCT FROM the older `parent_typing` state above, which flips the
+    # residue to is_standard and collapses its ten atoms into ONE token. That
+    # route detached the phosphate at 3.9-4.2 A in 120/120 samples. This one
+    # keeps the per-atom tokens, so it does not take that risk.
+    #
+    # The `sham` arm (res_type=TRP for every modified residue) is the
+    # specificity control and the run is uninterpretable without it: identical
+    # atoms, identical tokenisation, only the identity wrong.
+    #
+    # An unrecognised BOLTZ_ATOM_TYPING value RAISES rather than defaulting to
+    # off, so a typo cannot silently produce a baseline arm wearing a
+    # treatment's name.
+    _declared="training-path + parent_typing + basin-init + drop-leaving + keyed-noise + atom-typing"
 fi
 if [ -z "$_declared" ]; then
     echo "!! boltz-src matches no declared patch state. Sync with:"
@@ -105,6 +133,8 @@ if [ -z "$_declared" ]; then
     echo "!!   python3 patches/keyed_noise_patch.py ."
     echo "!! If you changed boltz-src on purpose, declare a NEW state by name:"
     echo "!!   git -C boltz-src diff > patches/boltz-src-with-<yourstate>.expected.diff"
+    echo "!! for the atom-typing state: additionally apply"
+    echo "!!   python3 -I patches/atom_parent_typing.py --apply"
     echo "!! then add an elif for it above. Do NOT overwrite an existing"
     echo "!! expected diff: that silently redefines a state other runs rely on."
     exit 1
