@@ -1,5 +1,16 @@
 # Phosphorylating position 6 moves position 6 the right way; every mimic moves it the wrong way
 
+> **TWO UPDATES, 2026-12-12.** (1) The OXT confound flagged below is now
+> **controlled and the result survives** — see "The OXT control" at the end.
+> (2) **Every chem run in this report, including this one, was made in
+> SINGLE-SEQUENCE MODE with no MSA.** Boltz logs
+> `"Found explicit empty MSA ... will run these in single sequence mode. Keep in
+> mind that the model predictions will be suboptimal"` for all of
+> 3672142/3/4/5 and 3673680/1/3673737. Every arm is equally MSA-free, so the
+> between-arm contrasts are internally valid, but this is a **different regime
+> from all the restraint work**, which verified `N_msa 12424`. Any slide using
+> these numbers must say "in single-sequence mode".
+
 2026-12-12. **Zero GPU** — the n=20 data for all 14 arms was already on the
 cluster and had never been scored. An adversarial audit of
 `scripts/chem_truth_direction.py` found it before I submitted a job that would
@@ -131,3 +142,46 @@ collapses it, the signal was the defect.**
     --root ~/work/ls6-pull/chem_n20/chem_intervention_p6n20 \
     --crystals ~/work/structures
 ```
+
+## The OXT control: the signal survives, and the flag is verified by what it did NOT change
+
+The confound was that the only two arms with a positive signal (`sep6`,
+`sep4_sep6`) were also the only two carrying a spurious internal OXT on residue
+6. Jobs **3673680** (`BOLTZ_PARENT_TYPING=prune`, which removes the OXT *and*
+retypes) and **3673681** (`=off`, which keeps the OXT and does not retype), one
+seed, 20 samples per arm, 13 arms. Projection on the crystal's own P4+P6
+displacement, bootstrap 95% CI:
+
+| arm | site | `prune` (OXT removed) | `off` (OXT kept) |
+|---|---|---|---|
+| **`sep6`** | P4+P6 | **[+0.912, +1.151]** | **[+0.942, +1.199]** |
+| **`sep4_sep6`** | P4+P6 | **[+0.301, +0.772]** | **[+0.489, +0.975]** |
+| `asp6` | P4+P6 | [−1.399, −1.014] | [−1.399, −1.014] |
+| `asn6` | P4+P6 | [−2.669, −1.861] | [−2.669, −1.861] |
+| `ala6` | P4+P6 | [−1.563, −0.975] | [−1.563, −0.975] |
+| `glu6` | P4+P6 | [−1.030, +0.071] | [−1.030, +0.071] |
+
+**`sep6` stays positive with the OXT removed** (CI excludes zero in both), so
+the signal is not an artifact of the extra oxygen. Magnitude is a little below
+the n=20 figure of +1.310 Å — midpoints ≈ +1.03 and +1.07 — and every mimic is
+still wrong-way.
+
+**The flag is validated by what it left alone.** `BOLTZ_PARENT_TYPING` should
+affect *only* phospho residues. Across the two conditions, the nine
+non-phospho arms (`ala4`, `ala6`, `asn6`, `asp4`, `asp6`, `glu4`, `glu6`,
+`ala4_ala6`) are **bit-identical**, while exactly the four phospho arms
+(`sep4`, `sep4_sep6`, `sep6`, `tpo4`) move. That is the behaviour the flag
+claims, and it is the kind of check that would have caught a flag doing nothing.
+
+Still outstanding: **3673737** (`off` + `BOLTZ_DROP_LEAVING_ATOMS=1`) is the
+only condition that removes the OXT *without* retyping, which is the clean
+isolation. The two conditions above agree, so it is a confirmation rather than
+a decider.
+
+### A silent-failure note
+
+`chem_truth_direction.py` printed **nothing and exited 0** when pointed at a
+crystal directory that does not exist, and again when one deposit was missing it
+printed a single `!!` line and exited 0. On the cluster the crystals live in
+`data/`, not the script's default `~/work/structures`. A scorer that finds no
+input should fail loudly, not return success.
