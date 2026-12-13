@@ -151,7 +151,68 @@ def atom_keys_from_ids(
     key = _mix(key, residue_index.astype(np.uint64))
     for c in range(name_chars.shape[1]):
         key = _mix(key, name_chars[:, c].astype(np.uint64))
-    return key
+    # Clear the top bit so a real atom's key can NEVER equal a padded slot's,
+    # which carries that bit set. Making the two spaces disjoint by construction
+    # rather than by a 1-in-2^63 argument costs one bit of a 64-bit key and
+    # removes a failure mode that would be invisible if it ever occurred.
+    return np.bitwise_and(key, np.uint64(0x7FFFFFFFFFFFFFFF))
+
+
+def canonicalize_chain_ids(asym_id: np.ndarray, residue_index: np.ndarray):
+    """Make chain and residue indices invariant to interleaved hetero chains.
+
+    MEASURED, scripts/check_pair_coupling.py, 2026-12-13. Keying on the raw
+    `asym_id` and `res_idx` couples 7ciq/7dyn at 1.000 but 7rzd/7rzj at only
+    0.729, and the reason is not structural at all. The three protein chains
+    that reach the model are identical in composition across the whole EPR
+    family -- heavy 275 residues / 2255 atoms, b2m 100 / 836, peptide 9 -- but
+    the deposits interleave different numbers of discarded water, ion and
+    cryoprotectant chains between them:
+
+        7rzd   7 chains, 3 kept   peptide asym=6,  res_idx=379
+        7rzj   4 chains, 3 kept   peptide asym=2,  res_idx=375
+        7s8f   8 chains, 3 kept   peptide asym=7,  res_idx=380
+        7s8a  11 chains, 3 kept   peptide asym=10, res_idx=383
+        7ciq   3 chains, 3 kept   peptide asym=2,  res_idx=376
+        7dyn   3 chains, 3 kept   peptide asym=2,  res_idx=376
+
+    So the raw indices carry deposition bookkeeping, and two records whose kept
+    chains correspond exactly get different keys for every atom. 7ciq/7dyn
+    coupled perfectly only because neither deposit happens to carry a hetero
+    chain -- which is luck, not a property of the method.
+
+    The fix is to key on position WITHIN the kept set rather than on the global
+    index:
+
+      * chain  -> the rank of its asym_id among the distinct asym_ids present.
+                  Masked chains never reach the tokenizer (the tokenizer does
+                  `chains = struct.chains[struct.mask]`), so the asym_ids in the
+                  features are exactly the kept ones and ranking them recovers
+                  heavy=0, b2m=1, peptide=2 for every record above.
+      * residue -> its index measured from the first residue of its own chain,
+                  which is invariant to how many hetero residues precede it.
+
+    Deliberately NOT anchored on the first *resolved* residue: resolution
+    differs between deposits of the same construct (7dyn's b2m resolves 99 of
+    100, starting at offset 1, where 7ciq's resolves all 100), so a
+    resolved-rank anchor would shift one member of a pair against the other and
+    reintroduce the very problem it was meant to fix. Residue index from the
+    chain start is a property of the construct, not of the diffraction.
+
+    This stays a per-record computation -- no pair-level correspondence, no
+    external file -- which is what keeps it out of the defect class recorded in
+    reports/AUDIT_correspondence_defects.md. Whether a given pair actually
+    corresponds is a separate question, answered per pair by
+    scripts/check_pair_coupling.py rather than assumed here.
+    """
+    asym_id = np.asarray(asym_id, dtype=np.int64)
+    residue_index = np.asarray(residue_index, dtype=np.int64)
+    uniq = np.unique(asym_id)
+    rank = np.searchsorted(uniq, asym_id)          # dense rank, order preserved
+    first = np.zeros(uniq.shape[0], dtype=np.int64)
+    for i, a in enumerate(uniq):
+        first[i] = residue_index[asym_id == a].min()
+    return rank, residue_index - first[rank]
 
 
 def assert_keys_unique(keys: np.ndarray, context: str = "") -> None:
@@ -240,9 +301,18 @@ def atom_keys_from_feats(feats, batch_index: int = 0) -> np.ndarray:
 
     `atom_to_token` is one-hot (N_atoms, N_tokens); `asym_id` and
     `residue_index` are token-level; `ref_atom_name_chars` is one-hot over
-    character bins, (N_atoms, n_name_chars, n_bins). Padded atoms are keyed
-    too -- they are never compared across runs and upstream leaves pure noise
-    in them, so keying them costs nothing and avoids a second index space.
+    character bins, (N_atoms, n_name_chars, n_bins).
+
+    PADDING. The batch is padded up to a multiple of 32 (3,188 real atoms ->
+    3,200 here), and every padded slot maps to token 0 with a blank name, so all
+    twelve would receive the SAME key and `assert_keys_unique` would refuse the
+    run -- the guard firing correctly on a case that is not actually a problem,
+    since upstream leaves pure noise in those slots and nothing ever reads them.
+    Padded atoms are therefore keyed by index with a reserved high bit, which
+    makes them distinct from each other and unable to collide with any real
+    atom's key. `atom_pad_mask` is required rather than optional: inferring
+    padding from a blank name would be a guess, and guessing about padding is
+    precisely the silent scramble the basin patch's own guard exists to stop.
     """
     import torch  # local: this module must import without torch for the tests
 
@@ -277,4 +347,32 @@ def atom_keys_from_feats(feats, batch_index: int = 0) -> np.ndarray:
             f"{asym.shape[0]} tokens"
         )
 
-    return atom_keys_from_ids(asym[tok], resi[tok], chars)
+    if "atom_pad_mask" not in feats:
+        raise KeyError(
+            "keyed noise needs atom_pad_mask to tell padded slots from real "
+            "atoms; refusing to infer padding from a blank atom name."
+        )
+    real = _np(feats["atom_pad_mask"][batch_index]).astype(bool).ravel()
+    if real.shape[0] != tok.shape[0]:
+        raise ValueError(
+            f"atom_pad_mask has {real.shape[0]} entries against {tok.shape[0]} atoms"
+        )
+
+    # Canonicalise on the REAL atoms only: padded slots all point at token 0, so
+    # letting them into the rank/first-residue reduction would drag the chain
+    # ordinal and the per-chain residue origin off their true values.
+    rank, rel = canonicalize_chain_ids(asym[tok[real]], resi[tok[real]])
+
+    keys = np.empty(tok.shape[0], dtype=np.uint64)
+    keys[real] = atom_keys_from_ids(rank, rel, chars[real])
+    n_pad = int((~real).sum())
+    if n_pad:
+        # Reserved high bit: cannot collide with a real key, since the real keys
+        # are splitmix64 outputs of a different construction and are checked for
+        # uniqueness among themselves below.
+        pad_idx = np.flatnonzero(~real).astype(np.uint64)
+        keys[~real] = np.bitwise_or(
+            _splitmix64(pad_idx ^ np.uint64(0xDEADBEEFCAFE)), np.uint64(1) << np.uint64(63)
+        )
+    assert_keys_unique(keys[real], context="real atoms")
+    return keys

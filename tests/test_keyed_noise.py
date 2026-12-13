@@ -242,6 +242,55 @@ def test_p5_collision_free():
 
 
 # ---------------------------------------------------------------------------
+# P6 invariance to interleaved hetero chains -- the real-data failure
+# ---------------------------------------------------------------------------
+
+def test_p6_hetero_chain_invariant():
+    """Catches: keying on the raw asym_id / res_idx.
+
+    This is the defect scripts/check_pair_coupling.py found on real deposits:
+    7rzd and 7rzj have identical kept chains (heavy 275 / b2m 100 / peptide 9)
+    but 7rzd interleaves four discarded water and ion chains among them, so the
+    peptide is asym 6 at res_idx 379 in one and asym 2 at res_idx 375 in the
+    other. Raw keys coupled that pair at 0.729; 7ciq/7dyn coupled at 1.000 only
+    because neither deposit carries a hetero chain.
+
+    The fixture reproduces exactly that: the same three kept chains, numbered as
+    the two deposits number them. Every atom must get the same key in both.
+    """
+    asym_a, resi_a, chars = build(False)          # as if deposited with no heteroatoms
+    # As if four hetero chains were interleaved: chain ids 0,1 -> 0,5 and every
+    # residue index pushed out by the hetero residues sitting in front of it.
+    asym_b = np.where(asym_a == 0, 0, 5)
+    resi_b = resi_a + np.where(asym_a == 0, 0, 7)
+
+    ra, rra = kn.canonicalize_chain_ids(asym_a, resi_a)
+    rb, rrb = kn.canonicalize_chain_ids(asym_b, resi_b)
+    assert np.array_equal(ra, rb), "chain ordinal differs under hetero interleaving"
+    assert np.array_equal(rra, rrb), "per-chain residue index differs"
+
+    ka = kn.atom_keys_from_ids(ra, rra, chars)
+    kb = kn.atom_keys_from_ids(rb, rrb, chars)
+    assert np.array_equal(ka, kb), "keys differ between two numberings of one complex"
+
+    # And it must NOT flatten two genuinely different chains onto each other.
+    rc, rrc = kn.canonicalize_chain_ids(asym_a, resi_a)
+    assert len(np.unique(rc)) == 2, "the two chains collapsed to one ordinal"
+    print("P6 hetero-chain-invariant                     ok")
+
+
+def test_p7_padded_keys_disjoint():
+    """Catches: a real atom's key colliding with a padded slot's.
+
+    Real keys have the top bit cleared, padded keys have it set, so the two
+    spaces cannot intersect. Asserted rather than argued probabilistically.
+    """
+    k = keys_for(True)
+    assert np.all(k < np.uint64(1) << np.uint64(63)), "a real key has the reserved bit set"
+    print("P7 padded/real key spaces disjoint            ok")
+
+
+# ---------------------------------------------------------------------------
 # mutation tests: break it on purpose, require the tests to notice
 # ---------------------------------------------------------------------------
 
@@ -268,6 +317,50 @@ def _mutants():
         ("components share a draw", drop_component, [test_p4_standard_normal]),
         ("samples share a draw", drop_sample, [test_p1_deterministic]),
     ]
+
+
+def _canon_mutants():
+    """Mutants of canonicalize_chain_ids, checked against P6."""
+
+    def identity(asym_id, residue_index):
+        """The original bug: use the raw deposition indices."""
+        return np.asarray(asym_id), np.asarray(residue_index)
+
+    def chain_only(asym_id, residue_index):
+        """Rank the chain but leave the residue index global."""
+        asym_id = np.asarray(asym_id)
+        uniq = np.unique(asym_id)
+        return np.searchsorted(uniq, asym_id), np.asarray(residue_index)
+
+    def collapse(asym_id, residue_index):
+        """Drop the chain distinction entirely."""
+        asym_id = np.asarray(asym_id)
+        residue_index = np.asarray(residue_index)
+        return np.zeros_like(asym_id), residue_index - residue_index.min()
+
+    return [
+        ("raw deposition indices", identity),
+        ("chain ranked, residue not", chain_only),
+        ("chains collapsed to one", collapse),
+    ]
+
+
+def run_canon_mutation_tests():
+    real = kn.canonicalize_chain_ids
+    survivors = []
+    for name, mutant in _canon_mutants():
+        kn.canonicalize_chain_ids = mutant
+        caught = False
+        try:
+            test_p6_hetero_chain_invariant()
+        except Exception:
+            caught = True
+        kn.canonicalize_chain_ids = real
+        print(f"  mutant: {name:<28} {'caught' if caught else 'SURVIVED'}")
+        if not caught:
+            survivors.append(name)
+    if survivors:
+        raise AssertionError("canonicalisation mutants survived: " + ", ".join(survivors))
 
 
 def run_mutation_tests():
@@ -302,6 +395,10 @@ if __name__ == "__main__":
     test_p3_count_invariant()
     test_p4_standard_normal()
     test_p5_collision_free()
-    print("\nmutation tests (each must be caught):")
+    test_p6_hetero_chain_invariant()
+    test_p7_padded_keys_disjoint()
+    print("\nmutation tests, noise field (each must be caught):")
     run_mutation_tests()
+    print("mutation tests, canonicalisation (each must be caught):")
+    run_canon_mutation_tests()
     print("\nall properties hold and every mutant was caught")
