@@ -150,3 +150,57 @@ an explicit extra feature channel rather than a residue-type substitution.
 - The nine non-phospho arms are **bit-identical** across the two typing
   conditions and exactly the phospho arms move — the flag behaving as specified,
   for the second time.
+
+---
+
+# Why contact restraints CANNOT fix this: the position that moves touches nothing
+
+`scripts/score_p6_environment.py`. MHC polar atoms within 5.0 Å of each
+phosphate in 7DYN, waters excluded:
+
+| phosphate | MHC polar contacts < 5 Å |
+|---|---|
+| **P4** | ARG 62 NH1 **2.698 Å**, GLU 63 OE2 4.471 Å, GLU 163 OE1 4.486 Å |
+| **P6** | **none** |
+
+**The P6 phosphate has no receptor contact at all.** It points into solvent.
+
+Set that beside the response profile:
+
+| | backbone movement, reality | receptor anchor | restraints help? |
+|---|---|---|---|
+| **P4** | 0.298 Å — state-independent | **3 contacts, one at 2.7 Å** | yes, +15–19% of a *side-chain* error, 0% on backbone |
+| **P6** | **5.608 Å — the whole signal** | **nothing within 5 Å** | **impossible — there is no partner to name** |
+
+So the restraint programme was structurally doomed, and not for the reason I
+assumed. The position with a receptor anchor is the one that does not need to
+move; the position that carries the entire state response has nothing to
+restrain it to. **You cannot write an atom-contact restraint for an atom that
+touches nothing.** Every arm I ran was the only kind of restraint this system
+admits, and it was pointed at the only position where it was available.
+
+It also explains the under-response at P6 mechanistically: there is **no
+receptor interaction for the model to have learned.** P6's phosphate position is
+set by solvent, peptide-internal geometry and packing. The model has no contact
+signal to key on, so a weak token embedding is all it has — and a weak token
+embedding is what it uses.
+
+And the one restraint class that could reach P6 is **intra-peptide**, which this
+channel **refuses** (`constraint_featurizer.py:80`). The only lever that could
+work is the one that is closed.
+
+Three independent lines now converge on representation:
+1. Phosphate states move least, ordinary substitutions most (`sep6` 0.70 vs
+   `ala6` 1.74) — the token behaves like its parent.
+2. Inter-chain restraints cap at ~15–19% of one atom and 0% of the goal metric.
+3. The position that needs to move has no inter-chain partner, and intra-chain
+   restraints are refused.
+
+## Limits
+- One deposit (7DYN) for the contact census. 7CIQ/7RZD/7S79/7S7D/7S8F carry 0
+  phospho residues and 7CIR/7RZJ/7S8A/7S8E carry 1, so **no other deposit in
+  hand has a P6 phosphate to compare**. The P4 contact set is corroborated by
+  the family work; the P6 "none" is a single structure.
+- 5.0 Å polar-atom cutoff, waters excluded by construction.
+- Self-check has teeth: it reproduces the known P4–Arg62 contact and fails if
+  the two phospho lookups return the same residue.
