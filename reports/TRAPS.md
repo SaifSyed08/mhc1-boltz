@@ -58,3 +58,11 @@ number.** Nothing was removed in the move.
   had no `N_msa` and no `seed:` in stderr because inference aborted before the
   MSA was loaded. The standing "verify N_msa before scoring" check caught this
   one on its own. (2026-12-12)
+- **FOUR of the six family deposits are 9-mers, and `chains_of` rejects them.**
+  `score_restraint_v2.PEP_LEN = 10`, and `chains_of` raises on anything else, so
+  7CIS, 7RZJ, 7S8A and 7S8E are refused outright. Only 7DYN and 7CIR are
+  10-mers. Nine scripts import `chains_of`; those are safe only because each
+  scores *predictions of 7DYN*. **Any family-wide analysis must use its own
+  chain picker** (`8 <= n <= 12`) or it silently measures two deposits out of
+  six while appearing to work. The phospho site is peptide position 4 in all
+  six regardless, and 7DYN/7CIS carry a second at position 6. (2026-12-12)

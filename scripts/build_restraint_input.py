@@ -163,6 +163,7 @@ V2_PAIRS = {
 # magnitude only. The deposits disagree about the sign anyway (Zhao +40..+81,
 # EPR -57..-73), so a prospective demand should be silent on it -- but do not
 # claim it fixes the rotamer well, only its opening.
+CZSYM_MIN, CZSYM_MAX = 4.3, 5.8
 CHI1_MIN, CHI1_MAX = 2.6, 3.05        # covers 2.622-3.048, all six deposits
 # The sham must be WRONG and still SATISFIABLE. A 1-4 N...OG distance is
 # physically bounded to roughly 2.4 (gauche) - 3.6 A (anti), so a +4 A sham
@@ -235,6 +236,50 @@ ARMS = {
                             min_distance=CHI1_MIN, max_distance=CHI1_MAX),
                        dict(atom1="P", position2=62, atom2="NH1",
                             min_distance=PRIOR_MIN, max_distance=PRIOR_MAX)],
+    # THE SYMMETRY-AWARE PAIR. Found by looking at the deposits directly.
+    #
+    # MY FIRST EXPLANATION OF THIS WAS WRONG ON TWO COUNTS; an audit measured it.
+    #  * I said the NH1/NH2 label swap is a 180 deg flip about CD-NE. It is not:
+    #    about CD-NE the NH1->NH2 residual is 3.718-3.894 A (no swap at all) and
+    #    CZ itself moves 2.168-2.239 A, because CD-NE-CZ is 122.7-125.7 deg so CZ
+    #    sits 1.08-1.12 A off that axis. The real swap is 180 deg about **NE-CZ**:
+    #    residual 0.018-0.060 A and CZ shift exactly 0.000. As first written the
+    #    sentence contradicted the flip-invariance claim below it.
+    #  * I said 7DYN was "deposited flipped" relative to the other five. It is
+    #    not a relabelling: 7DYN genuinely has a DIFFERENT Arg62 ROTAMER
+    #    (chi1-4 134.9/68.2/-123.6/-113.1 against ~-177/165/171/96 in 7CIR and
+    #    7CIS), its Arg62 CZ is 4.673 A from 7CIS's after groove-180
+    #    superposition (7CIR: 0.261 A), and its own P4 phosphorus is 3.452 A
+    #    displaced (7CIR: 0.816 A). Label-swapping does not reconcile it --
+    #    NH1->NH2 is still 3.952 A off.
+    #
+    # So the honest statement is narrower: CZ carries no NH1/NH2 label at all,
+    # hence is trivially label-invariant, AND it is empirically the tightest
+    # target in the family. The motivation is empirical, NOT a symmetry argument.
+    # 7DYN's short P-NH1 is real chemistry in an outlier rotamer.
+    #
+    # CZ is the guanidinium's central carbon and is invariant under that flip.
+    # It is also the TIGHTEST target in the family:
+    #     P-CZ        range 1.187 A   <- this arm
+    #     P-nearer-NH range 1.223 A
+    #     P-NH2       range 1.534 A
+    #     P-NH1       range 3.419 A   <- g63_prior
+    # Measured 4.467-5.654 over all six deposits; window 4.3-5.8.
+    #
+    # PRE-REGISTERED BEFORE READOUT, because the audit measured it: this arm is
+    # NEAR-VACUOUS. The free model's P-CZ is 4.305-5.462 (s202, mean 4.771) and
+    # 4.291-5.432 (s303, mean 4.737), so **19 of 20 free samples are ALREADY
+    # inside the 4.3-5.8 window**. P's POSITION is wrong by 2.874 A; its
+    # distance to CZ is not. Predicted outcome, recorded now: if this channel
+    # acts on content rather than on satisfaction -- as g63_invariant showed,
+    # itself already satisfied to 0.296 A -- the arm should still move the
+    # phosphate. If instead it does nothing, then `invariant` worked for a
+    # reason other than the one I have been giving.
+    "g63_czsym": [dict(atom1="P", position2=62, atom2="CZ",
+                       min_distance=CZSYM_MIN, max_distance=CZSYM_MAX)],
+    "g63_czsym_sham": [dict(atom1="P", position2=62, atom2="CZ",
+                            min_distance=CZSYM_MIN + SHAM_SHIFT,
+                            max_distance=CZSYM_MAX + SHAM_SHIFT)],
     # six conserved pairs together
     "g63_stack6": list(STACK_PAIRS),
     # the same six pairs, every window shifted +4 A: matched pair count, matched
@@ -436,6 +481,20 @@ def self_test() -> int:
         assert d["min_distance"] <= lo and hi <= d["max_distance"], (d, lo, hi)
     c3 = build(p, "g63_stack6_chi1", ARMS["g63_stack6_chi1"])[0]["constraint"]["contact"]
     assert len(c3) == 7 and c3[-1]["entity2"] == PEP_ENTITY, c3
+    # the CZ window must cover every deposit's measured P-CZ distance, and must
+    # be TIGHTER than the equivalent NH1 window would be -- that is the point
+    MEAS_CZ = (4.467, 5.654)      # min, max over all six deposits
+    MEAS_NH1 = (3.334, 6.753)     # what g63_prior was aimed at
+    assert CZSYM_MIN <= MEAS_CZ[0] and MEAS_CZ[1] <= CZSYM_MAX, (CZSYM_MIN, CZSYM_MAX)
+    assert (MEAS_CZ[1] - MEAS_CZ[0]) < (MEAS_NH1[1] - MEAS_NH1[0]), \
+        'CZ is supposed to be the tighter target'
+    cz = build(p, "g63_czsym", ARMS["g63_czsym"])[0]["constraint"]["contact"]
+    czs = build(p, "g63_czsym_sham", ARMS["g63_czsym_sham"])[0]["constraint"]["contact"]
+    assert len(cz) == len(czs) == 1 and cz[0]["atom2"] == "CZ"
+    assert abs((czs[0]["min_distance"] - cz[0]["min_distance"]) - SHAM_SHIFT) < 1e-6
+    # the sham must be MORE wrong than the free model's own geometry, or it is
+    # an equally-wrong control and matching it proves nothing
+    assert czs[0]["min_distance"] > MEAS_CZ[1] + 1.0, czs[0]["min_distance"]
     for k in V2_PAIRS:
         cs = build(p, k, ARMS[k])[0]["constraint"]["contact"]
         assert len(cs) == 1, (k, len(cs))

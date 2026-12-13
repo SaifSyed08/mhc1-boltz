@@ -75,6 +75,56 @@ no measurable cost or benefit to the peptide backbone."** Not "19% of the
 error". The project's bar is median peptide Cα RMSD ≤ 0.66 Å, currently 0.728,
 and **none of this moves it.**
 
+## What the deposits say, and where my first reading of them was wrong
+
+Looking at the molecules directly (prompted by Saif) found the best-motivated
+single pair so far — and two errors in my own explanation of it.
+
+**The contact census.** Every polar atom within 3.6 Å of a P4 phosphate oxygen,
+all six deposits: **17 of 28 contacts are WATER (60.7%)**. All six entries have
+waters modelled (263–533 each) and the per-deposit water share runs 1/4 to 4/5,
+so no single entry drives it. The conserved *protein* partner is **Arg62 in 6/6**
+— via NH2 in five, NH1 in 7DYN.
+
+**P–CZ is the tightest family target.** Ranges over the six deposits:
+
+| target | range |
+|---|---:|
+| P–NH1 — what `g63_prior` restrained | **3.419 Å** |
+| P–NH2 | 1.534 Å |
+| P–nearer NH | 1.223 Å |
+| **P–CZ** | **1.187 Å** |
+
+### Two corrections to my own reasoning
+
+1. **I named the wrong flip axis.** I wrote that 180° about **CD–NE** swaps the
+   NH1/NH2 labels. It does not: measured, that leaves NH1→NH2 at **3.718–3.790 Å**
+   and moves CZ by 2.17–2.24 Å. The real swap is 180° about **NE–CZ** —
+   residual **0.026–0.060 Å**, CZ shift **exactly 0.000**. As first written, my
+   sentence contradicted the flip-invariance claim it was supporting.
+2. **7DYN is NOT "deposited flipped" — it is a genuine outlier.** Its Arg62 is a
+   different *rotamer* (chi1–4 134.9/68.2/−123.6/−113.1 vs ~−177/165/171/96 in
+   7CIR and 7CIS), its Arg62 CZ is **4.673 Å** from 7CIS's after groove-180
+   superposition (7CIR: 0.261 Å), and its own P4 phosphorus is **3.452 Å**
+   displaced (7CIR: 0.816 Å). Relabelling does not reconcile it: NH1→NH2 is
+   still 3.952 Å off.
+
+So the motivation for CZ is **empirical, not a symmetry argument**: CZ simply
+carries no NH1/NH2 label and happens to be tightest. And the deeper point is
+one I had not seen — **the record this whole project targets is the structural
+outlier of its own family**, in both the receptor rotamer and the phosphate
+position. That alone bounds how much any family-derived restraint can transfer.
+
+### Pre-registered before readout: `g63_czsym` is near-vacuous
+
+`g63_czsym` (P–Arg62 CZ, 4.3–5.8) is submitted as 3674331/3674332. The free
+model's P–CZ is 4.305–5.462 (s202) and 4.291–5.432 (s303), so **19 of 20 free
+samples are already inside the window.** P's *position* is wrong by 2.874 Å; its
+*distance to CZ* is not. Recorded now, before scoring: if the channel acts on
+content rather than satisfaction — as `g63_invariant` suggested, itself already
+satisfied to 0.296 Å — this arm should still move the phosphate. If it does
+nothing, then `invariant` worked for a reason other than the one I have given.
+
 ## Honest limits
 
 - Six pairs at one spacing is a single point on a curve. I have not tested two,
