@@ -177,6 +177,58 @@ The 61% water census stays as a **fact about the molecule** and a reason the
 phosphate is hard to learn implicitly. It is **not** the cause of the failure,
 and it will not be presented as one.
 
+## `g63_czsym`: the pre-registered prediction is CONFIRMED, and the mechanism replicates a third time
+
+Job 3674331, `N_msa 12424` and `seed:202` verified, n=10. The prediction was
+committed in 5780be2 **before** the job ran.
+
+| arm | n | P error (Å) |
+|---|---:|---:|
+| `g63_free_s202` | 10 | 2.874 ± 0.409 |
+| **`g63_czsym`** | 10 | **2.458 ± 0.299** |
+| `g63_czsym_sham` | 10 | 2.841 ± 0.351 |
+| `g63_invariant` | 10 | 2.338 ± 0.284 |
+
+| contrast | Δ | exact p |
+|---|---:|---:|
+| **`czsym` − `free`** | **−0.417** | **0.026** |
+| **`czsym` − its own sham** (content) | **−0.383** | **0.023** |
+| `czsym` − `invariant` | +0.119 | 0.40 (indistinguishable) |
+
+**It works, by content, despite being near-vacuous** — which is what was
+predicted. As a percentage: **+14.5% of the phosphorus error**, and a null on
+peptide Cα as always.
+
+### The third independent replication of the strangest result here
+
+Realized `P — Arg62 CZ` (demand 4.3–5.8, crystal 4.467):
+
+| arm | realized | inside the window |
+|---|---:|---:|
+| `g63_free_s202` | 4.771 ± 0.376 | **10/10** |
+| `g63_czsym` | 4.197 ± 0.127 | **2/10** |
+| `g63_czsym_sham` | 4.682 ± 0.198 | 10/10 |
+
+**The free model satisfied the demand completely. The restrained arm LEFT the
+window** — moving away from the crystal value too — **and the phosphate got
+0.42 Å better.** That is now three independent demonstrations of the same thing:
+
+| arm | demand met? | phosphate |
+|---|---|---|
+| `g63_tri_v2` | 1 of 20 samples reached the window | −1.08 to −1.22 Å |
+| `g63_invariant` | free already inside; restrained left it (4.705→3.836) | −0.54 Å |
+| `g63_czsym` | free 10/10 inside; restrained 2/10 (4.771→4.197) | −0.42 Å |
+
+So the channel is **not a geometric constraint**. It is a learned conditioning
+signal whose *content* matters and whose *satisfaction is irrelevant, or even
+anti-correlated*. Stating a distance that is already true still changes the
+answer; stating a false one (the sham) does not.
+
+**What did NOT happen:** `czsym` does not beat `invariant`. P–CZ and OG–CZ give
+the same ~0.4–0.5 Å, so the tighter family range did not buy anything, and the
+"pick the tightest conserved pair" rule is not supported beyond "pick one
+symmetric-target pair".
+
 ## Honest limits
 
 - Six pairs at one spacing is a single point on a curve. I have not tested two,
