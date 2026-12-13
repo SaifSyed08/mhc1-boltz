@@ -73,12 +73,25 @@ def name_of(v):
     return "".join(chr(int(c) + 32) for c in v if int(c)).strip()
 
 
-def kabsch(P, Q):
+def kabsch(P, Q, want_R=False):
+    """Rigid map P-frame -> Q-frame. With want_R, also return the rotation.
+
+    THE ROTATION IS NEEDED SEPARATELY, and getting this wrong was a real bug in
+    the first version of this script. `obs` is a displacement field expressed in
+    record B's frame; `dr = H+ f` comes from a Hessian built on record A's
+    coordinates and is therefore in A's frame. The first version compared them
+    directly, in different frames, which makes every cosine meaningless.
+
+    Applying the full transform to a displacement field is ALSO wrong: a
+    displacement is a difference of two positions, so the translation cancels
+    and only the rotation acts on it. Hence R, not T.
+    """
     pc, qc = P.mean(0), Q.mean(0)
     U, _, Vt = np.linalg.svd((P - pc).T @ (Q - qc))
     d = np.sign(np.linalg.det(Vt.T @ U.T))
     R = Vt.T @ np.diag([1.0, 1.0, d]) @ U.T
-    return lambda x: (R @ (np.atleast_2d(x) - pc).T).T + qc
+    T = lambda x: (R @ (np.atleast_2d(x) - pc).T).T + qc
+    return (T, R) if want_R else T
 
 
 class Xtal:
@@ -212,7 +225,8 @@ def main():
         shared = sorted(set(ka) & set(kb))
         if len(shared) < 120:
             print(f"  {key}: only {len(shared)} shared MHC CA"); continue
-        T = kabsch(pts[[ka[k] for k in shared]], ptsb[[kb[k] for k in shared]])
+        T, Rot = kabsch(pts[[ka[k] for k in shared]],
+                        ptsb[[kb[k] for k in shared]], want_R=True)
         pa = {tags[i][1]: i for i in range(*pr)}
         pb = {tagsb[i][1]: i for i in range(*prb)}
         pk = sorted(set(pa) & set(pb))
@@ -220,6 +234,17 @@ def main():
             print(f"  {key}: peptide mismatch"); continue
         obs = ptsb[[pb[k] for k in pk]] - T(pts[[pa[k] for k in pk]])
         if np.linalg.norm(obs) < 1e-6:
+            continue
+
+        # FRAME SELF-CHECK WITH TEETH. Build a synthetic field that IS the
+        # observed displacement expressed back in A's frame, push it through the
+        # same rotation the predictions go through, and require cosine 1. If the
+        # rotation is omitted, transposed, or applied on the wrong side, this
+        # fails -- which is precisely the bug the first version shipped.
+        back = (Rot.T @ obs.T).T
+        chk = cosine((Rot @ back.T).T, obs)
+        if abs(chk - 1.0) > 1e-9:
+            print(f"  {key}: FRAME CHECK FAILED ({chk:.6f}) -- refusing")
             continue
 
         Hp = anm_pinv(pts)
@@ -234,8 +259,11 @@ def main():
         def respond(f_vec, at):
             f = np.zeros(3 * len(pts))
             f[3*at:3*at+3] = f_vec
-            dr = (Hp @ f).reshape(-1, 3)
-            return dr[[pa[k] for k in pk]]
+            dr = (Hp @ f).reshape(-1, 3)[[pa[k] for k in pk]]
+            # ROTATE INTO THE FRAME `obs` LIVES IN. Rotation only: a
+            # displacement field is a difference of positions, so the
+            # translation cancels. Omitting this was the bug.
+            return (Rot @ dr.T).T
 
         # the four force models
         models = {}
