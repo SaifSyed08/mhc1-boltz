@@ -113,6 +113,11 @@ REGIME = {
     ("4no0", "4no2"): ("responsive", 2.540),
 }
 MIN_GROOVE = 120
+# Set from the CLI; a one-element list so the scoring function can read it
+# without a global statement. False = score every sample (the historical
+# behaviour), True = keep only samples whose BOTH members pass the covalent-bond
+# gate.
+_GATE = [False]
 MIN_COVER = 0.95           # from check_pair_coupling.py; 4no5/4no3 fails at 0.913
 
 
@@ -149,7 +154,7 @@ def sign_p(n_pos: int, n: int) -> float:
 class PairResult:
     __slots__ = ("a", "b", "regime", "d_xtal_lit", "ok", "why", "rms_xtal", "n_pos_ca",
                  "n_samp", "proj", "rms_dpred", "decoupled", "within", "per_res",
-                 "fit_a", "fit_b")
+                 "fit_a", "fit_b", "kept")
 
 
 def score_pair(arm: str, a: str, b: str) -> PairResult:
@@ -213,12 +218,42 @@ def score_pair(arm: str, a: str, b: str) -> PairResult:
         res.why = f"only {n} samples"
         return res
 
+    # ---- optional chemical-validity restriction -----------------------------
+    # About 30% of samples at a modified site have a peptide bond outside the
+    # 1.20-1.45 A covalent window (RESULT_the_defect_is_at_the_modified_bond.md),
+    # so an unrestricted statistic is partly a statistic about broken geometry.
+    # This project has already retracted one headline for comparing broken
+    # structures against intact ones. A sample is kept only if BOTH members of
+    # the pair pass, because the paired difference needs both.
+    if _GATE[0]:
+        from check_chem_validity import read_dump, violations
+        keep = []
+        for k in range(n):
+            try:
+                bad = violations(read_dump(a, arm, k)) or violations(read_dump(b, arm, k))
+            except Exception as exc:                          # noqa: BLE001
+                bad = [f"{type(exc).__name__}: {exc}"]
+            if not bad:
+                keep.append(k)
+        res.kept = keep
+        if len(keep) < 2:
+            res.why = (f"only {len(keep)} of {n} samples pass the chemical-validity "
+                       f"gate in both members; refusing to compute a paired "
+                       f"statistic over fewer than 2")
+            return res
+    else:
+        res.kept = list(range(n))
+
     def moved(r, Gidx, Pidx, k):
         T = kabsch(r.pred[k][Gidx], ref)
         return T(r.pred[k][Pidx])
 
-    PAk = np.stack([moved(ra, GA, PA, k) for k in range(n)])
-    PBk = np.stack([moved(rb, GB, PB, k) for k in range(n)])
+    # Only gate-passing samples, and the SAME indices for both members, so the
+    # pairing survives the restriction.
+    use = res.kept
+    PAk = np.stack([moved(ra, GA, PA, k) for k in use])
+    PBk = np.stack([moved(rb, GB, PB, k) for k in use])
+    n = len(use)
 
     # COUPLED: same sample index, so the noise field is shared and the only
     # difference between the two inputs is the phosphate.
@@ -295,7 +330,8 @@ def report(arm: str, results: list[PairResult]) -> None:
                 f"{m:>10.3f} {se:>6.3f} {npos:>3}/{n:<2} "
                 f"{sign_p(npos, n):>8.4f} {m / r.rms_xtal:>10.3f} "
                 f"{vs_within:>8.2f} {varred:>7.2f} "
-                f"{float(r.rms_dpred.mean()):>8.3f}")
+                f"{float(r.rms_dpred.mean()):>8.3f} "
+                f"{len(r.kept)}/{r.n_samp:<3}")
 
     hot = [r for r in results if r.ok and r.regime in ("responsive", "marginal")]
     cold = [r for r in results if r.ok and r.regime in ("control", "borderline")]
@@ -347,11 +383,17 @@ def report(arm: str, results: list[PairResult]) -> None:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("arm")
+    ap.add_argument("--chem-gate", action="store_true",
+                    help="keep only samples where BOTH members pass the covalent-"
+                         "bond gate (see RESULT_the_defect_is_at_the_modified_bond.md)")
     ap.add_argument("--compare", default=None,
                     help="an UNKEYED arm, scored the same way for contrast")
     args = ap.parse_args()
+    _GATE[0] = bool(args.chem_gate)
 
     print(__doc__)
+    print("SAMPLE SET: " + ("chemically valid samples only (--chem-gate)"
+                           if _GATE[0] else "ALL samples (no validity gate)"))
     for arm in [args.arm] + ([args.compare] if args.compare else []):
         if not os.path.isdir(os.path.join(arm, "structures")):
             print(f"!! {arm}/structures not found")
