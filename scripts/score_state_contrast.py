@@ -43,12 +43,31 @@ its null does shrink with n.
 THREE CONTROLS, because a signed projection on a direction chosen from the answer
 will look good for trivial reasons otherwise
 --------------------------------------------------------------------------------
-  decoupled   the same projection over all i != j pairs, (B_j - A_i). This is the
-              OLD estimator. Reporting both says how much of any historical
-              signal was the noise re-draw.
+  decoupled   the same projection over all i != j pairs, (B_j - A_i): the OLD,
+              unpaired estimator.
+
+              CORRECTION, 2026-12-13, found by running this scorer on the
+              existing unkeyed arm before trusting it: the decoupled and coupled
+              MEANS are algebraically the same quantity. Both reduce to
+              <mean(B) - mean(A), u>, so comparing them is a control that cannot
+              fire -- and the first version of this file presented it as the
+              headline control. On runs/eval_val99/pb_off the two columns agreed
+              to three decimals in all eleven rows, which is what exposed it.
+
+              So coupling does NOT change the estimate. What it changes is the
+              DISPERSION: with a shared noise field the per-sample differences
+              stop being dominated by two unrelated draws, the standard error of
+              the mean falls, and the per-sample sign test becomes a valid paired
+              test instead of a comparison of two ensembles. That is the real and
+              only claim, and it is reported as a variance-reduction ratio rather
+              than as a shift in the mean.
   within      (B_j - B_i) projected on the same u -- ensemble diversity along the
               crystal direction, the `within-ctl` of RESULT_oracle_controlled.md.
-              A coupled signal must beat this to mean anything.
+              Reported as its standard deviation, so the coupled mean can be
+              quoted as a multiple of it. This is the null that CAN fire: for our
+              own target the unkeyed run gives within 0.548 A against a state
+              difference of 0.687 A, i.e. the ensemble wanders along the crystal
+              direction about as far as the chemistry moves it.
   do-nothing  proj = 0 exactly. Predicting no motion at all.
 
 AND THE SPECIFICITY CONTROL SAIF ASKED FOR, which is the point of the pair set:
@@ -239,6 +258,12 @@ def report(arm: str, results: list[PairResult]) -> None:
     print("               units A, RMS-normalised so it is comparable to rms_xtal")
     print("  recovered  : mean(proj) / rms_xtal.  1.0 = the crystal displacement exactly,")
     print("               0.0 = no motion, negative = motion AWAY from the phospho crystal")
+    print("  vs with    : mean(proj) / SD(within).  The state effect in units of how far")
+    print("               the SAME state's ensemble wanders along the same direction.")
+    print("  varred     : SD(unpaired) / SD(paired).  What coupling actually buys. The")
+    print("               two MEANS are algebraically identical -- both are")
+    print("               <mean(B)-mean(A), u> -- so coupling changes the dispersion and")
+    print("               the validity of the paired sign test, never the estimate.")
     print("=" * 100)
 
     print()
@@ -246,20 +271,30 @@ def report(arm: str, results: list[PairResult]) -> None:
     print("a direction to get right. Criterion: proj > 0, large, and above `within`.")
     print()
     hdr = (f"{'pair':<12} {'regime':<11} {'rms_xtal':>8} {'nCA':>4} {'mean proj':>10} "
-           f"{'SE':>6} {'+/n':>6} {'sign p':>8} {'recovered':>10} {'decoup':>8} "
-           f"{'within':>8} {'|dpred|':>8}")
+           f"{'SE':>6} {'+/n':>6} {'sign p':>8} {'recovered':>10} {'vs with':>8} "
+           f"{'varred':>7} {'|dpred|':>8}")
     print(hdr)
     print("-" * len(hdr))
 
     def row(r: PairResult) -> str:
         m = float(r.proj.mean())
-        se = float(r.proj.std(ddof=1) / math.sqrt(len(r.proj))) if len(r.proj) > 1 else float("nan")
+        n = len(r.proj)
+        sd = float(r.proj.std(ddof=1)) if n > 1 else float("nan")
+        se = sd / math.sqrt(n) if n > 1 else float("nan")
         npos = int((r.proj > 0).sum())
+        # The null that can actually fire: how many SDs of same-state ensemble
+        # wander along this direction is the state difference worth?
+        wsd = float(r.within.std(ddof=1)) if len(r.within) > 1 else float("nan")
+        vs_within = m / wsd if wsd and np.isfinite(wsd) and wsd > 1e-9 else float("nan")
+        # Variance reduction from pairing: the dispersion of the unpaired
+        # estimator over the dispersion of the paired one. This, not a shift in
+        # the mean, is what coupling buys.
+        dsd = float(r.decoupled.std(ddof=1)) if len(r.decoupled) > 1 else float("nan")
+        varred = dsd / sd if sd and np.isfinite(sd) and sd > 1e-9 else float("nan")
         return (f"{r.a}/{r.b:<7} {r.regime:<11} {r.rms_xtal:>8.3f} {r.n_pos_ca:>4} "
-                f"{m:>10.3f} {se:>6.3f} {npos:>3}/{len(r.proj):<2} "
-                f"{sign_p(npos, len(r.proj)):>8.4f} {m / r.rms_xtal:>10.3f} "
-                f"{float(r.decoupled.mean()):>8.3f} "
-                f"{float(np.abs(r.within).mean()):>8.3f} "
+                f"{m:>10.3f} {se:>6.3f} {npos:>3}/{n:<2} "
+                f"{sign_p(npos, n):>8.4f} {m / r.rms_xtal:>10.3f} "
+                f"{vs_within:>8.2f} {varred:>7.2f} "
                 f"{float(r.rms_dpred.mean()):>8.3f}")
 
     hot = [r for r in results if r.ok and r.regime in ("responsive", "marginal")]
