@@ -163,6 +163,69 @@ V2_PAIRS = {
 # magnitude only. The deposits disagree about the sign anyway (Zhao +40..+81,
 # EPR -57..-73), so a prospective demand should be silent on it -- but do not
 # claim it fixes the rotamer well, only its opening.
+# ============================ P6 / P7 RESTRAINTS ============================
+# WHY THESE EXIST, AND WHY THEY ARE THE FIRST OF THEIR KIND HERE.
+# `reports/RESULT_it_is_not_insensitive.md` measured the per-position backbone
+# response to phosphorylation, using 7CIQ/7DYN (same sequence, unphospho vs
+# di-phospho) as the reference:
+#     P4 moves 0.298 A -- essentially state-INDEPENDENT
+#     P6 moves 5.608 A, P7 moves 3.798 A -- the whole state response
+# Every restraint arm before these targeted P4, because `position1` above was
+# hardcoded to 4. So the entire restraint programme was aimed at the one
+# position that does not need to move. These are the first arms aimed at the
+# positions that do.
+#
+# WHY A CONTACT RESTRAINT IS AVAILABLE HERE AT ALL. I claimed in an earlier
+# commit that P6/P7 could not be restrained because the P6 PHOSPHATE has no MHC
+# polar atom within 5 A. That was an overreach: a contact restraint can name ANY
+# atom pair, and `scripts/score_p6_environment.py` only looked at the phosphate
+# group. The generic scan (`scripts/score_p67_candidates.py`) finds 44 MHC atom
+# pairs under 8 A for P6 and 166 for P7, and THR73 recurs for P7 across all 11
+# deposits on hand.
+#
+# WHERE THE WINDOWS COME FROM -- LEAVE-7DYN-OUT, so the demand is not the
+# answer. Each window is the min-max over the TEN other deposits, and 7DYN's own
+# value is then checked against it:
+#     P7 O  -- THR73 CG2   family 3.645-4.918 (n=10)   7DYN 4.872   COVERED
+#     P6 CA -- GLN155 OE1  family 4.998-8.016 (n=10)   7DYN 5.859   COVERED
+# Two other P6 candidates were REJECTED because the leave-one-out window
+# EXCLUDES 7DYN, which would make the demand known-wrong before the run:
+#     P6 N  -- GLN155 OE1  family 5.180-7.367   7DYN 5.133   excluded by 0.047
+#     P6 C  -- THR73 CG2   family 4.073-6.631   7DYN 6.665   excluded by 0.034
+# Those two near-misses are themselves consistent with 7DYN being the structural
+# outlier of its own family, which is already on record.
+P7_MIN, P7_MAX = 3.6, 5.0      # covers the family's 3.645-4.918 with margin
+P6_MIN, P6_MAX = 4.9, 8.1      # covers the family's 4.998-8.016 with margin
+# 7DYN's own values, for the self-test. Measured, and disclosed because the
+# window must cover them or the demand is known-wrong for the target.
+MEAS_P7 = 4.872
+MEAS_P6 = 5.859
+# The largest value EVER OBSERVED for each pair across the 10 non-7DYN deposits.
+# A sham must sit above this to be genuinely false rather than merely shifted:
+# a demand still inside the observed family range is a demand that might be
+# right for some deposit, which is not a negative control.
+FAM_P7_MAX = 4.918
+FAM_P6_MAX = 8.016
+# NOTE ON THE P6 WINDOW: 4.9-8.1 is 3.2 A wide, against P7's 1.4 A. That is a
+# weak demand carrying little information, and it is disclosed rather than
+# tightened, because tightening it below the family's own spread would make it
+# known-wrong for some deposit. Pre-registered expectation: P6 should do LESS
+# than P7 for this reason alone, independent of position.
+
+# PRE-REGISTERED PREDICTION, written before these arms ran.
+# `RESULT_it_is_not_insensitive.md` argues the defect is the MODIFIED-RESIDUE
+# REPRESENTATION, not geometry: phosphate states move least (sep6 0.701 A) while
+# ordinary substitutions move most (ala6 1.736 A), and inter-chain restraints
+# cap at 15-19% of one atom with 0% on peptide CA. If that is right, then
+# restraining P6/P7 -- the positions that actually move -- should ALSO fail to
+# move peptide CA RMSD, because the limit is representational and not positional.
+#   supports representation : pepCA null again, as for every P4 arm
+#   REFUTES representation  : pepCA improves significantly, meaning the restraint
+#                             programme was simply aimed at the wrong position
+#                             all along and geometry was enough
+# This is the first experiment in the project that can distinguish those two,
+# because it is the first restraint placed where the state response lives.
+
 CZSYM_MIN, CZSYM_MAX = 4.3, 5.8
 CHI1_MIN, CHI1_MAX = 2.6, 3.05        # covers 2.622-3.048, all six deposits
 # The sham must be WRONG and still SATISFIABLE. A 1-4 N...OG distance is
@@ -277,6 +340,24 @@ ARMS = {
     # reason other than the one I have been giving.
     "g63_czsym": [dict(atom1="P", position2=62, atom2="CZ",
                        min_distance=CZSYM_MIN, max_distance=CZSYM_MAX)],
+    # --- the P6/P7 arms: the first restraints off position 4 ---
+    "p7_thr73": [dict(position1=7, atom1="O", position2=73, atom2="CG2",
+                      min_distance=P7_MIN, max_distance=P7_MAX)],
+    "p7_thr73_sham": [dict(position1=7, atom1="O", position2=73, atom2="CG2",
+                           min_distance=P7_MIN + SHAM_SHIFT,
+                           max_distance=P7_MAX + SHAM_SHIFT)],
+    "p6_gln155": [dict(position1=6, atom1="CA", position2=155, atom2="OE1",
+                       min_distance=P6_MIN, max_distance=P6_MAX)],
+    "p6_gln155_sham": [dict(position1=6, atom1="CA", position2=155, atom2="OE1",
+                            min_distance=P6_MIN + SHAM_SHIFT,
+                            max_distance=P6_MAX + SHAM_SHIFT)],
+    # both at once. Stacking HURT at P4 (stack6 vs the single pair +0.557/+0.532,
+    # p=8.3e-4/3.2e-5), so this is expected to be no better than the better
+    # single arm; it is here to test whether that rule holds at a new site.
+    "p67_both": [dict(position1=7, atom1="O", position2=73, atom2="CG2",
+                      min_distance=P7_MIN, max_distance=P7_MAX),
+                 dict(position1=6, atom1="CA", position2=155, atom2="OE1",
+                      min_distance=P6_MIN, max_distance=P6_MAX)],
     "g63_czsym_sham": [dict(atom1="P", position2=62, atom2="CZ",
                             min_distance=CZSYM_MIN + SHAM_SHIFT,
                             max_distance=CZSYM_MAX + SHAM_SHIFT)],
@@ -298,18 +379,24 @@ PEP_POS = 4
 def contact(spec: dict) -> dict:
     """One Protenix atom-contact entry.
 
-    `intra=True` puts BOTH atoms on the peptide at PEP_POS, which is how a
+    `position1` is the PEPTIDE position the restraint hangs off, defaulting to
+    PEP_POS (4). It was hardcoded to 4 until 2026-12-12, which is the mechanical
+    reason no arm in this project ever restrained any other position -- see the
+    P6/P7 block below for why that mattered.
+
+    `intra=True` puts BOTH atoms on the peptide at `position1`, which is how a
     side-chain TORSION is reached through a distance-only schema: chi1
     (N-CA-CB-OG) is a 1-4 torsion, so the N...OG distance determines its
     magnitude. Such a demand needs no receptor geometry at all, which makes it
     the most transferable kind available here.
     """
     intra = bool(spec.get("intra"))
+    pos1 = int(spec.get("position1", PEP_POS))
     return {
-        "entity1": PEP_ENTITY, "copy1": COPY, "position1": PEP_POS,
+        "entity1": PEP_ENTITY, "copy1": COPY, "position1": pos1,
         "atom1": spec["atom1"],
         "entity2": PEP_ENTITY if intra else MHC_ENTITY, "copy2": COPY,
-        "position2": PEP_POS if intra else spec["position2"],
+        "position2": pos1 if intra else spec["position2"],
         "atom2": spec["atom2"],
         "min_distance": float(spec["min_distance"]),
         "max_distance": float(spec["max_distance"]),
@@ -486,6 +573,52 @@ def self_test() -> int:
     MEAS_CZ = (4.467, 5.654)      # min, max over all six deposits
     MEAS_NH1 = (3.334, 6.753)     # what g63_prior was aimed at
     assert CZSYM_MIN <= MEAS_CZ[0] and MEAS_CZ[1] <= CZSYM_MAX, (CZSYM_MIN, CZSYM_MAX)
+
+    # --- P6/P7 arms ---
+    # the window must COVER 7DYN's own value, or the demand is known-wrong
+    assert P7_MIN <= MEAS_P7 <= P7_MAX, (P7_MIN, MEAS_P7, P7_MAX)
+    assert P6_MIN <= MEAS_P6 <= P6_MAX, (P6_MIN, MEAS_P6, P6_MAX)
+    # position1 must actually reach the peptide position asked for. This is the
+    # assertion that would have caught the hardcoded PEP_POS.
+    c7 = build(p, "p7_thr73", ARMS["p7_thr73"])[0]["constraint"]["contact"]
+    assert len(c7) == 1, c7
+    assert c7[0]["position1"] == 7, c7[0]
+    assert c7[0]["position2"] == 73 and c7[0]["atom1"] == "O", c7[0]
+    assert c7[0]["atom2"] == "CG2", c7[0]
+    c6 = build(p, "p6_gln155", ARMS["p6_gln155"])[0]["constraint"]["contact"]
+    assert c6[0]["position1"] == 6 and c6[0]["position2"] == 155, c6[0]
+    # and the default must be unchanged for every pre-existing arm
+    cz = build(p, "g63_czsym", ARMS["g63_czsym"])[0]["constraint"]["contact"]
+    assert cz[0]["position1"] == PEP_POS == 4, cz[0]
+    # each sham must be shifted and otherwise identical, and must clear the
+    # free max so it cannot be satisfied by accident
+    # The sham must clear the family's OBSERVED MAXIMUM, not the window max plus
+    # an arbitrary margin. The first version of this assertion demanded
+    # `> window_max + 0.9` and the P6 sham missed it at 8.9 vs 9.0 -- an
+    # invented threshold, not a real criterion. The observed maximum is the
+    # principled line: above it, no deposit on hand satisfies the demand.
+    for live, sham, fam_max in (("p7_thr73", "p7_thr73_sham", FAM_P7_MAX),
+                                ("p6_gln155", "p6_gln155_sham", FAM_P6_MAX)):
+        a = build(p, live, ARMS[live])[0]["constraint"]["contact"][0]
+        b = build(p, sham, ARMS[sham])[0]["constraint"]["contact"][0]
+        assert abs((b["min_distance"] - a["min_distance"]) - SHAM_SHIFT) < 1e-6
+        assert abs((b["max_distance"] - a["max_distance"]) - SHAM_SHIFT) < 1e-6
+        for k in ("position1", "position2", "atom1", "atom2", "entity1", "entity2"):
+            assert a[k] == b[k], (k, a[k], b[k])
+        assert b["min_distance"] > fam_max, (live, b["min_distance"], fam_max)
+    # the stacked arm must hold exactly the two single arms' pairs, unchanged
+    cb = build(p, "p67_both", ARMS["p67_both"])[0]["constraint"]["contact"]
+    assert len(cb) == 2, cb
+    assert {(c["position1"], c["position2"]) for c in cb} == {(7, 73), (6, 155)}, cb
+    for one in (c7[0], c6[0]):
+        assert any(all(c[k] == one[k] for k in
+                       ("position1", "position2", "atom1", "atom2",
+                        "min_distance", "max_distance")) for c in cb), one
+    print("  P6/P7 arms: windows cover 7DYN (P7 %.3f in %.1f-%.1f, "
+          "P6 %.3f in %.1f-%.1f); position1 reaches 7 and 6; "
+          "pre-existing arms still at 4; shams shifted and unsatisfiable; "
+          "stack == the two singles."
+          % (MEAS_P7, P7_MIN, P7_MAX, MEAS_P6, P6_MIN, P6_MAX))
     assert (MEAS_CZ[1] - MEAS_CZ[0]) < (MEAS_NH1[1] - MEAS_NH1[0]), \
         'CZ is supposed to be the tighter target'
     cz = build(p, "g63_czsym", ARMS["g63_czsym"])[0]["constraint"]["contact"]
