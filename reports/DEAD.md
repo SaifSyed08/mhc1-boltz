@@ -26,3 +26,28 @@ Nothing was removed in the move.
   referent equal to the background explains nothing — use an **empirical** null,
   never uniform; a scorer that **mins over an atom set** cannot verify a
   one-atom restraint (reported "2.70" for a 5.045 Å pair).
+
+## The chi1 restraint route is IMPOSSIBLE in this channel (2026-12-12)
+
+`g63_chi1`, `g63_chi1_sham`, `g63_chi1_prior` and `g63_stack6_chi1` are dead,
+not merely unhelpful. Protenix's constraint featurizer **refuses intra-chain
+contact pairs outright**:
+
+```
+constraint_featurizer.py:80  _canonicalize_contact_format
+ValueError: A contact pair can not be specified on the same chain
+```
+
+Jobs 3673712/3673713 and the `_chi1` members of 3673747/3673748 reported
+**COMPLETED** and produced **zero** structures — the error is caught per-sample
+and logged, and the job exits 0. Every arm carrying the intra-peptide
+`pep4 N — pep4 OG` pair produced 0 cif files; `g63_stack6` and
+`g63_stack6_sham` in the same jobs produced 10 each.
+
+So the `intra=True` feature I added to `build_restraint_input.py` builds JSON
+that the inference path cannot consume. The chi1 hypothesis is untested, **not
+refuted**, and testing it needs a different mechanism than this channel — the
+restraint API can only express receptor–peptide demands.
+
+The pre-registered chi1 prediction (that a chi1 demand should help `free` and
+conflict with `v2`) therefore remains open.

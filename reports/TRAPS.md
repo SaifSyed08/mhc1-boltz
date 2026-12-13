@@ -46,3 +46,15 @@ number.** Nothing was removed in the move.
   (published 0.27 for groove-180; that was the 275 frame, which fits 0.171).
 - **Compare only within one seed, and read the seed from the output PATH** —
   the directory name does not carry it. Cost two retractions.
+
+- **Protenix refuses INTRA-CHAIN contact constraints, and the job still exits 0.**
+  `ValueError: A contact pair can not be specified on the same chain`. The error
+  is caught per-sample and logged to stderr; sbatch reports COMPLETED. Two jobs
+  looked fine and produced zero structures. **Count the output files before
+  scoring, never trust the job state** — and note the per-arm asymmetry: in the
+  same job, inter-chain arms wrote 10 cif each while the intra-chain arm wrote 0.
+  (2026-12-12)
+- **A constraint arm with no `N_msa` line in its log did not run.** The chi1 jobs
+  had no `N_msa` and no `seed:` in stderr because inference aborted before the
+  MSA was loaded. The standing "verify N_msa before scoring" check caught this
+  one on its own. (2026-12-12)
