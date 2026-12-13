@@ -39,6 +39,34 @@ four conditions, and the cause was a known leaving-atom bug with an existing pat
 (85% → 10% defective with `BOLTZ_DROP_LEAVING_ATOMS=1`, which **defaults off**).
 Treat any older report as superseded unless it is listed above.
 
+## READ FIRST: chemical validity gates everything  (2026-12-13)
+**`runs/eval_val99/pb_off` — the arm every conformational claim here rests on —
+is 115/210 samples chemically intact.** The validity gate only ever read `.pdb`
+(the `predict` path); the eval path writes `coords.npz` with no atom names, so
+**every arm this project has run was ungateable until now**.
+`scripts/check_chem_validity.py --dumps <arm>` closes that.
+
+The defect is **local to the modification**: peptide bonds touching a modified
+residue are outside the 1.20–1.45 Å window **30.0%** of the time vs **5.1%** for
+bonds in the *same* records and 3.5% in unmodified records; paired by record
+**11/11 worse, 0 better, p = 0.0010** (the floor for n=11). Replicated
+independently in the EPR arms (7/8, p = 0.0156). It is **not** the leaving-atom
+bug (that acts in `parse/schema.py`, which the eval path never calls) and not the
+token-collapse bug. `reports/RESULT_the_defect_is_at_the_modified_bond.md`.
+
+**Consequences, both load-bearing:**
+* **7ciq/7dyn has 0 of 10 chemically valid sample pairs — it cannot be scored at
+  all.** Every statement about 7DYN's state contrast, the 0.4%-recovery baseline
+  included, came from structures that are not molecules at the site in question.
+  It is doubly phosphorylated, so it has the worst odds of a clean draw: the
+  headline system is where covalent geometry fails most.
+* **4nny/4nnx survives the gate unchanged** (0.852 vs 0.872; 50.2% recovered;
+  3/3). The one pair that works is not an artifact of broken geometry.
+* **10 samples cannot support this analysis.** ~30% of sample *pairs* survive, so
+  counts of 2–4 force every sign test to p ≥ 0.25 *by construction*. Use
+  `scripts/ls6_keyed_s50.slurm` (50 samples, ~15 valid pairs) for anything
+  scientific. Always report `--chem-gate` and ungated tables together.
+
 ## Current work: matched-noise state contrast  (2026-12-13)
 **The confound every paired measurement here has carried is now removed.**
 Upstream draws diffusion noise by POSITION in the RNG stream, so a phospho record
