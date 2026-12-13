@@ -790,7 +790,7 @@ index 1e574fd..42e89a2 100644
          avg_lddt = {}
          avg_disto_lddt = {}
 diff --git a/src/boltz/model/modules/diffusion.py b/src/boltz/model/modules/diffusion.py
-index 7b38c4d..d70f3a7 100644
+index 7b38c4d..3dbdc24 100644
 --- a/src/boltz/model/modules/diffusion.py
 +++ b/src/boltz/model/modules/diffusion.py
 @@ -4,6 +4,9 @@ from __future__ import annotations
@@ -910,15 +910,23 @@ index 7b38c4d..d70f3a7 100644
      def sample(
          self,
          atom_mask,
-@@ -454,6 +543,21 @@ class AtomDiffusion(Module):
+@@ -454,6 +543,29 @@ class AtomDiffusion(Module):
          steering_args=None,
          **network_condition_kwargs,
      ):
 +        # LOCAL PATCH (keyed-noise state). Inert unless BOLTZ_KEYED_NOISE is set.
 +        self._keyed_on = os.environ.get("BOLTZ_KEYED_NOISE", "0") not in ("0", "", "false")
 +        self._keyed_seed = int(os.environ.get("BOLTZ_SEED", "20261208"))
-+        if not hasattr(self, "_keyed_cache"):
-+            self._keyed_cache = None
++        # Cleared on EVERY call, deliberately. sample() runs once per record, and
++        # the keys are a property of the record, not of the module. Caching them
++        # on the module across calls -- which is what the first version of this
++        # patch did -- means record 2 onwards silently inherits record 1's atom
++        # identities whenever the two happen to pad to the same atom count, and
++        # the shape guard below cannot see it because the shape is identical.
++        # That would assign one record's noise field to another's atoms and still
++        # produce a full set of plausible structures. Recomputing is ~1 ms
++        # against 200 network evaluations, so there is nothing to trade.
++        self._keyed_cache = None
 +        if self._keyed_on and steering_args["fk_steering"]:
 +            raise ValueError(
 +                "BOLTZ_KEYED_NOISE=1 with fk_steering: Feynman-Kac resampling "
@@ -932,7 +940,7 @@ index 7b38c4d..d70f3a7 100644
          potentials = get_potentials()
          if steering_args["fk_steering"]:
              multiplicity = multiplicity * steering_args["num_particles"]
-@@ -480,7 +584,88 @@ class AtomDiffusion(Module):
+@@ -480,7 +592,88 @@ class AtomDiffusion(Module):
  
          # atom position is noise at the beginning
          init_sigma = sigmas[0]
@@ -1022,7 +1030,7 @@ index 7b38c4d..d70f3a7 100644
          atom_coords_denoised = None
          model_cache = {} if self.use_inference_model_cache else None
  
-@@ -489,6 +674,16 @@ class AtomDiffusion(Module):
+@@ -489,6 +682,16 @@ class AtomDiffusion(Module):
  
          # gradually denoise
          for step_idx, (sigma_tm, sigma_t, gamma) in enumerate(sigmas_and_gammas):
@@ -1039,7 +1047,7 @@ index 7b38c4d..d70f3a7 100644
              random_R, random_tr = compute_random_augmentation(
                  multiplicity, device=atom_coords.device, dtype=atom_coords.dtype
              )
-@@ -512,7 +707,12 @@ class AtomDiffusion(Module):
+@@ -512,7 +715,12 @@ class AtomDiffusion(Module):
              t_hat = sigma_tm * (1 + gamma)
              steering_t = 1.0 - (step_idx / num_sampling_steps)
              noise_var = self.noise_scale**2 * (t_hat**2 - sigma_tm**2)
