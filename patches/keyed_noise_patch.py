@@ -118,8 +118,16 @@ A2_OLD = """        potentials = get_potentials()
 A2_NEW = '''        # LOCAL PATCH (keyed-noise state). Inert unless BOLTZ_KEYED_NOISE is set.
         self._keyed_on = os.environ.get("BOLTZ_KEYED_NOISE", "0") not in ("0", "", "false")
         self._keyed_seed = int(os.environ.get("BOLTZ_SEED", "20261208"))
-        if not hasattr(self, "_keyed_cache"):
-            self._keyed_cache = None
+        # Cleared on EVERY call, deliberately. sample() runs once per record, and
+        # the keys are a property of the record, not of the module. Caching them
+        # on the module across calls -- which is what the first version of this
+        # patch did -- means record 2 onwards silently inherits record 1's atom
+        # identities whenever the two happen to pad to the same atom count, and
+        # the shape guard below cannot see it because the shape is identical.
+        # That would assign one record's noise field to another's atoms and still
+        # produce a full set of plausible structures. Recomputing is ~1 ms
+        # against 200 network evaluations, so there is nothing to trade.
+        self._keyed_cache = None
         if self._keyed_on and steering_args["fk_steering"]:
             raise ValueError(
                 "BOLTZ_KEYED_NOISE=1 with fk_steering: Feynman-Kac resampling "
