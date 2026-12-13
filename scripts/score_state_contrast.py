@@ -1,0 +1,336 @@
+#!/usr/bin/env python3
+"""The state contrast under matched noise: does phosphorylation alone move the peptide?
+
+WHAT IS NEW HERE, AND WHY IT COULD NOT BE ASKED BEFORE
+------------------------------------------------------
+Every previous version of this measurement compared an unmodified record's
+ensemble against a phosphorylated record's ensemble, and had to average over
+sample pairs because the two runs had unrelated noise. The chemistry effect sat
+underneath a complete re-draw of the noise field, against a same-recipe
+run-to-run median of 0.171 A, and
+`reports/RESULT_oracle_controlled.md` found the within-state oracle BEATING the
+cross-state oracle for our own target -- i.e. the apparent state signal was
+ensemble diversity.
+
+With `BOLTZ_KEYED_NOISE=1` (src/keyed_noise.py), sample k of the unmodified
+record and sample k of the phosphorylated record receive **bit-identical noise on
+every atom they share**, and `scripts/check_pair_coupling.py` verifies per pair
+that they do share essentially all of them -- 10 of 11 benchmark pairs couple at
+>= 0.999, with the unshared atoms being exactly the phosphate groups.
+
+So for a coupled pair, `d_pred[k] = peptide(B, k) - peptide(A, k)` is not a
+difference of two draws. It is the **causal effect of adding the phosphate**,
+holding the noise fixed. No averaging is needed to see it, and its null is zero
+by construction rather than by assumption.
+
+THE STATISTIC
+-------------
+In one common groove frame (180 alpha1/alpha2 CA, each sample superposed on the
+pair's shared truth groove -- never on its own truth, which measures the frame
+difference and once produced a 48 A "peptide change"):
+
+    d_xtal      = peptide_CA(crystal B) - peptide_CA(crystal A)
+    rms_xtal    = sqrt(mean_i |d_xtal_i|^2)        == the deposits' own pepCA change
+    u           = d_xtal / ||d_xtal||_2            (unit, over R^(3n))
+    proj[k]     = <d_pred[k], u> / sqrt(n)         (A, RMS-normalised)
+    recovered   = mean_k proj[k] / rms_xtal        (1.0 would be the crystal exactly)
+
+A PROJECTION, never a cosine: `reports/LIVE.md` records that the cosine is
+scale-free, so buying n shrinks its noise magnitude but not its direction, and
+per-position its null is 0.95 BY CONSTRUCTION. The projection is in Angstroms and
+its null does shrink with n.
+
+THREE CONTROLS, because a signed projection on a direction chosen from the answer
+will look good for trivial reasons otherwise
+--------------------------------------------------------------------------------
+  decoupled   the same projection over all i != j pairs, (B_j - A_i). This is the
+              OLD estimator. Reporting both says how much of any historical
+              signal was the noise re-draw.
+  within      (B_j - B_i) projected on the same u -- ensemble diversity along the
+              crystal direction, the `within-ctl` of RESULT_oracle_controlled.md.
+              A coupled signal must beat this to mean anything.
+  do-nothing  proj = 0 exactly. Predicting no motion at all.
+
+AND THE SPECIFICITY CONTROL SAIF ASKED FOR, which is the point of the pair set:
+five of the eleven pairs are families where **phosphorylation does not rearrange
+the peptide** (d_xtal 0.084 - 0.290 A, at or below the 0.287-0.870 A crystal-form
+floor). For those the criterion is inverted: `rms_dpred` must stay SMALL. A fix
+that manufactures motion everywhere is not a fix, and only a set containing both
+regimes can tell the difference.
+
+Usage:
+    python3 -I scripts/score_state_contrast.py runs/eval_val99/keyed_on_r1
+    python3 -I scripts/score_state_contrast.py <coupled_arm> --compare <unkeyed_arm>
+"""
+
+from __future__ import annotations
+
+import argparse
+import math
+import os
+import sys
+
+import numpy as np
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from score_phosbench import GROOVE, PAIRS, Rec, kabsch, rmsd  # noqa: E402
+
+# d_xtal from reports/RESULT_the_benchmark.md, and the regime each pair is in.
+# The threshold is the crystal-form floor: same peptide, same state, different
+# crystal, measured at 0.287-0.870 A (mean 0.677). A pair whose two deposits
+# differ by less than that has no conformational change for a model to find.
+FLOOR_LO = 0.287
+REGIME = {
+    ("7rzd", "7rzj"): ("control", 0.084),
+    ("5iek", "5ieh"): ("control", 0.113),
+    ("7s7e", "7s7f"): ("control", 0.143),
+    ("3fqw", "3fqx"): ("control", 0.145),
+    ("7s8f", "7s8a"): ("control", 0.290),
+    ("4no5", "4no3"): ("borderline", 0.504),
+    ("3fqt", "3fqu"): ("marginal", 0.755),
+    ("4nny", "4nnx"): ("responsive", 1.698),
+    ("7ciq", "7cir"): ("responsive", 1.843),
+    ("7ciq", "7dyn"): ("responsive", 2.314),
+    ("4no0", "4no2"): ("responsive", 2.540),
+}
+MIN_GROOVE = 120
+MIN_COVER = 0.95           # from check_pair_coupling.py; 4no5/4no3 fails at 0.913
+
+
+def peptide_map(r: Rec) -> dict[int, int]:
+    """{position within the peptide chain: dump atom index of its CA}.
+
+    Keyed by POSITION for the same reason Rec.groove_map is: two records of a
+    pair may resolve different residues, and matching by rank within a filtered
+    list silently compares different positions. `score_restraint_v2.chains_of`
+    rejects anything that is not a 10-mer, which is why this is written here --
+    four of the family deposits are 9-mers and nine scripts import that picker.
+    """
+    got = r._chain(True)
+    if got is None:
+        return {}
+    rn, ri = got
+    out = {}
+    for k in range(rn):
+        a = r.atom_idx(ri + k, {"CA"})
+        if "CA" in a and r.resolved[a["CA"]]:
+            out[k] = a["CA"]
+    return out
+
+
+def sign_p(n_pos: int, n: int) -> float:
+    """Two-sided exact binomial sign test against p=0.5."""
+    if n == 0:
+        return float("nan")
+    k = max(n_pos, n - n_pos)
+    tail = sum(math.comb(n, j) for j in range(k, n + 1)) / (2.0 ** n)
+    return min(1.0, 2.0 * tail)
+
+
+class PairResult:
+    __slots__ = ("a", "b", "regime", "d_xtal_lit", "ok", "why", "rms_xtal", "n_pos_ca",
+                 "n_samp", "proj", "rms_dpred", "decoupled", "within", "per_res",
+                 "fit_a", "fit_b")
+
+
+def score_pair(arm: str, a: str, b: str) -> PairResult:
+    res = PairResult()
+    res.a, res.b = a, b
+    res.regime, res.d_xtal_lit = REGIME.get((a, b), ("unknown", float("nan")))
+    res.ok, res.why = False, ""
+
+    try:
+        ra, rb = Rec(a, arm), Rec(b, arm)
+    except FileNotFoundError as exc:
+        res.why = f"missing dump: {exc}"
+        return res
+
+    for r in (ra, rb):
+        good, msg = r.order_ok()
+        if not good:
+            res.why = f"{r.pid} atom order: {msg}"
+            return res
+
+    # ---- one common frame, built from groove positions resolved in BOTH ------
+    ga, gb = ra.groove_map(), rb.groove_map()
+    shared_g = sorted(set(ga) & set(gb))
+    if len(shared_g) < MIN_GROOVE:
+        res.why = f"only {len(shared_g)} shared groove CA (need {MIN_GROOVE})"
+        return res
+    GA = np.array([ga[k] for k in shared_g])
+    GB = np.array([gb[k] for k in shared_g])
+    ref = ra.true[GA]                       # A's truth groove is the common frame
+
+    # Truth of B into A's frame.
+    TB_true = kabsch(rb.true[GB], ref)
+    res.fit_b = rmsd(TB_true(rb.true[GB]), ref)
+    res.fit_a = 0.0
+
+    # ---- peptide correspondence, by position --------------------------------
+    pa, pb = peptide_map(ra), peptide_map(rb)
+    shared_p = sorted(set(pa) & set(pb))
+    if len(shared_p) < 5:
+        res.why = f"only {len(shared_p)} shared peptide CA"
+        return res
+    PA = np.array([pa[k] for k in shared_p])
+    PB = np.array([pb[k] for k in shared_p])
+    res.n_pos_ca = len(shared_p)
+
+    xa = ra.true[PA]
+    xb = TB_true(rb.true[PB])
+    d_xtal = xb - xa
+    res.rms_xtal = float(np.sqrt((d_xtal ** 2).sum(axis=1).mean()))
+    nrm = float(np.linalg.norm(d_xtal))
+    if nrm < 1e-9:
+        res.why = "the two crystals are identical in this frame"
+        return res
+    u = d_xtal / nrm
+    sq = math.sqrt(len(shared_p))
+
+    # ---- predictions into the same frame ------------------------------------
+    n = min(len(ra.pred), len(rb.pred))
+    res.n_samp = n
+    if n < 2:
+        res.why = f"only {n} samples"
+        return res
+
+    def moved(r, Gidx, Pidx, k):
+        T = kabsch(r.pred[k][Gidx], ref)
+        return T(r.pred[k][Pidx])
+
+    PAk = np.stack([moved(ra, GA, PA, k) for k in range(n)])
+    PBk = np.stack([moved(rb, GB, PB, k) for k in range(n)])
+
+    # COUPLED: same sample index, so the noise field is shared and the only
+    # difference between the two inputs is the phosphate.
+    dp = PBk - PAk                                   # (n, n_pos, 3)
+    res.proj = np.array([float((dp[k] * u).sum()) / sq for k in range(n)])
+    res.rms_dpred = np.array([float(np.sqrt((dp[k] ** 2).sum(axis=1).mean()))
+                              for k in range(n)])
+    res.per_res = (dp.mean(axis=0) * u).sum(axis=1) / 1.0   # per-position, A
+
+    # DECOUPLED: every i != j. The old, confounded estimator.
+    dec = []
+    for i in range(n):
+        for j in range(n):
+            if i != j:
+                dec.append(float(((PBk[j] - PAk[i]) * u).sum()) / sq)
+    res.decoupled = np.array(dec)
+
+    # WITHIN: ensemble diversity along the same direction.
+    wit = []
+    for i in range(n):
+        for j in range(n):
+            if i != j:
+                wit.append(float(((PBk[j] - PBk[i]) * u).sum()) / sq)
+    res.within = np.array(wit)
+
+    res.ok = True
+    return res
+
+
+def report(arm: str, results: list[PairResult]) -> None:
+    print()
+    print("=" * 100)
+    print(f"STATE CONTRAST UNDER MATCHED NOISE   arm = {arm}")
+    print("  frame      : 180 shared groove CA, every sample superposed on the pair's")
+    print("               shared truth groove (one common frame, never its own truth)")
+    print("  proj       : <peptide(B,k) - peptide(A,k), u> / sqrt(n_CA),  u = d_xtal/|d_xtal|")
+    print("               units A, RMS-normalised so it is comparable to rms_xtal")
+    print("  recovered  : mean(proj) / rms_xtal.  1.0 = the crystal displacement exactly,")
+    print("               0.0 = no motion, negative = motion AWAY from the phospho crystal")
+    print("=" * 100)
+
+    print()
+    print("RESPONSIVE / MARGINAL pairs -- the crystals really do differ, so there is")
+    print("a direction to get right. Criterion: proj > 0, large, and above `within`.")
+    print()
+    hdr = (f"{'pair':<12} {'regime':<11} {'rms_xtal':>8} {'nCA':>4} {'mean proj':>10} "
+           f"{'SE':>6} {'+/n':>6} {'sign p':>8} {'recovered':>10} {'decoup':>8} "
+           f"{'within':>8} {'|dpred|':>8}")
+    print(hdr)
+    print("-" * len(hdr))
+
+    def row(r: PairResult) -> str:
+        m = float(r.proj.mean())
+        se = float(r.proj.std(ddof=1) / math.sqrt(len(r.proj))) if len(r.proj) > 1 else float("nan")
+        npos = int((r.proj > 0).sum())
+        return (f"{r.a}/{r.b:<7} {r.regime:<11} {r.rms_xtal:>8.3f} {r.n_pos_ca:>4} "
+                f"{m:>10.3f} {se:>6.3f} {npos:>3}/{len(r.proj):<2} "
+                f"{sign_p(npos, len(r.proj)):>8.4f} {m / r.rms_xtal:>10.3f} "
+                f"{float(r.decoupled.mean()):>8.3f} "
+                f"{float(np.abs(r.within).mean()):>8.3f} "
+                f"{float(r.rms_dpred.mean()):>8.3f}")
+
+    hot = [r for r in results if r.ok and r.regime in ("responsive", "marginal")]
+    cold = [r for r in results if r.ok and r.regime in ("control", "borderline")]
+    for r in sorted(hot, key=lambda x: -x.rms_xtal):
+        print(row(r))
+
+    print()
+    print("CONTROL pairs -- phosphorylation does NOT rearrange these peptides")
+    print(f"(both deposits agree to within the {FLOOR_LO}-0.870 A crystal-form floor).")
+    print("Criterion is INVERTED: |dpred| must stay small. `recovered` is not")
+    print("meaningful here, because there is no real direction to recover.")
+    print()
+    print(hdr)
+    print("-" * len(hdr))
+    for r in sorted(cold, key=lambda x: -x.rms_xtal):
+        print(row(r))
+
+    skipped = [r for r in results if not r.ok]
+    if skipped:
+        print()
+        print("NOT SCORED:")
+        for r in skipped:
+            print(f"  {r.a}/{r.b}: {r.why}")
+
+    # ---- the specificity comparison, stated as one number -------------------
+    if hot and cold:
+        h = float(np.mean([r.rms_dpred.mean() for r in hot]))
+        c = float(np.mean([r.rms_dpred.mean() for r in cold]))
+        print()
+        print("SPECIFICITY (the whole point of carrying the controls):")
+        print(f"  mean |dpred| on responsive/marginal pairs : {h:.3f} A  (n={len(hot)})")
+        print(f"  mean |dpred| on control pairs             : {c:.3f} A  (n={len(cold)})")
+        if c > 1e-9:
+            print(f"  ratio                                     : {h / c:.2f}x")
+        print("  A model that reads the phosphate CORRECTLY moves the peptide where the")
+        print("  crystals move and leaves it alone where they do not, so this ratio should")
+        print("  exceed 1. A ratio near 1 means any motion produced is indiscriminate.")
+
+    # ---- per-residue, because a field statistic can ride on one position ----
+    print()
+    print("PER-POSITION mean projection (A), responsive/marginal pairs only.")
+    print("STRATEGY_four_fixes_assessed.md flagged that a whole-field cosine can be")
+    print("carried by a single well-placed residue; this is that check.")
+    for r in sorted(hot, key=lambda x: -x.rms_xtal):
+        cells = " ".join(f"{v:+6.2f}" for v in r.per_res)
+        print(f"  {r.a}/{r.b:<7} P1..P{r.n_pos_ca}: {cells}")
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("arm")
+    ap.add_argument("--compare", default=None,
+                    help="an UNKEYED arm, scored the same way for contrast")
+    args = ap.parse_args()
+
+    print(__doc__)
+    for arm in [args.arm] + ([args.compare] if args.compare else []):
+        if not os.path.isdir(os.path.join(arm, "structures")):
+            print(f"!! {arm}/structures not found")
+            return 1
+        results = [score_pair(arm, a, b) for a, b in PAIRS]
+        report(arm, results)
+        if args.compare:
+            print()
+            print("NOTE on the comparison arm: without keyed noise the 'coupled' column")
+            print("is not coupled at all -- sample k of the two records had unrelated")
+            print("noise -- so its `proj` column is an unpaired difference and should be")
+            print("read as a second copy of `decoup`, not as a state contrast.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
