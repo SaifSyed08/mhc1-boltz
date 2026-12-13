@@ -123,16 +123,129 @@ def self_test():
     return 0
 
 
+def read_dump(rid, arm_dir, k):
+    """One sample of an EVAL-path dump, in the same shape `violations` expects.
+
+    ADDED 2026-12-13. The gate previously read only `.pdb`, which is what the
+    `boltz predict` path writes. The training/validation path writes
+    `structures/<rid>/coords.npz`, which holds coordinates and NO atom names, so
+    every arm run through `ls6_eval_val99.slurm` -- the keyed-noise arms and the
+    atom-typing arms among them -- was ungateable. That is a hole in a
+    pre-registration that says validity gates the arm, so it is closed here
+    rather than worked around.
+
+    Identity is reconstructed with `score_phosbench.Rec`, which already owns the
+    mask remap (masked chains are absent from the dump, so source and dumped
+    atom indices differ) and an order check that compares truth against the
+    source npz by rigid superposition. The order check is run and a failure is
+    fatal: without it every atom index below could silently refer to the wrong
+    atom, and the gate would report clean geometry for a scrambled molecule.
+
+    Reuses `violations()` unchanged, so there is ONE predicate and one set of
+    bounds, self-tested in one place.
+    """
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from score_phosbench import Rec
+
+    r = Rec(rid, arm_dir)
+    good, msg = r.order_ok()
+    if not good:
+        raise ValueError(f"{rid}: atom order unverified ({msg})")
+    xyz = r.pred[k]
+    # FINITENESS, explicitly. `violations` tests `not MIN <= d <= MAX`, and for a
+    # NaN distance that comparison is False, so `not False` flags it -- but only
+    # by luck of how the bound is written, and the inverted form would pass a NaN
+    # silently. numpy on the Mac also emits spurious Accelerate-BLAS matmul
+    # warnings here, which is exactly the situation where a real non-finite value
+    # would be dismissed as noise. So check it rather than reason about it.
+    if not np.isfinite(xyz).all():
+        raise ValueError(
+            f"{rid}#{k}: {int((~np.isfinite(xyz)).sum())} non-finite coordinate "
+            f"components in the dump; refusing to bond-check them"
+        )
+    st = {}
+    for ci, c in enumerate(r.ch):
+        if not r.mask[ci] or int(c["mol_type"]) != 0:
+            continue
+        key = str(ci)
+        r0, rn = int(c["res_idx"]), int(c["res_num"])
+        for pos in range(rn):
+            res = r.res[r0 + pos]
+            a0, an = int(res["atom_idx"]), int(res["atom_num"])
+            entry = {"name": r.rn[r0 + pos]}
+            for j in range(a0, a0 + an):
+                nj = int(r.remap[j])
+                if nj >= 0:
+                    entry[r.an[j]] = xyz[nj]
+            st.setdefault(key, {})[pos + 1] = entry
+    return st
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", help="a run directory to walk for *.pdb")
+    ap.add_argument("--dumps", nargs="+", default=None,
+                    help="eval-path arm dirs, e.g. runs/eval_val99/keyed_on_r1")
+    ap.add_argument("--ids", default=None,
+                    help="file of record ids; default = every record in the arm")
     ap.add_argument("--max-show", type=int, default=3)
     ap.add_argument("--self-test", action="store_true")
     a = ap.parse_args()
     if a.self_test:
         return self_test()
+
+    if a.dumps:
+        self_test()          # the predicate must be shown to have teeth first
+        rc = 0
+        print()
+        print(f"{'arm':<20}{'intact':>10}  worst violations")
+        for arm_dir in a.dumps:
+            sdir = Path(arm_dir) / "structures"
+            if not sdir.is_dir():
+                print(f"{Path(arm_dir).name:<20}{'--':>10}  no structures/ dir"
+                      f"   <-- FAILS")
+                rc = 1
+                continue
+            ids = ([l.strip() for l in open(a.ids) if l.strip()] if a.ids
+                   else sorted(p.name for p in sdir.iterdir() if p.is_dir()))
+            if not ids:
+                print(f"{Path(arm_dir).name:<20}{'--':>10}  no records -- "
+                      f"refusing to call an empty search clean   <-- FAILS")
+                rc = 1
+                continue
+            good = total = 0
+            shown = []
+            for rid in ids:
+                try:
+                    import numpy as _np
+                    n = len(_np.load(sdir / rid / "coords.npz")["pred"])
+                except Exception as exc:                      # noqa: BLE001
+                    shown.append(f"{rid}: unreadable ({exc})")
+                    rc = 1
+                    continue
+                for k in range(n):
+                    total += 1
+                    try:
+                        v = violations(read_dump(rid, arm_dir, k))
+                    except Exception as exc:                  # noqa: BLE001
+                        v = [f"{type(exc).__name__}: {exc}"]
+                    if v:
+                        if len(shown) < a.max_show:
+                            shown.append(f"{rid}#{k}: {v[0]}")
+                    else:
+                        good += 1
+            flag = "" if good == total and total else "   <-- FAILS"
+            print(f"{Path(arm_dir).name:<20}{good:>5}/{total:<4}  " +
+                  ("; ".join(shown) if shown else "clean") + flag)
+            if good != total or not total:
+                rc = 1
+        print()
+        print("EXIT 1: at least one arm contains chemically invalid structures."
+              if rc else "EXIT 0: every sample of every record passes.")
+        return rc
+
     if not a.root:
-        print("!! --root or --self-test required")
+        print("!! --root, --dumps or --self-test required")
         return 2
     arms = {}
     for f in sorted(glob.glob(f"{a.root}/**/*.pdb", recursive=True)):
