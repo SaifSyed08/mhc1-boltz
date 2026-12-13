@@ -167,3 +167,79 @@ methylated lysine, acetylated lysine — all the same token, distinguished only 
 reference-conformer atoms. That is a general statement about how these models
 consume post-translational modifications, which is the generalizable result the
 project was asked for, and it holds in the current release.
+
+---
+
+# CORRECTION, 2026-12-13: two claims in this report were overstated
+
+Saif pushed back on both, and he was right on both.
+
+## 1. This was not a discovery. It was already known here.
+
+`patches/parent_typing.py` is dated **2026-12-10** and its entire premise is that
+a modified residue types as `UNK`. This report is dated 2026-12-12. The project
+knew the vocabulary fact two days before this file called it a finding, and it is
+discussed upstream as well. **It is background, not a result**, and it must not
+be presented as a discovery in any talk or message.
+
+## 2. "Root cause" was never demonstrated. No experiment has tested it.
+
+This report, and `LEDGER_every_direction.md`, described the missing token as the
+root cause. **Nothing established causation.** The evidence was a mechanism story
+plus a pattern of consistent observations, which is a hypothesis.
+
+The only intervention that gave the residue an identity was parent typing, and it
+**did not improve conformation** — and was invalid as run anyway, detaching the
+phosphate in 120/120 samples on the `predict` path. So the correct status is:
+
+> **Plausible mechanism, never tested.**
+
+Every phrase in this project claiming the missing token *is* the cause, or that
+it was *proved* or *confirmed*, is withdrawn.
+
+## 3. And the test had been built, then left unrun — with a trap in my plan
+
+`scripts/retype_processed.py` existed and **had never been run**. Its header
+explains why the obvious route fails: the training and evaluation path loads
+preprocessed `.npz` files directly and never calls `parse/schema.py`, so
+`BOLTZ_PARENT_TYPING=treatment` on an eval job *runs cleanly, changes nothing,
+and produces numbers identical to the off arm* — a false negative that looks like
+a result. Only the `boltz predict` chemistry arms were ever affected by that
+variable.
+
+It also kills the experiment I had been calling "the one-line fix" for days.
+I had proposed a `type_only` arm: **emit the parent token while keeping
+`is_standard=False`**, to change identity without touching the bond graph. That
+**cannot work**. `tokenize/boltz.py`'s non-standard branch *hard-codes*
+`res_type=unk_id` and never reads the residue's own `res_type`. Setting
+`res_type` alone is a no-op. `is_standard=True` is mandatory, and it is what
+moves the residue onto the branch that reads `res_type`, `atom_center`,
+`atom_disto` and `atom_num` — retaining every phosphate atom, with no index
+rewritten, so the aliasing bug that broke the predict-path patch cannot occur.
+
+I had the mechanism backwards: I believed typing a residue standard collapses its
+atoms to one token and detaches the phosphate. On **this** path it does not.
+
+## What is now running
+
+Both typed datasets are built and verified (atoms and coords byte-identical to
+source; 18 records, 20 residues retyped; every one reads back as the intended
+parent, `is_standard` True, `atom_center` on CA, `atom_num` unchanged), and three
+eval arms are queued on the **11-pair benchmark** rather than on 7DYN alone:
+
+| arm | dataset | job |
+|---|---|---|
+| `pb_off` | `data/processed` | 3674960 |
+| `pb_treat` | `data/processed_typed_treatment` | 3674961 |
+| `pb_sham` | `data/processed_typed_sham` (SEP→TRP) | queued behind the 3-job limit |
+
+Confidence is **off** in all three, which the script's own header requires: a
+typed residue's stored atom order (`N CA CB OG C O …`) does not match
+`ref_atoms["SER"]`, so the featurizer builds the frame `(N, CA, CB)` instead of
+`(N, CA, C)`. Frames are consumed only by `model/loss/confidence.py`, so the bug
+is inert with confidence off and **not** inert with it on. Job 3674946, submitted
+earlier with confidence ON, is therefore **not a valid comparator** for these
+three and must not be used as the off arm.
+
+This is the first actual test of the hypothesis, and it either survives or it
+does not.
