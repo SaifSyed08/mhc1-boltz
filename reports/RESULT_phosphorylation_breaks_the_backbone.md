@@ -1,83 +1,72 @@
-# Phosphorylation itself breaks the peptide backbone, dose-dependently — and no unmodified control does
+# RETRACTED AND REPLACED: the single-phosphate backbone defect is a known bug with an existing fix
 
-**STATUS: PENDING INDEPENDENT AUDIT.** The measurement comes from the already-audited
-`scripts/check_chem_validity.py`; the dose framing and the Fisher tests below are new
-and have not yet been checked by anyone but me. Do not present until the audit returns.
+**The earlier version of this report claimed "phosphorylation itself breaks the
+peptide backbone, dose-dependently" with 42–51% defect rates for one phosphate and
+98.8% for two. That claim is withdrawn.** It pooled four experimental conditions
+with wildly different defect rates, and the dominant one has a known cause and a
+patch already sitting in this repository.
 
-## The result
+## What went wrong in the measurement
 
-Backbone peptide-bond length at the modified residue, in predictions that already
-existed. Acceptance window 1.20–1.45 Å (a real peptide C–N is ~1.33 Å).
+`scripts/check_chem_validity.py` was run on `runs/chem_p6`, which is a **parent**
+directory containing four condition subdirectories — `s1212_off`,
+`s1212_leaving`, `s1212_prune`, `s1212_treatment`. The checker aggregated across
+all of them, so every reported rate was an average over conditions that differ by
+an order of magnitude. This is the exact failure the project's own hygiene rule
+warns about: *read the condition from the provenance stamp, not from the path you
+happened to point at.*
 
-| arm | phosphates | intact | **% defective** | matched control, same position | control | Fisher p |
-|---|---:|---:|---:|---|---:|---:|
-| `sep4` | 1 (P4) | 39/80 | **51.2%** | `asp4` | 0.0% | 3.3e-13 |
-| `sep6` | 1 (P6) | 46/80 | **42.5%** | `ala6` | 0.0% | 1.4e-10 |
-| `tpo4` | 1 (P4) | 35/60 | **41.7%** | `asp4` | 0.0% | 2.5e-09 |
-| `sep4_sep6` | 2 | 1/80 | **98.8%** | `ala4_ala6` | 0.0% | 6.4e-36 |
+## The corrected numbers, per condition
 
-**All nine unmodified and mimic arms are perfectly clean — 0 defects in 560 structures:**
-`ala4 ala4_ala6 ala6 asn6 asp4 asp6 glu4 glu6 none`.
+| arm | `s1212_off` (bug present) | `s1212_leaving` (**fix on**) | `s1212_prune` | `s1212_treatment` |
+|---|---:|---:|---:|---:|
+| `sep4` — one phosphate | **3/20 (85% defective)** | **18/20 (10%)** | 18/20 (10%) | 0/20, phosphate DETACHED |
+| `sep4_sep6` — two | 0/20 (100%) | 1/20 (95%) | 0/20 (100%) | 0/20, DETACHED |
+| `sep6` | — | — | — | 0/20, DETACHED |
+| `ala4_ala6`, `ala6`, `asp4`, `asp6`, `none` | 20/20 clean | 20/20 clean | 20/20 clean | 20/20 clean |
 
-**Dose response: 0 phosphates → 0.0% · 1 phosphate → 42–51% · 2 phosphates → 98.8%.**
+## What is actually true
 
-The violations sit at exactly the modified residue's own peptide bond — `C4–N5` for
-`sep4`/`tpo4`, `C6–N7` for `sep6`, both for `sep4_sep6`.
+**1. The single-phosphate backbone defect is overwhelmingly the known
+leaving-atom bug, and the existing patch fixes it: 85% → 10% defective.**
+`patches/drop_leaving_atoms.py` documents the cause — Boltz-1 v1.0.0 builds a
+non-canonical residue from its CCD entry, which is a *free molecule* carrying the
+atoms that leave on polymerisation (`OXT`, `H2`, `HXT` for SEP/TPO/PTR) — and
+ports the upstream fix (`1e72e12`, `700826c`, PR #349). Its header already
+records the symptom as `C(i)–N(i+1)` stretched to **1.46–1.59 Å**, which is the
+range I "discovered." **This is not a new finding. It is a known bug, diagnosed in
+this repository before I measured it.**
 
-## Why this is a mechanism and not just a defect count
+**2. The patch is `BOLTZ_DROP_LEAVING_ATOMS=1` and defaults to OFF.** So most
+phospho predictions in this project were made with chemically broken geometry.
+That is worth knowing and is the one genuinely useful consequence here.
 
-The controls are the strongest part. `asp4`, `ala6`, `ala4_ala6` are substitutions at
-the *same positions*, through the *same pipeline*, with the *same sampling budget* —
-and they are flawless. Aspartate is a charged side chain of similar size at the same
-site. What distinguishes the broken arms is not charge, not size, not position, and
-not sampling: it is **being a modified residue**.
+**3. A residual ~10% defect survives the fix.** Small, real, unexplained.
 
-That is corroborated upstream and independently of us. Verified in source this session:
+**4. The double-phosphate arm is NOT rescued — 0/20 and 1/20.** The fix removes
+the leaving atoms and the two-phosphate peptide is still unbuildable. This is a
+separate, unexplained failure and the only part of the original claim that
+survives intact.
 
-* **Boltz-2 tokenises a modified residue at RESIDUE level** — `boltz2.py`:
-  `# Modified residues in Boltz-2 are tokenized at residue level` → `res_type =
-  get_unk_token(chain)`. Boltz-1 is per-atom (`boltz.py:135`).
-* Boltz **#518** (maintainer): modified polymer residues use the residue-level path
-  while ligands use the atom-level path, and the ligand path *"preserved internal
-  geometry much better"*; a clean fix *"likely requires retraining."*
-* Boltz **#704**: *"the chain is physically severed through the backbone"* —
-  C(n)–C–N(n+1) at **2.94 Å** against ~1.33 Å expected, for a different modification.
-* Boltz **#350**: the same residue as a *ligand* predicts correctly; as a
-  `modifications` entry it is *"completely mangled."*
+**5. Every unmodified and mimic control is 20/20 clean in all four conditions.**
+The contrast with modified residues is real; its *magnitude* was inflated roughly
+eightfold by pooling.
 
-So the project's own phospho-specific defect is one instance of a documented,
-maintainer-acknowledged, modification-general failure — and our data gives it a
-controlled dose-response that no issue report has.
+## What this does and does not touch
 
-## What it changes about everything else here
+**Does not touch the direction result.** That was measured on the
+training/evaluation path, which loads preprocessed `.npz` files. A deposited SEP
+there carries exactly `N CA CB OG C O P O1P O2P O3P` — **verified, no OXT** — so
+the leaving-atom bug cannot reach it. `reports/RESULT_direction_is_absent.md`
+stands.
 
-**The phosphate-placement failure may be downstream of a broken backbone.** Roughly
-half of single-phospho samples carry a distorted bond at the modified residue. An
-error measured on a peptide whose backbone is locally wrong is not cleanly a
-conformational-preference error. **Every phospho figure in this project must be
-re-filtered on backbone integrity before it is believed**, and the `sep4_sep6` arm is
-unusable at 1/80.
+**Does touch** `reports/LEDGER_every_direction.md`, whose `sep4_sep6` row and
+potentials-ON commentary were built on the pooled figures, and any statement that
+"phosphorylation breaks the backbone" as a property of the model rather than of an
+unpatched build.
 
-It also predicts where the model fails without running it: wherever a modification
-sits, local geometry degrades, and more modifications degrade it further.
-
-## Honest limits
-* The violations are **distortions, not severances** — 1.04–1.62 Å, not #704's 2.94 Å.
-  The window is 1.20–1.45; `sep6`'s worst are 1.556–1.617. Real, moderate, not catastrophic.
-* Single sequence (no MSA) for these arms, 7DYN groove only, one allele.
-* 1.20–1.45 Å is a chosen window. The result survives any reasonable widening, since
-  the controls are at **zero**, but the exact percentages move with it.
-* Predictions were made with Boltz-1 (per-atom), yet the defect appears anyway — so
-  residue-level tokenisation **cannot be the whole explanation**. That is an open
-  inconsistency and must not be papered over: the Boltz-2 mechanism is the best
-  available story, not a demonstrated cause here.
-* This measures geometry, not conformational accuracy. It does not by itself show
-  that fixing geometry fixes the conformation.
-
-## The experiment it points to
-Decompose the phosphate into a **covalently bonded ligand chain** — peptide keeps a
-standard `SER` at P4/P6, phosphate added as a separate chain bonded to `OG`. That puts
-the phosphate on the atom-level ligand path (#518: *"preserved internal geometry much
-better"*), restores a real residue identity and a valid backbone frame, and makes the
-bond **inter-chain**, so the restraint tooling that already works here applies to it.
-Hours, YAML only, no training.
+## The experiment this now demands
+Re-run the chemistry arms with `BOLTZ_DROP_LEAVING_ATOMS=1` as the default and
+re-derive every phospho conclusion on chemically valid structures. Roughly half
+the single-phospho structures underlying earlier conclusions were invalid, and the
+cheap fix was available the whole time.
