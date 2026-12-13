@@ -86,6 +86,86 @@ The single exception is worth naming rather than burying: **7s7d is O-sulfo-seri
 (OSE), not a phosphate**, and it is exactly 0.000 in both arms. One record, so it
 is a lead and not a finding.
 
+## Replicated on the benchmark arm, at larger n
+
+`runs/eval_val99/pb_off` — the 21-record, 10-sample arm that **every current
+conformational claim in this project rests on**.
+
+**115/210 samples chemically intact. 55%.**
+
+| class | n bonds | mean | out of window |
+|---|---:|---:|---:|
+| touching | 240 | 1.341 | **72 (30.0%)** |
+| distant | 690 | 1.323 | 35 (5.1%) |
+| control | 840 | 1.329 | 29 (3.5%) |
+
+Paired by record, 11 records carrying a modification:
+
+| record | touching | distant | delta |
+|---|---:|---:|---:|
+| 3fqu | 0.350 | 0.083 | +0.267 |
+| 3fqx | 0.450 | 0.000 | +0.450 |
+| 4nnx | 0.300 | 0.050 | +0.250 |
+| 4no2 | 0.200 | 0.100 | +0.100 |
+| 4no3 | 0.300 | 0.067 | +0.233 |
+| 5ieh | 0.300 | 0.050 | +0.250 |
+| 7cir | 0.500 | 0.086 | +0.414 |
+| 7dyn | 0.450 | 0.020 | +0.430 |
+| 7rzj | 0.150 | 0.033 | +0.117 |
+| 7s7f | 0.100 | 0.000 | +0.100 |
+| 7s8a | 0.050 | 0.033 | +0.017 |
+
+Mean delta **+0.239**; **11/11 worse at the modified site, 0 better, 0 tied**;
+exact sign test **p = 0.0010**, again the floor for n = 11. Seven peptide
+families, several alleles, 10 samples each — an independent replication of the
+EPR-arm result rather than a re-reading of it. Note that 7s7d, the OSE record
+that tied in the EPR arms, is not in this split; 7s8a, the weakest delta here
+(+0.017), is the one that most nearly repeats it.
+
+## What the gate does to the conformational claims
+
+This is the part that matters, and it is not good news for the measurement.
+`score_state_contrast.py --chem-gate` keeps only samples where **both** members
+of a pair pass, since a paired difference needs both:
+
+| pair | regime | mean proj | recovered | valid pairs |
+|---|---|---:|---:|---:|
+| 4nny/4nnx | responsive | **0.852** | **50.2%** | 3/10 |
+| 7ciq/7cir | responsive | 0.084 | 4.6% | 2/10 |
+| 4no0/4no2 | responsive | 0.079 | 3.1% | 4/10 |
+| 3fqt/3fqu | marginal | −0.066 | −8.8% | 3/10 |
+| **7ciq/7dyn** | **responsive** | — | — | **0/10** |
+| 3fqw/3fqx | — | — | — | 1/10 |
+| 5iek/5ieh | — | — | — | 1/10 |
+
+Three things follow.
+
+**1. The one success is real.** 4NNY/4NNX gives 0.852 gated against 0.872
+unrestricted, 50.2% against 51.3%, 3/3 positive. The single pair that recovers
+its displacement is **not** an artifact of broken geometry. That is the most
+reassuring number in this file.
+
+**2. The headline target cannot be scored at all.** 7ciq/7dyn has **zero**
+chemically valid sample pairs out of ten. Every statement this project has made
+about 7DYN's state contrast — including the baseline "recovers 0.4% of its
+2.314 Å displacement" — was computed over structures that are not molecules at
+the site in question. The number may well survive a valid-sample recomputation;
+the point is that it has never been tested on one. 7dyn is doubly
+phosphorylated (P4 and P6), so it has the most bonds touching a modification and
+the lowest chance of a clean draw — **the system chosen as the headline is the
+one where the model's covalent geometry fails most often.**
+
+**3. Ten samples is not enough to run this analysis.** At roughly 55% survival
+per structure, both members passing is ~30%, and a pair needs several. The
+surviving counts of 2–4 drive every sign test to p ≥ 0.25 by construction, so the
+gated analysis is underpowered *by design*, not by result. The remedy is sample
+count, not a cleverer statistic: **50 samples per record** would leave ~15 valid
+pairs. That is the single most important change to make to the run protocol, and
+it applies to the keyed-noise arms now finishing, which were submitted at 10.
+
+Both versions must be reported together from here on. The scorer prints which
+sample set it used at the top of its output rather than leaving it implicit.
+
 ## What it is NOT
 
 **Not the leaving-atom bug.** That acts at parse time in `data/parse/schema.py`,
