@@ -340,6 +340,15 @@ def report(arm: str, results: list[PairResult]) -> None:
     print("               0.0 = no motion, negative = motion AWAY from the phospho crystal")
     print("  vs with    : mean(proj) / SD(within).  The state effect in units of how far")
     print("               the SAME state's ensemble wanders along the same direction.")
+    print("  best/worst : the single most and least recovering SAMPLE, as a fraction of")
+    print("               the crystal displacement. ORACLE vs MEAN. If `best` is large while")
+    print("               `mean proj` is ~0, the generator DOES place the peptide correctly")
+    print("               sometimes and the failure is SELECTION, not generation -- a")
+    print("               different failure with a different fix. If `best` is also ~0 the")
+    print("               conformer is absent from the sampled distribution entirely.")
+    print("               NOT a success criterion: with k samples the max of k draws rises")
+    print("               with k even under the null, so compare `best` against the CONTROL")
+    print("               pairs' `best`, never against zero.")
     print("  varred     : SD(unpaired) / SD(paired).  What coupling actually buys. The")
     print("               two MEANS are algebraically identical -- both are")
     print("               <mean(B)-mean(A), u> -- so coupling changes the dispersion and")
@@ -352,7 +361,8 @@ def report(arm: str, results: list[PairResult]) -> None:
     print()
     hdr = (f"{'pair':<12} {'regime':<11} {'rms_xtal':>8} {'nCA':>4} {'mean proj':>10} "
            f"{'SE':>6} {'+/n':>6} {'sign p':>8} {'recovered':>10} {'vs with':>8} "
-           f"{'varred':>7} {'|dpred|':>8} {'kept':>7} {'seen':>6}")
+           f"{'varred':>7} {'|dpred|':>8} {'kept':>7} {'seen':>6} "
+           f"{'best':>7} {'worst':>7}")
     print(hdr)
     print("-" * len(hdr))
 
@@ -377,7 +387,9 @@ def report(arm: str, results: list[PairResult]) -> None:
                 f"{vs_within:>8.2f} {varred:>7.2f} "
                 f"{float(r.rms_dpred.mean()):>8.3f} "
                 f"{len(r.kept)}/{r.n_samp:<3} "
-                f"{seen_in_training(r.a, r.b):>6}")
+                f"{seen_in_training(r.a, r.b):>6} "
+                f"{float(r.proj.max()) / r.rms_xtal:>7.3f} "
+                f"{float(r.proj.min()) / r.rms_xtal:>7.3f}")
 
     hot = [r for r in results if r.ok and r.regime in ("responsive", "marginal")]
     cold = [r for r in results if r.ok and r.regime in ("control", "borderline")]
