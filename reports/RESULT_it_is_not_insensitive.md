@@ -1,5 +1,16 @@
 # The model is NOT insensitive to phosphorylation state. Its sensitivity is the wrong SHAPE.
 
+> **CORRECTED 2026-12-12, after an independent audit, and the correction cuts
+> both ways.** (1) The reference pair below, **7CIQ vs 7DYN, is the wrong one**:
+> it adds TWO phosphates at once. `7CIR vs 7DYN` differs by exactly one (SEP6)
+> at constant allele, peptide and length, and is strictly better. (2) **A
+> same-state crystal-form floor of ~2.2-2.5 Å at P6 Cα now has to be subtracted
+> from every per-position number here** -- see "The crystal-form floor" at the
+> end. (3) **P6 survives as the responding position**, and is stronger with the
+> better reference: 7CIR→7DYN peaks at P6 = **6.77 Å**, higher than the 5.61
+> quoted below. The model-side rows are unaffected by all of this, because they
+> compare prediction to prediction with no crystal in the denominator.
+
 The project's founding premise — "predicts the same conformation regardless of
 state" — is **wrong as stated**, and the correction points somewhere more
 useful. `scripts/score_state_sensitivity.py`.
@@ -204,3 +215,66 @@ Three independent lines now converge on representation:
 - 5.0 Å polar-atom cutoff, waters excluded by construction.
 - Self-check has teeth: it reproduces the known P4–Arg62 contact and fails if
   the two phospho lookups return the same residue.
+
+---
+
+# The crystal-form floor, and a correction to this report's reference
+
+An independent audit challenged the use of 7CIQ/7DYN as the yardstick for "how
+far should each position move". I recomputed everything myself; both of its
+claims hold.
+
+## 1. The reference was wrong, and the better one strengthens P6
+
+| pair | what it adds | per-position peptide Cα (P1…P10) | peak |
+|---|---|---|---|
+| 7CIQ→7DYN *(used above)* | **SEP4 + SEP6 together** | 0.27 0.19 0.29 0.30 1.43 **5.61** 3.80 1.99 1.14 0.22 | P6 |
+| **7CIR→7DYN** *(one phosphate)* | **SEP6 only** | 0.23 0.21 0.36 0.26 2.24 **6.77** 2.88 2.14 0.35 0.14 | **P6** |
+| 7CIQ→7CIR | SEP4 only | 0.07 0.07 0.11 0.23 1.03 1.71 **4.67** 2.46 1.41 0.25 | P7 |
+
+`7CIR→7DYN` is the only pair among the eleven deposits that differs by exactly
+one phosphate at constant allele, peptide and length. **Both pairs that add SEP6
+peak at P6**, and the cleaner one peaks higher (6.77 vs 5.61). The pair that
+adds SEP4 peaks at P7. So "which position moves" is not arbitrary — it tracks
+which residue was modified — and **P6 remains the right place to look.** The
+audit's framing that the peak is pair-dependent is correct as stated but reads
+as more damaging than the data supports.
+
+**What does NOT survive: P4.** It moves 0.30, 0.26 and 0.23 Å across all three
+pairs. Adding a phosphate at P4 does not move the P4 backbone, by any reference.
+
+## 2. The crystal-form floor is large, and at P6 it is enormous
+
+The EPR family has what Zhao lacks: several deposits per phosphorylation state,
+so the floor is directly measurable. Groove-180 frame:
+
+| pair | state | pepCα RMSD | **P6 Cα Δ** |
+|---|---|---:|---:|
+| 7RZJ vs 7S8A | **same (SEP4)** | 0.870 | **2.455** |
+| 7RZJ vs 7S8E | **same (SEP4)** | 0.809 | **2.356** |
+| 7RZD vs 7S8F | **same (none)** | 0.742 | **2.150** |
+| 7S8A vs 7S8E | same (SEP4) | 0.287 | 0.279 |
+| **7RZD vs 7RZJ** | **DIFFERENT (none→SEP4)** | **0.084** | **0.102** |
+| 7S8F vs 7S8E | DIFFERENT | 0.074 | 0.137 |
+
+**Two deposits differing in phosphorylation state agree to 0.084 Å, while two
+deposits in the SAME state differ by 0.870 Å.** The split is by crystal cluster
+({7RZD, 7RZJ} vs {7S8F, 7S8A, 7S8E}), not by state. So **~2.2–2.5 Å of the P6
+displacement is a floor**, and the 6.77 Å signal is real but roughly 2.7× its
+own floor rather than the clean 5.6 Å the report implied.
+
+## 3. The goal bar sits inside crystal reproducibility
+
+Same-state pepCα RMSD across EPR deposits: **0.287 to 0.870 Å, mean 0.677.**
+
+**GOAL.md's target is median ≤ 0.66 Å. That is inside the envelope within which
+the same peptide in the same state fails to reproduce itself across crystals.**
+The model's current 0.728 Å is also inside it.
+
+This needs saying out loud before anyone chases the metric further: the target
+is at the level of crystal-to-crystal irreproducibility, so "recovering the
+structure" as GOAL.md defines it may not be a well-posed request. It does not
+make the work meaningless — the phosphate position error is 2.87 Å, far above
+any floor, and the P6 response is 2.7× its floor — but **whole-peptide Cα RMSD
+at 0.66 Å is the wrong bar**, and the per-position and per-atom quantities are
+the defensible ones.
