@@ -51,6 +51,30 @@ prior knowledge you have":
 
 **Pick one well-chosen conserved pair. Do not stack.**
 
+## As percentages — and the caveat that matters more than the headline
+
+`scripts/score_percent_reduction.py`, bootstrap 95% CI, n=10 per arm:
+
+| metric | arm | seed 202 | seed 303 |
+|---|---|---|---|
+| **phosphorus error** | `invariant` (1 pair) | **+18.7% [+8.4, +27.1]** | **+19.1% [+13.9, +24.2]** |
+| | `stack6` (6 pairs) | −0.7% [−12.4, +9.2] | +0.5% [−8.1, +8.7] |
+| | `tri_v2` (ORACLE) | +42.3% [+30.3, +53.9] | — |
+| **peptide Cα RMSD** | `invariant` | −9.5% [−75.1, +30.5] | +1.4% [−75.0, +44.2] |
+| *(the GOAL metric)* | `stack6` | −19.6% [−89.7, +25.2] | −16.3% [−97.8, +28.9] |
+| | `tri_v2` (ORACLE) | +14.0% [−37.1, +44.6] | — |
+
+**Every restraint result in this project is a reduction in ONE ATOM's error and
+a null on the metric `GOAL.md` is written against.** On peptide Cα RMSD nothing
+reaches significance — not the single pair, not the stack, not even the oracle
+— and the CIs are so wide (±75–98%) that no claim either way is supported at
+n=10.
+
+So the honest phrasing is: **"about 19% of the phosphate's position error, at
+no measurable cost or benefit to the peptide backbone."** Not "19% of the
+error". The project's bar is median peptide Cα RMSD ≤ 0.66 Å, currently 0.728,
+and **none of this moves it.**
+
 ## Honest limits
 
 - Six pairs at one spacing is a single point on a curve. I have not tested two,
