@@ -282,3 +282,20 @@ It also means **4NNY/4NNX is the most informative record in the benchmark**: at
 atom-level phosphate evidence into the right displacement. Whatever is different
 about that case is the lead worth chasing, because it is an existence proof that
 the remaining gap is not architectural.
+
+---
+
+> **PREDICTION CORRECTED 2026-12-13, same day.** Addendum 2 above predicts that
+> parent typing "should help the **chemistry** axis more than the conformational
+> axis". **That is wrong.** `featurizer.py:744` short-circuits on
+> `token["atom_num"] < 3` *before* `res_type` is consulted, so a per-atom token
+> gets `mask_frame = False` whatever its type, and parent typing cannot restore
+> the backbone frame. The corrected prediction is the reverse: parent typing
+> should move the **conformational** axis if anything and leave the bond-violation
+> rate essentially unchanged. See
+> `reports/RESULT_three_defects_and_the_frame_fix.md`, which also identifies a
+> third defect — the `is_standard` route builds the frame from (N, CA, CB) rather
+> than (N, CA, C), because canonical-parent indices are applied to the
+> modification's own atom array — and which is a mechanism for the 3.9–4.2 Å
+> phosphate detachment this report had left open. The wrong prediction is left
+> standing above rather than edited away.
