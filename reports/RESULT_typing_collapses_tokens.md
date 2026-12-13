@@ -1,3 +1,11 @@
+> **THE CAUSAL CLAIM IS DEAD — see `RESULT_token_hypothesis_is_dead.md` (2026-12-13).**
+> The eval-path arms ran 2026-12-11 on 99 records. On the only attributable
+> contrast — identity alone, SEP-as-SER against SEP-as-TRP, with tokenization and
+> frames held identical — the difference is **+0.0017 Å (3/7, p = 1.0)**. The
+> correct parent identity buys nothing over a deliberately wrong one. The
+> tokenization description below is accurate and is **background**, known upstream
+> and in `patches/parent_typing.py` before this report was written.
+
 # Typing a modified residue deletes its side chain from the model's view
 
 2026-12-12. **Zero GPU** — read from processed features already on disk.
