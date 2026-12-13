@@ -216,3 +216,69 @@ Three consequences.
   reference conformer intact, that account is incomplete. Noted as open rather
   than patched over. The current patch keeps per-atom tokens and so does not run
   that risk either way.
+
+---
+
+## Addendum 2 — the model is NOT blind to the phosphate. Weakening my own framing.
+
+The natural reading of everything above is "Boltz-1 has no phospho token, so it
+cannot see phosphorylation." **That reading is wrong, and the code says so.**
+
+`modules/encoders.py:418-467` embeds, per atom:
+
+```python
+atom_ref_pos = feats["ref_pos"]
+... feats["ref_element"], feats["ref_atom_name_chars"].reshape(B, N, 4 * 64) ...
+d = atom_ref_pos_keys - atom_ref_pos_queries      # pairwise reference geometry
+p = self.embed_atompair_ref_pos(d) * v
+```
+
+and our config runs that encoder — `atom_encoder_depth: 3`,
+`atom_feature_dim: 389`, `no_atom_encoder` unset and therefore `False`
+(`configs/mhc1_eval_phosbench21.yaml:230,240,263`).
+
+So the atom names `P`, `O1P`, `O2P`, `O3P`, their elements, their charges, and
+their correct relative positions all reach the trunk through a three-layer atom
+encoder. **The phosphate is in the input and it is identified as a phosphate at
+the atom level.**
+
+### The accurate statement
+
+> Phosphorylation is **visible at the atom level and unnamed at the token
+> level**. The model receives the phosphate's atoms, names, elements and
+> relative geometry; what it lacks is the residue-level `res_type` that the MSA
+> profile and the token-level pair representation key on.
+
+That is a much narrower defect than "cannot see it", and it has to change what we
+expect of the fix.
+
+### What this implies — and it tempers the fix
+
+If the information is present and the response is absent, then the failure is
+not purely featurisation. It is layered, and the layers need different work:
+
+1. **Featurisation** — `res_type = unk`. Real, minimal, fixable today. This is
+   what `atom_parent_typing` addresses, and it is now clear that the fix is
+   *principled* rather than a hack: a phosphoserine genuinely **is** a serine
+   plus a phosphate, so "token says SER, atoms say there is a phosphate here" is
+   a defensible encoding, not a lie.
+2. **Training** — phospho examples are rare, and nothing taught the model that
+   the phosphate moves the peptide. The information being present does not mean
+   a mapping from it to a conformational change was ever learned.
+3. **Sampling** — diffusion mode collapse. ConforMix (NeurIPS 2025) reports
+   Boltz-1 "typically predicts only one distinct conformation", which is this
+   project's own observation in someone else's words.
+
+**Pre-registered consequence:** `parent` typing should help the **chemistry**
+axis more than the conformational axis, because a residue-level identity is
+exactly what a backbone prior needs, whereas producing a *different pose* also
+requires (2) and (3). If the conformational axis moves little while chemistry
+improves, that is the predicted result and not a disappointment — and it is
+already consistent with the pre-registration that chemistry is the decisive axis
+because its null is a covalent bond length.
+
+It also means **4NNY/4NNX is the most informative record in the benchmark**: at
+51% recovered (and surviving the validity gate) it shows the model *can* convert
+atom-level phosphate evidence into the right displacement. Whatever is different
+about that case is the lead worth chasing, because it is an existence proof that
+the remaining gap is not architectural.
