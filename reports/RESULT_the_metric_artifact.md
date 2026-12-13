@@ -32,7 +32,7 @@ Two compounding reasons, both artifacts of the summary statistic:
 
 1. **The headline averages over positions.** Per-position Cα error across 58
    ordinary 9-mers: P1 0.51, P2 0.46, P3 0.54, **P4 0.81, P5 1.01, P6 1.28**,
-   P7 0.74, P8 0.53, P9 0.60 Å. The centre is **1.96×** the anchors. A
+   P7 0.74, P8 0.53, P9 0.60 Å. Centre P4-P6 median **1.033 Å** against anchor median **0.527 Å** (quoted as raw medians on purpose: the ratio is 1.961, which collides confusingly with the 95% z-score 1.960 and is **not** derived from it — the script computing it contains no CI code). A
    whole-peptide number is dominated by the well-predicted anchor positions.
 2. **Cα RMSD cannot see side chains.** Ordinary P4 side chains are badly placed —
    distal atoms **2.154 Å** off, χ1 off by a median **61.0°**, with χ1 >25° wrong

@@ -1,3 +1,22 @@
+> **OVERCLAIMED — corrected 2026-12-13 after Saif's objection.** The title and
+> several statements below say "refuted" and "dead". **That is absence of
+> evidence read as evidence of absence.** With n = 7, the 95% CI on
+> `treatment − sham` is **[−0.085, +0.032] Å** (mean −0.027, sd 0.063, t₆):
+> non-significant, and **not an equivalence result**.
+>
+> Worse, and this is the substantive problem: **every one of the 30 metric fields
+> in those runs is backbone** — `ca_rmsd`, `groove_rmsd`, `pep_rmsd*`,
+> `pep_internal*`, `lddt_*` — and the runs dumped **no coordinates**. The
+> phosphate sits ~4 bonds out from Cα. So the typed arms measured a quantity
+> nearly **blind to phosphate placement**, which is where the 2.359 Å error
+> actually lives.
+>
+> **What the evidence supports:** parent typing does not move peptide backbone
+> accuracy, bounded at ±0.09 Å. **What it does not support:** any statement about
+> the broader representation hypothesis, which remains **untested** because no run
+> that varied representation ever scored a side-chain atom. Read the title as
+> *"parent typing is not the fix"*, not as *"representation does not matter"*.
+
 # The token hypothesis is refuted, and it was refuted on Dec 11 — my "never tested" retraction was itself false
 
 2026-12-13. Saif asked: *"Parent typing never properly evaluated? I thought we
