@@ -1,0 +1,87 @@
+# Every experimental direction tried, and where it landed
+
+One line per direction, with the number that settled it. Written 2026-12-12.
+**Nothing here has been sent to Ernest or Dima.**
+
+Legend: **DEAD** = refuted, don't revisit · **LIVE** = survived audit ·
+**BLOCKED** = not refuted, can't run · **OPEN** = built, not yet run
+
+---
+
+## 1. Chemical substitution
+
+| direction | verdict | the number |
+|---|---|---|
+| Phosphomimetics (Asp/Glu at P4/P6) | **DEAD** | Every mimic's projection on the crystal's own displacement is **negative** — they move *away* from the phospho deposit. `asp6` [−1.399, −1.014], `asn6` [−2.669, −1.861], `ala6` [−1.563, −0.975]. n=20, OXT-controlled in two typing conditions. |
+| Real phosphorylation at P6 (`sep6`) | **LIVE** | **+0.94 to +1.20** toward the deposit, CI excluding zero in both typing conditions. Survived the OXT control and the backbone-integrity gate (0/20 severe in `prune`, max deviation 0.079 Å — cleaner than `ala6`'s 0.125). |
+| Double phosphorylation (`sep4_sep6`) | **DEAD (unbuildable)** | 15/20, 18/20, 9/10 and 6/10 samples carry a **severe peptide-bond defect** across four conditions including both potentials-ON runs. Two phosphates on one 10-mer is beyond what this model builds. All figures from it retracted. |
+
+## 2. Distance restraints (Protenix atom-contact channel)
+
+| direction | verdict | the number |
+|---|---|---|
+| Oracle — crystal's own three distances (`tri_v2`) | **LIVE, but a ceiling not a method** | Phosphorus 2.725 → **1.659 Å**. The demand was the answer. |
+| Single pair from published prior knowledge (`g63_prior`) | **LIVE** | ~−0.4 Å, content-driven. |
+| **Best single pair (`g63_invariant`, P4 OG–Arg62 CZ)** | **LIVE — strongest surviving positive** | **−0.536 / −0.545 Å, both seeds = +18.7% of the phosphorus error** [+8.4, +27.1]. Beats its own sham, so content not presence. |
+| Symmetric target (`g63_czsym`, P–CZ) | **LIVE** | −0.417 / −0.425 Å, p=0.026 / 1.5e-4, = **+14.5%**. Pre-registered and confirmed. **Never beats `invariant`** at either seed. |
+| Six stacked pairs (`stack6`) | **DEAD** | vs free: nothing (p=0.90/0.92). **vs the single pair: +0.557 / +0.532 Å WORSE, p=8.3e-4 / 3.2e-5.** A demand the model already meets dilutes one that works to zero. |
+| chi1 torsion via intra-peptide pair | **BLOCKED, not refuted** | Intra-chain pairs are refused by `constraint_featurizer.py:80`. Untested. |
+| **P6/P7 restraints — the positions that actually move** | **OPEN** | Never run before today: `position1` was **hardcoded to 4**, so every arm in the project restrained the one position whose backbone is state-independent (0.23–0.30 Å by every reference). Redesigned after audit: window halved, dead arm dropped, 40 samples instead of 50. |
+| **On the goal metric, peptide Cα RMSD** | **ALL DEAD** | **Nothing** moves it — not one pair, not six, not the oracle (+14.0%, p=0.58). |
+
+## 3. Sampling and selection
+
+| direction | verdict | the number |
+|---|---|---|
+| More samples / best-of-N for the phosphate | **DEAD** | **0 of 200 samples** under 2 Å. Arg62 misplaced 4.80 ± **0.076** Å over 20 samples × 2 seeds. There is no good mode to find. |
+| Confidence reranking | **DEAD** | Rank-1 pose was **1.96 Å wrong** and scored 49 kcal "better". Anti-correlated with truth. |
+| **Selection for the BACKBONE** | **LIVE, and the best unexploited lever** | 65% of samples already meet the bar; **a perfect selector is worth −49% on P6/P7 error**. Open question: does any computable score find the good mode? |
+
+## 4. Training
+
+| direction | verdict | the number |
+|---|---|---|
+| Whole-model fine-tune | **DEAD** | Made chi1 **worse** — and it was trained on 7DYN, so it failed to reproduce a target it had been shown. |
+| **Fine-tuning as an evaluable experiment** | **BLOCKED** | **Every one of 18 phospho structures is in TRAIN; the 71-record test set contains none.** All nine structures of both target families are in train. Any gain on 7DYN is indistinguishable from memorisation. |
+| Phospho data volume | **context** | 18/1084 structures (1.7%) carry SEP. **TPO: zero. PTR: zero.** 10 sequences appear in both states, so the state contrast exists — ten times. |
+
+## 5. Model internals
+
+| direction | verdict | the number |
+|---|---|---|
+| **Token-vocabulary inspection** | **LIVE — the root cause** | 33-entry vocabulary: pad, gap, 20 standard amino acids, UNK, nucleic acids. **No SEP/TPO/PTR.** A phosphoserine's `res_type` is **UNK**, in v1.0.0 **and in current 2.2.0**. Found by reading source; cost zero GPU. |
+| Embedding-distance experiment | **SUPERSEDED** | Unnecessary — there is no phospho embedding to measure the distance of. |
+| Parent typing (`treatment` / `sham`) | **DEAD AS IMPLEMENTED** | **Detaches the phosphate: OG–P 3.9–4.2 Å against a 1.54 Å bond, 120/120 samples.** Typing the residue standard collapses its 10 atoms to one token, so every internal bond becomes a self-loop and OG–P survives only in a potentials term `--no_potentials` disables. |
+| Potentials ON | **PARTIAL** | Rescues the phosphoester (0/10 detached) but **not** the backbone (9/10 severe). Two independent defects. |
+| **`type_only`** — parent token with `is_standard=False` | **OPEN, and the experiment the hypothesis actually names** | Keeps per-atom tokens and the bond graph, so only the identity channel changes. One line. Not yet built. |
+| Boltz-2 / newer checkpoints | **DEAD, answered free** | Identical 33-token vocabulary, identical parse path. Upstream has not fixed it. No run needed. |
+
+## 6. Physics
+
+| direction | verdict | the number |
+|---|---|---|
+| Explicit solvent / side-chain repacking | **BLOCKED** | OpenMM 8.3.1 installed; **AMBER phospho parameters (`phosaa10.xml`) do not ship with it.** |
+| "Missing water explains it" | **DEAD — refuted twice** | Saif's objection: water is absent for *every* residue, so it cannot explain a phosphate-specific failure (ordinary SER chi1 is +0.026 Å under identical conditions). And my pre-registered prediction failed: the model puts the phosphate **farther** from protein with **fewer than half** the crystal's contacts (2.0 vs 5) — it under-coordinates rather than substituting. |
+
+## 7. What the problem itself turned out to be
+
+| finding | the number |
+|---|---|
+| **The goal metric is inside crystal noise** | Same-state deposits — identical peptide, identical phosphorylation, different crystal — differ by **0.287–0.870 Å** peptide Cα (mean 0.677). **GOAL.md asks for ≤0.66.** Two deposits differing *in state* agree to 0.084 Å while two in the *same* state differ by 0.870. |
+| **The phosphate reference is itself uncertain** | 7DYN phosphate B-factors are **2.1× the structure mean** (mean 59.3, max 86.4) → **~0.87–1.05 Å RMS** positional uncertainty. Two related deposits model it at **fractional occupancy** (0.2–0.8) — multiple positions, no single answer. |
+| **Capacity vs assignment splits by feature** | Backbone: capacity present (65% good), selection fails → **assignment failure**. Phosphate: 0/20 under 2 Å, oracle buys 18% → **generative failure**. One cause (state = UNK), two symptoms, depending on whether the feature exists unconditionally. |
+| **P4 is the wrong position** | P4 backbone moves **0.23–0.30 Å** by every reference pair. The response is at **P6 (6.77 Å, 7CIR→7DYN)** and P7. The deposition authors themselves report no significant difference between SON and singly-phosphorylated pSON. |
+| **The system is near worst-case** | Weakly-binding doubly-modified +5-charge 10-mer on HLA-B*27:05 (atypical allele), bulging centrally at P5–P7 — exactly where the model fails. |
+
+---
+
+## The three things worth doing next
+
+1. **Hold out phospho structures** (`3fqr`, `3fqu`, `3fqx`, `5ieh` — unrelated families with paired unmodified partners). Costs 0.4% of training data; turns an unmeasurable experiment into a measurable one. **Nothing else should precede it.**
+2. **`type_only`** — give identity a channel without breaking the molecule. One line, with the validity gate wired in.
+3. **A selector for the backbone** — worth −49% on P6/P7, needs no retraining, and is the only lever that attacks the half of the problem that is a selection failure.
+
+## Standing caveats on everything above
+- **All chem-intervention runs are single-sequence (no MSA).** Contrasts are internally valid; the regime differs from the restraint work, which verified `N_msa 12424`.
+- One deposit (7DYN) as the target throughout; n=10–20 per arm.
+- Two floors must travel with every number: **0.29–0.87 Å** on peptide Cα (crystal form) and **~0.9 Å** on the phosphate (B-factors).
