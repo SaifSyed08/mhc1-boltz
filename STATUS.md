@@ -1,7 +1,20 @@
-# STATUS — 2026-12-13
+# STATUS — read this first, before any work   (2026-12-13)
 
-**Deadline: Tuesday 2026-12-23 (confirmed with Ernest). Nothing has been sent to
-Ernest or Dima.**
+**Rules.** Hard cap **120 lines** — if an edit would exceed it, delete or split
+something. State only; each line points at its report. `reports/INDEX.md` indexes
+all 75. Archives: `reports/DEAD.md`, `reports/TRAPS.md`.
+
+**Deadline: Tuesday 2026-12-23 (Saif confirmed with Ernest).** NOTE: the previous
+STATUS said "presentation Mon 15 Dec, freeze Sun 20:00" — if a 15 Dec slot is
+still live this is wrong and everything below re-prioritises. Nothing has been
+sent to Ernest or Dima.
+
+## THE GOAL — this, not the phospho work
+Median peptide Cα RMSD **≤ 0.66 Å**, **< 5 records above 2.0 Å** (MHC-Fine's
+published median on *their* set — to beat, not like-for-like). **Now: 0.728
+held-out 69, 0.744 all 99. NOT MET.** See `GOAL.md`. Modified-residue behaviour
+is secondary and justified only if it moves the RMSD or is a defect-with-a-fix.
+Everything below is that secondary track.
 
 ## The result
 **Boltz commits to a single real conformer per peptide family and emits it for
@@ -49,6 +62,12 @@ in the PDB**; the 11 missing include 7cis (a 4th member of RRFSRSPIRR), 7s8e (a
 5th of EPRSPSHSM) and 3fqr. 14-3-3 (654) and SH2 (200) are larger but bind
 phosphopeptides *because* of the phosphate, so unmodified counterparts are
 expected to be rare — count cross-state families before assuming they help.
+
+## TRAPS — read before configuring a run or quoting a number
+**`reports/TRAPS.md`**, 20+ entries, each a run already paid for. The four that
+bite most: grep the reports first (`USE_MSA=false` is fatal); "COMPLETED" does not
+mean it did the work; compare within one seed and read the condition from the
+output PATH, not the directory you pointed at; one table, one script.
 
 ## Known-unresolved
 3fqn/3fqr returns 23.4 Å while the receptor fits to 0.106 Å; cause never found,
