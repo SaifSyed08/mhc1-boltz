@@ -29,7 +29,20 @@ behaviour, only if it moves the RMSD or is a defect-with-a-fix.
   satisfied it to 0.296 Å. It bought the most of any single pair **while moving
   the restrained distance AWAY from demand and crystal** (4.705→3.836; demand
   4.3–5.6, crystal 5.001). "Model already satisfies it" does NOT filter useful
-  demands — all 13 held-out conserved pairs are candidates.
+  demands — all 13 are candidates, **but stacking them is worse: next bullet.**
+- **MORE PRIOR KNOWLEDGE IS WORSE: ONE PAIR BEATS SIX, both seeds.** `g63_stack6`
+  (6 conserved pairs, windows from the 6-deposit range) vs `free`: **+0.021 /
+  −0.013 (p=0.90/0.92)** — nothing; vs its own pair- and token-matched sham:
+  nothing; **vs the single `g63_invariant`: +0.557 (p=8.3e-4), +0.532 (p=3.2e-5)
+  — significantly WORSE.** pepCα degrades too (0.758→0.906, 0.997→1.160). The 5
+  added pairs are ones the model already satisfies, so: **a demand the model
+  already meets does not just fail to help, it DILUTES one that works to zero.**
+  Redundant content still competes. **Pick ONE pair; do not stack.**
+  `RESULT_one_pair_beats_six.md`
+- **THE chi1 RESTRAINT ROUTE IS IMPOSSIBLE HERE, not unhelpful.** Protenix
+  refuses intra-chain contact pairs (`constraint_featurizer.py:80`). Jobs
+  3673712/3 said **COMPLETED** and wrote **0** structures while inter-chain arms
+  in the same jobs wrote 10 each. chi1 is **UNTESTED, not refuted**. DEAD/TRAPS
 - **The channel improves the answer WITHOUT ITS DEMAND BEING MET.** v2 window
   2.2–3.2 Å: **1 of 20 samples over both seeds reached it**, yet the phosphate
   moved 1.08–1.22 Å closer (p=1.08e-5 both). Learned conditioning, not geometry.
@@ -77,20 +90,15 @@ behaviour, only if it moves the RMSD or is a defect-with-a-fix.
   `RESULT_rotamer_selection_not_conditioning.md`
 
 ## RUNNING — watcher armed on all
-- **3673747/8** `g63_stack6`(+sham,+chi1): six conserved pairs at once, the
-  biggest prospective test. **3673712/3** `g63_chi1`, the root-cause arm.
-- **3673680/1/3673737** chem OXT control: prune / off / off+drop-leaving. Only
-  the third separates "remove the wrong atom" from "retype the residue".
+- **3673737** only: chem OXT, typing=off + drop-leaving — the one condition
+  separating "remove the wrong atom" from "retype the residue".
+- Done, UNSCORED: **3673680/1** (chem OXT, prune / off). Read out next.
 - Steering-on eval is **impossible** on the hydra path
   (`RESULT_eval_cannot_steer.md`). **Nothing sent to Ernest or Dima.**
 
 ## NEXT, in order — presentation **Mon 15 Dec**, freeze Sun 20:00
-1. **Read out `g63_stack6` (3673747/8) and `g63_chi1` (3673712/3).** The stack
-   decides whether conserved pairs compose into a *method*; chi1 decides
-   whether chi1 helps the FREE model — pre-registered: it should NOT stack with
-   `v2`, since fixing chi1 makes the restrained arms worse.
-   Then **3673680/1/3673737** — whether the P6 chemistry signal survives the
-   OXT control. All audited, submitted, watched.
+1. **Score 3673680/1 (chem OXT, prune vs off)** — whether the P6 chemistry
+   signal survives the control; 3673737 adds drop-leaving when it lands.
 2. **THE TALK, 2–3 slides.** Strongest first: (a) `v2`−`sham`, content at
    matched tokenization, replicated, Holm-20 clean; (b) `g63_invariant` — a
    demand from cross-family crystallography, −0.54 Å at both seeds, the first
