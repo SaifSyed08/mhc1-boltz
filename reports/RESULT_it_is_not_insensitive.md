@@ -1,6 +1,16 @@
 # The model is NOT insensitive to phosphorylation state. Its sensitivity is the wrong SHAPE.
 
-> **MAJOR CORRECTION 2026-12-12, second audit. THE PHOSPHO ROWS BELOW ARE NOT
+> **CORRECTION TO THE CORRECTION, same day.** My first retraction used a single
+> hard threshold (1.20-1.45 Å) and declared every phospho arm unusable. That was
+> **too harsh**: graded by severity, `sep6` and `tpo4` in the `prune` condition
+> are chemically CLEAN (0/20 severe), and `sep6`'s worst deviation from a
+> canonical bond is **0.079 Å -- smaller than `ala6`'s 0.125 Å**. The central
+> comparison therefore stands, in `prune`. What does NOT stand is `sep4_sep6`
+> (15/20 and 18/20 samples severely broken) and anything computed from it. Full
+> table at the end. I am recording both the over-retraction and the original
+> error rather than quietly landing on whichever answer I prefer.
+>
+> **FIRST CORRECTION, 2026-12-12, second audit. THE PHOSPHO ROWS BELOW ARE NOT
 > USABLE.** Every phospho arm in this project predicted structures with a
 > **broken peptide backbone**, while every non-phospho arm is clean. So the
 > headline comparison -- "phosphate states move least, ordinary substitutions
@@ -353,3 +363,50 @@ made from these runs without first checking that the molecules are chemically
 valid.** A bond-length gate costs ten lines and would have caught this on the
 first arm of the first run, on 2026-12-10, instead of after two reports and
 several hundred samples.
+
+## Graded by severity: the retraction was partly wrong, and the central claim survives
+
+A peptide bond is 1.33 Å. My first gate used a single window (1.20–1.45) and
+called everything outside it broken. A diffusion model stretching a bond to 1.47
+is not the same event as one producing 0.88, and conflating them cost me a
+claim I did not need to give up. Severe = **< 1.15 or > 1.60 Å**; `scripts/check_chem_validity.py`
+now reports the deviation, not just a verdict.
+
+| arm | condition | max deviation | worst bond | samples with a SEVERE bond |
+|---|---|---:|---:|---:|
+| `none` | prune | 0.052 | 1.382 | **0/20** |
+| `ala6` | prune | 0.125 | 1.205 | **0/20** |
+| **`sep6`** | **prune** | **0.079** | **1.409** | **0/20** |
+| `tpo4` | prune | 0.178 | 1.152 | **0/20** |
+| `sep4` | prune | 0.188 | 1.142 | 1/20 |
+| `sep4_sep6` | prune | 0.450 | **0.880** | **18/20** |
+| `sep6` | off | 0.287 | 1.617 | 2/20 |
+| `sep4_sep6` | off | 0.382 | 1.712 | **15/20** |
+| `sep4_sep6` | pot_prune *(potentials ON)* | 0.395 | 0.935 | **9/10** |
+| `sep4_sep6` | pot_sham *(potentials ON)* | 0.307 | 1.637 | 6/10 |
+
+### What this means
+
+**USE THE `prune` CONDITION.** There, `none`, `ala6`, `sep6` and `tpo4` are all
+chemically clean, and **`sep6`'s geometry is better than `ala6`'s.** So the
+central comparison is valid at full n=20 on sound molecules:
+
+> **`sep6` 0.604 Å versus `ala6` 1.736 Å**, both 0/20 severe, both n=20.
+
+Phosphorylation still produces a much smaller response than deleting a side
+chain, and that is no longer a claim about broken structures.
+
+**`sep4_sep6` IS UNUSABLE EVERYWHERE** — 15/20, 18/20, 9/10 and 6/10 severe
+across four conditions, including both potentials-ON runs. Two phosphates on one
+10-mer appears to be beyond what this model can build. **Everything computed
+from it stays retracted**, including the "response ratio 0.52" and the "4.4× its
+own noise" figure.
+
+**Potentials ON rescues the phosphoester bond but NOT the backbone.** `pot_prune`
+holds OG–P at 1.537 Å with 0/10 detached, yet still has 9/10 samples with a
+severe peptide bond. The two defects are independent and the audit's proposed
+fix addresses only one of them.
+
+**The detachment finding is untouched and remains severe.** 3.9–4.2 Å against a
+1.54 Å bond is a factor of 2.6, in 120/120 typed samples. That is not a graded
+stretch and no threshold choice softens it.
