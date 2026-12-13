@@ -1,5 +1,20 @@
 #!/bin/bash
 # ======================================================================
+# SUPERSEDED 2026-12-13 -- DO NOT SUBMIT. Run scripts/ls6_typing.slurm instead.
+#
+# Its `typing_off` arm is BOLTZ_KEYED_NOISE=1 + BOLTZ_ATOM_TYPING=off on the
+# same 50-sample config, which is bit-for-bit the experiment `keyed_on_s50`
+# below would run. Submitting both would buy one duplicated arm for ~2.2 h of
+# A100. The only thing this script carries that the typing run does not is a
+# 50-sample UNKEYED arm for the variance-reduction ratio -- and that ratio is
+# already measured at 10 samples on job 3675718 (1.96-7.74 across pairs), which
+# is the instrument's claim and does not need restating at higher n.
+#
+# Kept rather than deleted because it records the sample-count reasoning that
+# the typing run depends on, and because deleting a script is how a reasoned
+# decision becomes invisible. Asking "is this arm wasted?" is the audit
+# question that caught it.
+# ======================================================================
 # THE SCIENTIFIC RUN: matched-noise state contrast at 50 samples/record.
 #
 # WHY A SEPARATE, LARGER RUN. Job 3675718 validates the keyed-noise
