@@ -112,6 +112,51 @@ REGIME = {
     ("7ciq", "7dyn"): ("responsive", 2.314),
     ("4no0", "4no2"): ("responsive", 2.540),
 }
+# Initial PDB release date per record, from the RCSB GraphQL API on 2026-12-13.
+# Boltz-1 trains on every PDB entry released BEFORE 2021-09-30 (Boltz-1 paper,
+# the AlphaFold3 cutoff), so a record dated earlier WAS SEEN IN TRAINING.
+#
+# WHY THIS LIVES IN THE SCORER AND NOT IN A FOOTNOTE. 12 of the 21 benchmark
+# records are training data, and the split falls exactly along peptide family:
+# 3FQ, 4NN/4NO and 5IE are pre-cutoff, while 7CI/7DYN and 7RZ/7S7/7S8 are
+# post-cutoff. The ONE pair that recovers its displacement, 4nny/4nnx, is a
+# training pair. A recovery number read without this label cannot distinguish
+# "the model learned that a phosphate moves the peptide" from "the model has
+# already seen this answer", so it is printed in every row.
+RELEASED = {
+    "3fqt": "2009-03-03", "3fqu": "2009-03-03",
+    "3fqw": "2009-03-03", "3fqx": "2009-03-03",
+    "4nny": "2014-11-19", "4nnx": "2014-11-19",
+    "4no0": "2014-11-19", "4no2": "2014-11-19",
+    "4no5": "2014-12-24", "4no3": "2014-12-24",
+    "5iek": "2016-12-07", "5ieh": "2016-12-07",
+    "7ciq": "2022-03-09", "7cir": "2022-03-09", "7dyn": "2022-03-09",
+    "7s7e": "2022-11-02", "7s7f": "2022-11-02",
+    "7rzd": "2022-11-02", "7rzj": "2022-11-02",
+    "7s8f": "2022-11-02", "7s8a": "2022-11-02",
+}
+BOLTZ1_TRAIN_CUTOFF = "2021-09-30"
+
+
+def seen_in_training(a, b):
+    """'train' if BOTH members predate the cutoff, 'post' if NEITHER does.
+
+    Returns 'MIXED' rather than guessing when the members straddle the cutoff:
+    such a pair is neither a recall test nor a generalisation test and must not
+    be pooled with either. No current pair is mixed; the branch exists so that
+    adding one cannot silently mislabel it.
+    """
+    da, db = RELEASED.get(a), RELEASED.get(b)
+    if da is None or db is None:
+        return "unk"
+    ta, tb = da < BOLTZ1_TRAIN_CUTOFF, db < BOLTZ1_TRAIN_CUTOFF
+    if ta and tb:
+        return "train"
+    if not ta and not tb:
+        return "post"
+    return "MIXED"
+
+
 MIN_GROOVE = 120
 # Set from the CLI; a one-element list so the scoring function can read it
 # without a global statement. False = score every sample (the historical
@@ -307,7 +352,7 @@ def report(arm: str, results: list[PairResult]) -> None:
     print()
     hdr = (f"{'pair':<12} {'regime':<11} {'rms_xtal':>8} {'nCA':>4} {'mean proj':>10} "
            f"{'SE':>6} {'+/n':>6} {'sign p':>8} {'recovered':>10} {'vs with':>8} "
-           f"{'varred':>7} {'|dpred|':>8}")
+           f"{'varred':>7} {'|dpred|':>8} {'kept':>7} {'seen':>6}")
     print(hdr)
     print("-" * len(hdr))
 
@@ -331,7 +376,8 @@ def report(arm: str, results: list[PairResult]) -> None:
                 f"{sign_p(npos, n):>8.4f} {m / r.rms_xtal:>10.3f} "
                 f"{vs_within:>8.2f} {varred:>7.2f} "
                 f"{float(r.rms_dpred.mean()):>8.3f} "
-                f"{len(r.kept)}/{r.n_samp:<3}")
+                f"{len(r.kept)}/{r.n_samp:<3} "
+                f"{seen_in_training(r.a, r.b):>6}")
 
     hot = [r for r in results if r.ok and r.regime in ("responsive", "marginal")]
     cold = [r for r in results if r.ok and r.regime in ("control", "borderline")]
