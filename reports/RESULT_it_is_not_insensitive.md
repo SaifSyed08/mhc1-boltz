@@ -1,5 +1,14 @@
 # The model is NOT insensitive to phosphorylation state. Its sensitivity is the wrong SHAPE.
 
+> **MAJOR CORRECTION 2026-12-12, second audit. THE PHOSPHO ROWS BELOW ARE NOT
+> USABLE.** Every phospho arm in this project predicted structures with a
+> **broken peptide backbone**, while every non-phospho arm is clean. So the
+> headline comparison -- "phosphate states move least, ordinary substitutions
+> most" -- was comparing broken structures against intact ones. See "The phospho
+> arms are geometrically defective" at the end. The mimic rows SURVIVE (they are
+> 20/20 intact). The `sep6` row survives weakly at n=6. `sep4_sep6` and `tpo4`
+> have **zero** intact samples and must not be quoted at all.
+
 > **CORRECTED 2026-12-12, after an independent audit, and the correction cuts
 > both ways.** (1) The reference pair below, **7CIQ vs 7DYN, is the wrong one**:
 > it adds TWO phosphates at once. `7CIR vs 7DYN` differs by exactly one (SEP6)
@@ -278,3 +287,69 @@ make the work meaningless — the phosphate position error is 2.87 Å, far above
 any floor, and the P6 response is 2.7× its floor — but **whole-peptide Cα RMSD
 at 0.66 Å is the wrong bar**, and the per-position and per-atom quantities are
 the defensible ones.
+
+---
+
+# The phospho arms are geometrically defective, and it invalidates the headline comparison
+
+Found by the second independent audit, then measured by me. Peptide backbone
+C(i)–N(i+1), which must be 1.20–1.45 Å:
+
+| arm | samples with an INTACT backbone | min bond seen |
+|---|---:|---:|
+| `none` | **20/20** | 1.279 |
+| `ala6` | **20/20** | 1.205 |
+| `asp6`, `asn6`, `glu6`, `ala4` | **20/20** | — |
+| `sep6` | **6/20** | — |
+| `sep4` | **3/20** | 1.171 |
+| `sep4_sep6` | **0/20** | **0.972** |
+| `tpo4` | **0/20** | — |
+
+A 0.972 Å peptide bond is not a conformation, it is a broken molecule. **The
+defect is specific to the phospho arms**, in both `off` and `prune` conditions,
+with potentials ON. Pruning the leaving atoms helps substantially (`sep4`
+17/180 bad bonds → 2/180) but does not fix `sep4_sep6` (43/180 → 21/180).
+
+## What this costs
+
+Recomputed on backbone-intact samples only:
+
+| arm | intact | mean displacement | was (all samples) |
+|---|---:|---:|---:|
+| `sep6` | 6/20 | **0.624** | 0.701 |
+| `ala6` | 20/20 | **1.736** | 1.736 |
+| `asp6` | 20/20 | 1.793 | 1.793 |
+| `asn6` | 20/20 | 1.864 | 1.864 |
+| `sep4_sep6` | **0/20** | **UNQUOTABLE** | 0.788 |
+| `tpo4` | **0/20** | **UNQUOTABLE** | 0.395 |
+
+**Retracted:** the `sep4_sep6` and `tpo4` rows, and any claim resting on them —
+including the "response ratio 0.52" and the "4.4× its own noise" figure, both of
+which used `sep4_sep6`.
+
+**Survives:** the mimic rows, which are 20/20 intact, so **"ordinary
+substitutions produce large responses and they point the wrong way" is
+unaffected.**
+
+**Survives weakly:** `sep6` at **n=6 intact**, 0.624 Å against `ala6`'s 1.736 Å.
+The direction of the central claim — phosphorylation produces a much smaller
+response than an ordinary substitution — still holds, on one arm with six
+samples instead of four arms with twenty. That is a far thinner leg than the
+report originally stood on, and it must be described that way.
+
+**Untouched:** the source-level finding that a phosphoserine's residue type is
+`UNK` (`RESULT_there_is_no_phospho_token.md`). That is a property of the code,
+not of any output, and no amount of broken geometry bears on it.
+
+## Why this matters beyond this report
+
+**Every phospho prediction in the chem line carries this defect.** Any figure
+computed from a phospho arm — including the projection result in
+`RESULT_chem_direction_n20.md` — needs a backbone-integrity filter applied
+before it can be believed. The mimic arms do not.
+
+The lesson is mechanical, not conceptual: **no structural claim should have been
+made from these runs without first checking that the molecules are chemically
+valid.** A bond-length gate costs ten lines and would have caught this on the
+first arm of the first run, on 2026-12-10, instead of after two reports and
+several hundred samples.
