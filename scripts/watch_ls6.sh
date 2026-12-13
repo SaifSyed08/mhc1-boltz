@@ -1,4 +1,6 @@
 #!/bin/bash
+# Portable to bash 3.2 (stock macOS): no associative arrays. See the note at
+# `seen=""` -- getting this wrong cost a session of unread stderr.
 # Poll LS6 and emit one line per state TRANSITION for the jobs named in
 # JOBS (space-separated). Exits once every job is terminal.
 #
@@ -11,7 +13,14 @@
 JOBS="${JOBS:?set JOBS}"
 REPO=/work/11751/saifsyed/ls6/mhc1-boltz
 TERMINAL='COMPLETED|FAILED|TIMEOUT|CANCELLED|NODE_FAIL|OUT_OF_MEMORY|PREEMPTED|BOOT_FAIL|DEADLINE'
-declare -A seen
+# PORTABLE STATE TABLE. `declare -A` needs bash 4; macOS ships bash 3.2, where
+# this script printed "declare: -A: invalid option" to stderr on EVERY arming of
+# this session and kept going. It happened to still work, because job IDs are
+# numeric and `seen[3673737]=X` degrades to a sparse integer-indexed array -- one
+# non-numeric ID away from silently losing the state table. A monitor only
+# surfaces stdout, so the error sat unread in the task output file for hours.
+# A flat "id=state" string needs no associative arrays and works on bash 3.2.
+seen=""
 remaining=$(echo $JOBS | wc -w | tr -d ' ')
 
 while [ "$remaining" -gt 0 ]; do
@@ -22,10 +31,10 @@ while [ "$remaining" -gt 0 ]; do
 
   while read -r id name state elapsed; do
     [ -z "$id" ] && continue
-    key="$id"
-    prev="${seen[$key]:-}"
+    prev=$(printf '%s\n' "$seen" | sed -n "s/^$id=//p" | tail -1)
     [ "$state" = "$prev" ] && continue
-    seen[$key]="$state"
+    seen="$seen
+$id=$state"
     # PENDING is noise; everything else is a line worth reading.
     case "$state" in
       PENDING) continue ;;
