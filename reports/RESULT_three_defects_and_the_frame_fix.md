@@ -130,3 +130,65 @@ axis has changed, and that change is recorded here before the run.
 * Defect 3 is inferred from the index arithmetic, not measured by rebuilding a
   frame and observing the detachment. It is a strong mechanism for an already
   measured 120/120 effect, not an independent measurement of it.
+
+---
+
+## CORRECTION, same day: frames never enter structure prediction
+
+The "Limits" section above named the deciding question — whether `mask_frame`
+affects inference or only the loss and confidence heads — as the next thing to
+read. Read now, and **it defeats the frame fix as proposed**.
+
+`frames_idx` and `frame_resolved_mask` occur in exactly three files:
+
+```
+boltz-src/src/boltz/model/loss/confidence.py
+boltz-src/src/boltz/model/loss/validation.py
+boltz-src/src/boltz/model/modules/confidence_utils.py
+```
+
+They appear **nowhere** in `modules/diffusion.py`, the trunk, or any other part
+of the structure-prediction path. Boltz-1's diffusion objective is
+coordinate-based (weighted MSE plus smooth-LDDT), not a frame-aligned error like
+AF2's FAPE.
+
+### What that changes
+
+* **Defect 2 does not cause the backbone damage.** Not at inference, because
+  frames are not read there; and not during training, because the structure loss
+  is not frame-based. **The 30%-vs-5% bond-violation effect therefore has NO
+  established mechanism again.** I had it attributed for about twenty minutes.
+* **The frame patch is not a fix for chemistry** and should not be built as one.
+  Proposing it on the assumption that frames were load-bearing for geometry was
+  the error; the assumption was testable in one grep and I wrote the proposal
+  first.
+* **Defect 2 is still real, but its consequence is CONFIDENCE, not geometry.**
+  Every modified residue carries `mask_frame = False`, so the PAE/PDE heads have
+  no frame at precisely the residue under study.
+
+### The consequence that is actually worth something
+
+**Best-of-N selection by confidence is blind at the phosphosite.** If PAE/PDE
+cannot score the modified residue, then ranking samples by confidence cannot
+prefer the one that places the phosphate correctly — it is ranking on everything
+except the thing we care about.
+
+That bears directly on a load-bearing claim in this repo: *"none of 100 samples
+recovers the correct P6"*. A failure of **ranking** and a failure of
+**generation** are different failures with different fixes, and this project has
+been reading the first as the second. The check is cheap and needs no new run:
+take an existing 100-sample arm, score every sample against the crystal, and ask
+whether the best-available sample is much better than the confidence-selected
+one. If it is, the generator is fine and the selector is broken.
+
+**That is now a higher-value experiment than the frame patch, and it costs no GPU
+time at all.**
+
+### Corrected status of defect 2
+
+| | |
+|---|---|
+| real? | yes — `mask_frame = False` for every per-atom token |
+| causes the backbone damage? | **no** |
+| causes degraded confidence at modified residues? | yes |
+| worth patching? | only if confidence-based ranking is shown to matter, by the zero-GPU check above |
