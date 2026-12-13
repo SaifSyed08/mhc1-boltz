@@ -84,7 +84,7 @@ def main():
     print("  %-12s %-6s %7s %7s %8s %8s %8s  %s"
           % ("pair", "record", "own", "other", "margin", "mean-own",
              "n_right", "verdict"))
-    rows = []
+    rows, disp = [], []
     for unp, pho in PAIRS:
         if unp not in recs or pho not in recs:
             continue
@@ -119,6 +119,56 @@ def main():
             n_right = int((d_own < d_oth).sum())
             out.append((tag, best_own, best_oth, best_oth - best_own,
                         float(d_own.mean()), n_right, rec.n))
+        # BEST ACHIEVABLE DISPLACEMENT ERROR, in angstroms, magnitude included.
+        # A cosine of 1.0 with a magnitude of 0.1 A against a 7 A truth is still
+        # a failure, so the oracle is taken on the displacement FIELD itself:
+        #   d_pred(i,j) = phospho sample j - unphospho sample i   (common frame)
+        #   err(i,j)    = RMS over peptide positions of |d_pred - d_xtal|
+        # minimised over all sample pairs. The comparator that makes it readable
+        # is the DO-NOTHING baseline: the error of predicting zero displacement,
+        # which is just the RMS magnitude of d_xtal. A model that cannot beat
+        # that has learned nothing about the state change, whatever its cosine.
+        dx = xtal_b - xtal_a
+        do_nothing = float(np.sqrt((np.linalg.norm(dx, axis=1) ** 2).mean()))
+        A_s, B_s = [], []
+        for k in range(a.n):
+            T = kabsch(a.pred[k][[ga[q] for q in shared]], ref)
+            A_s.append(T(a.pred[k][pa]))
+        for k in range(b.n):
+            T = kabsch(b.pred[k][[gb[q] for q in shared]], ref)
+            B_s.append(T(b.pred[k][pb]))
+        best_err, best_mag, best_cos = None, None, None
+        for x in A_s:
+            for y in B_s:
+                d = y - x
+                e = float(np.sqrt((np.linalg.norm(d - dx, axis=1) ** 2).mean()))
+                if best_err is None or e < best_err:
+                    best_err = e
+                    best_mag = float(np.sqrt(
+                        (np.linalg.norm(d, axis=1) ** 2).mean()))
+                    nd, nx = np.linalg.norm(d), np.linalg.norm(dx)
+                    best_cos = float((d * dx).sum() / (nd * nx)) if nd > 1e-9 else 0.0
+        # MATCHED CONTROL FOR THE ORACLE. best_err is a minimum over ~100
+        # sample pairs, so a diverse ensemble scores well by order statistics
+        # alone. The control asks what the SAME oracle achieves using pairs that
+        # carry NO state information -- two samples of the same record. If the
+        # within-state oracle also beats do-nothing, the gain is ensemble
+        # diversity rather than state sensitivity, and reporting it as a
+        # positive would repeat the earlier error with the sign flipped.
+        ctrl = None
+        for v in (A_s, B_s):
+            for i in range(len(v)):
+                for j in range(len(v)):
+                    if i == j:
+                        continue
+                    d = v[j] - v[i]
+                    e = float(np.sqrt(
+                        (np.linalg.norm(d - dx, axis=1) ** 2).mean()))
+                    if ctrl is None or e < ctrl:
+                        ctrl = e
+        disp.append((f"{unp}/{pho}", do_nothing, best_err, best_mag, best_cos,
+                     ctrl))
+
         for tag, bo, bt, mg, mo, nr, nn in out:
             v = ("recovers its own state" if mg > 0.3 else
                  "cannot distinguish" if abs(mg) <= 0.3 else
@@ -148,6 +198,28 @@ def main():
     print()
     print(f"  {ok} of {len(real)} pairs have BOTH conformers available to a "
           f"perfect selector.")
+    print()
+    print("  BEST ACHIEVABLE DISPLACEMENT ERROR (angstroms, magnitude included)")
+    print("  %-12s %9s %9s %9s %7s %9s  %s"
+          % ("pair", "do-noth", "best-err", "best-mag", "cos", "within-ctl",
+             "verdict"))
+    for key, dn, be, bm, bc, ct in disp:
+        gain = 100.0 * (dn - be) / dn if dn > 0 else 0.0
+        if be >= dn:
+            v = "worse than no change"
+        elif ct is not None and be >= ct:
+            v = "gain is ENSEMBLE DIVERSITY (control ties or wins)"
+        else:
+            v = "beats do-nothing by %.0f%% AND its control" % gain
+        print("  %-12s %9.3f %9.3f %9.3f %7.3f %9.3f  %s"
+              % (key, dn, be, bm, bc, ct if ct is not None else float("nan"), v))
+    print()
+    print("  do-nothing = RMS magnitude of the true displacement, i.e. the error")
+    print("               of predicting that nothing moves")
+    print("  best-err   = oracle over all sample pairs of RMS |d_pred - d_xtal|")
+    print("  best-mag   = RMS magnitude of that best displacement, for scale")
+    print("  within-ctl = the SAME oracle over same-record sample pairs, which")
+    print("               carry no state information -- the order-statistic null")
     print()
     print("  Reading: if this count is high, SELECTION IS VIABLE and the earlier")
     print("  direction result must not be read as ruling it out. If it is low,")
