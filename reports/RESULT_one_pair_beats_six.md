@@ -224,8 +224,26 @@ signal whose *content* matters and whose *satisfaction is irrelevant, or even
 anti-correlated*. Stating a distance that is already true still changes the
 answer; stating a false one (the sham) does not.
 
+### It replicates at seed 303
+
+Job 3674332, `N_msa 12424` / `seed:303` verified, n=10.
+
+| contrast | Δ | exact p |
+|---|---:|---:|
+| `czsym` − `free` | **−0.425** | **1.5e-4** |
+| `czsym` − its sham | **−0.461** | **5.4e-5** |
+| `czsym` − `invariant` | +0.120 | 0.013 |
+
+Realized P–CZ: free **4.737 (9/10 inside)** → czsym **4.110 (1/10 inside)**. The
+mechanism replicates exactly — the arm leaves a window the free model was
+already satisfying, and the phosphate improves 0.43 Å.
+
+So `czsym` is **two-seed, content-driven, and consistent**: −0.417 / −0.425 Å.
+
 **What did NOT happen:** `czsym` does not beat `invariant`. P–CZ and OG–CZ give
-the same ~0.4–0.5 Å, so the tighter family range did not buy anything, and the
+the same ~0.4–0.5 Å, so the tighter family range did not buy anything — and at seed 303 `invariant` is
+significantly *better* (p=0.013), while at seed 202 they tie (p=0.40). The
+honest reading is that **`czsym` never beats `invariant` at either seed**, and the
 "pick the tightest conserved pair" rule is not supported beyond "pick one
 symmetric-target pair".
 
