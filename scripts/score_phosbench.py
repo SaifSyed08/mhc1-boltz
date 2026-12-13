@@ -95,6 +95,24 @@ class Rec:
         self.rn = [n.decode() if isinstance(n, bytes) else str(n)
                    for n in self.res["name"]]
         self.src_xyz = np.asarray(at["coords"]).reshape(-1, 3)
+        # THE CHAIN MASK. structure_dump walks UNMASKED chains only, via
+        # remove_invalid_chains(), which skips chain i when mask[i] is False.
+        # Source and dumped atom indices therefore differ, and the first version
+        # of this script matched them directly -- its order check caught that on
+        # all nine records rather than producing numbers from misaligned
+        # indices. 4no0 is the clearest case: 4706 source atoms, 3170 dumped,
+        # and the 1532-atom chain dropped is a SECOND 195-residue protein, i.e.
+        # exactly the chain that would otherwise corrupt chain selection.
+        self.mask = np.asarray(d["mask"]).astype(bool)
+        self.remap = np.full(len(self.src_xyz), -1, dtype=np.int64)
+        k = 0
+        for i, c in enumerate(self.ch):
+            if not self.mask[i]:
+                continue
+            a0 = int(c["atom_idx"]); n = int(c["atom_num"])
+            self.remap[a0:a0 + n] = np.arange(k, k + n)
+            k += n
+        self.n_kept = k
         z = np.load(f"{arm_dir}/structures/{pid}/coords.npz", allow_pickle=True)
         self.true = np.asarray(z["true"]).reshape(-1, 3)
         self.resolved = np.asarray(z["resolved"]).reshape(-1).astype(bool)
@@ -112,29 +130,76 @@ class Rec:
         means every index below refers to the wrong atom, so it is fatal rather
         than a warning.
         """
-        if len(self.true) != len(self.src_xyz):
-            return False, (f"{len(self.true)} dumped atoms vs "
-                           f"{len(self.src_xyz)} in the source npz")
-        m = self.resolved
+        if len(self.true) != self.n_kept:
+            return False, (f"{len(self.true)} dumped atoms vs {self.n_kept} "
+                           f"unmasked in the source npz "
+                           f"({len(self.src_xyz)} total)")
+        keep = self.remap >= 0
+        src = self.src_xyz[keep]
+        new = self.remap[keep]
+        tru = self.true[new]
+        m = self.resolved[new]
         if not m.any():
             return False, "no resolved atoms"
-        dev = float(np.abs(self.true[m] - self.src_xyz[m]).max())
-        if dev > 1e-3:
-            return False, f"truth deviates from source by {dev:.4f} A"
-        return True, f"{m.sum()}/{len(m)} atoms resolved, max dev {dev:.1e} A"
+        # Compare by RIGID SUPERPOSITION, not raw coordinates. The dump stores a
+        # translated frame: for 3fqt the offset is [9.95, 3.71, -29.94] with a
+        # per-axis spread of ~0.0005 A, i.e. a pure translation. Requiring equal
+        # coordinates rejected all nine records at 25-48 A while the ORDER was
+        # perfect -- residual 0.000048 A after superposition. Order is what this
+        # check exists to verify, and order is invariant to rigid motion, which
+        # is also all the downstream math cares about since every comparison
+        # below superposes first.
+        dev = rmsd(kabsch(tru[m], src[m])(tru[m]), src[m])
+        if dev > 0.05:
+            return False, (f"order mismatch: {dev:.4f} A residual after rigid "
+                           f"superposition onto the source")
+        return True, (f"{int(m.sum())}/{len(m)} unmasked atoms resolved, "
+                      f"order confirmed to {dev:.1e} A")
 
     # --- topology -------------------------------------------------------
     def _chain(self, want_peptide):
-        cands = [(int(c["res_num"]), int(c["res_idx"])) for c in self.ch
-                 if int(c["mol_type"]) == 0]
+        """Pick a chain, considering ONLY unmasked protein chains.
+
+        Masked chains are absent from the dump, so a selection that ignored the
+        mask could name a chain with no coordinates at all.
+        """
+        cands = [(int(c["res_num"]), int(c["res_idx"]))
+                 for i, c in enumerate(self.ch)
+                 if self.mask[i] and int(c["mol_type"]) == 0]
         if want_peptide:
             cands = [c for c in cands if 8 <= c[0] <= 12]
             return min(cands) if cands else None
         return max(cands) if cands else None
 
     def atom_idx(self, ridx, names):
+        """Atom indices IN THE DUMP's coordinate arrays, not the source npz."""
         a0 = int(self.res["atom_idx"][ridx]); k = int(self.res["atom_num"][ridx])
-        return {self.an[j]: j for j in range(a0, a0 + k) if self.an[j] in names}
+        out = {}
+        for j in range(a0, a0 + k):
+            if self.an[j] in names and self.remap[j] >= 0:
+                out[self.an[j]] = int(self.remap[j])
+        return out
+
+    def groove_map(self):
+        """{position within the heavy chain: dump atom index of its CA}.
+
+        Keyed by position so two records can be put in a COMMON frame. Fitting
+        each record's samples onto its OWN truth is not enough: the two crystals
+        of a pair sit in different frames, so the comparison then measures the
+        frame difference. That error produced a 48.151 A "peptide change" for
+        4no0/4no2 -- and, worse, believable 0.99 and 1.08 ratios for pairs whose
+        crystals happen to share a frame.
+        """
+        got = self._chain(False)
+        if got is None:
+            return {}
+        rn, ri = got
+        out = {}
+        for k in range(min(rn, GROOVE)):
+            a = self.atom_idx(ri + k, {"CA"})
+            if "CA" in a and self.resolved[a["CA"]]:
+                out[k] = a["CA"]
+        return out
 
     def groove_idx(self):
         got = self._chain(False)
@@ -183,7 +248,10 @@ class Rec:
         for k in range(rn):
             a0 = int(self.res["atom_idx"][ri + k])
             n = int(self.res["atom_num"][ri + k])
-            out += [j for j in range(a0, a0 + n) if self.resolved[j]]
+            for j in range(a0, a0 + n):
+                nj = int(self.remap[j])
+                if nj >= 0 and self.resolved[nj]:
+                    out.append(nj)
         return out
 
 
@@ -315,32 +383,33 @@ def main():
                 print("  %-12s  peptide atoms do not correspond (%d vs %d)"
                       % (f"{unp}/{pho}", len(pa), len(pb)))
                 continue
-            # cross-state distance: every sample of one against every sample of
-            # the other, each superposed on its own truth groove
-            cross, fits = [], []
+            # COMMON FRAME. Both records' samples are fitted onto the SAME
+            # reference -- record b's truth groove -- at heavy-chain positions
+            # resolved in both. Without this the measurement is dominated by the
+            # two crystals' differing frames.
+            ga, gb = a.groove_map(), b.groove_map()
+            shared = sorted(set(ga) & set(gb))
+            if len(shared) < 120:
+                print("  %-12s  only %d shared groove CA"
+                      % (f"{unp}/{pho}", len(shared)))
+                continue
+            ref = b.true[[gb[k] for k in shared]]
+
+            def fit(rec, gmap, k):
+                src = rec.pred[k][[gmap[q] for q in shared]]
+                T = kabsch(src, ref)
+                return T, rmsd(T(src), ref)
+
+            fits = []
+            A = []
             for i in range(a.n):
-                Ta, fa, e1 = fit_to_truth(a, i)
-                if Ta is None:
-                    continue
-                fits.append(fa)
-                for j in range(b.n):
-                    Tb, fb, e2 = fit_to_truth(b, j)
-                    if Tb is None:
-                        continue
-                    fits.append(fb)
-                    cross.append(rmsd(Ta(a.pred[i][pa]), Tb(b.pred[j][pb])))
-            # within-state noise: samples of the same record against each other
-            noise = []
-            for r, idx in ((a, pa), (b, pb)):
-                for i in range(r.n):
-                    Ti, _, _ = fit_to_truth(r, i)
-                    if Ti is None:
-                        continue
-                    for j in range(i + 1, r.n):
-                        Tj, _, _ = fit_to_truth(r, j)
-                        if Tj is None:
-                            continue
-                        noise.append(rmsd(Ti(r.pred[i][idx]), Tj(r.pred[j][idx])))
+                T, f = fit(a, ga, i); fits.append(f); A.append(T(a.pred[i][pa]))
+            B = []
+            for j in range(b.n):
+                T, f = fit(b, gb, j); fits.append(f); B.append(T(b.pred[j][pb]))
+            cross = [rmsd(x, y) for x in A for y in B]
+            noise = [rmsd(v[i], v[j]) for v in (A, B)
+                     for i in range(len(v)) for j in range(i + 1, len(v))]
             if not cross or not noise:
                 print("  %-12s  not enough superposable samples"
                       % f"{unp}/{pho}")
