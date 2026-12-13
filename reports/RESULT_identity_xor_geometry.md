@@ -143,3 +143,76 @@ Pre-registered, so it cannot be reinterpreted afterwards:
 * Nothing here addresses the *sampling* half of the problem
   (`RESULT_capacity_vs_assignment.md`): identity is a conditioning fix, and the
   backbone failure was diagnosed as an assignment failure.
+
+---
+
+## Addendum 2026-12-13: the reference conformer is intact, so `res_type` is the *only* thing missing
+
+Measured after the above was written, and it narrows the claim rather than
+widening it. Two features that a reader (and I) might assume the per-atom branch
+also damages turn out to be untouched:
+
+**1. All atoms of a modified residue still share ONE reference frame.**
+`featurizer.py:710-722` keys `ref_space_uid` on `(token["asym_id"],
+token["res_idx"])` — the **residue**, not the token:
+
+```python
+chain_idx, res_id = token["asym_id"], token["res_idx"]
+if (chain_idx, res_id) not in chain_res_ids:
+    new_idx = len(chain_res_ids)
+    ...
+ref_space_uid.extend([new_idx] * token["atom_num"])
+```
+
+Ten per-atom tokens of one SEP therefore get ten *tokens* but a single
+*reference space*. Splitting into per-atom tokens does not scatter the phosphate
+into its own coordinate frame.
+
+**2. That reference conformer is chemically correct for SEP.** From
+`data/processed/structures/7cir.npz`, the SEP at P4, all ten atoms
+`is_present`:
+
+| bond | reference conformer |
+|---|---:|
+| OG–P | **1.706 Å** |
+| CB–OG | 1.410 Å |
+| CA–CB | 1.539 Å |
+| N–CA | 1.465 Å |
+| CA–C | 1.503 Å |
+
+Atom names `['N','CA','CB','OG','C','O','P','O1P','O2P','O3P']`. The OG–P
+distance sits inside the 1.35–1.75 Å window the validity gate enforces. **The
+model is handed a correct phosphoserine.**
+
+### What this changes
+
+The table above stands — the per-atom branch really does keep its bond graph and
+really does discard `res_type`. What is now excluded is a *rival explanation* I
+had left open: that modified residues reach the model with absent or degenerate
+reference geometry. They do not. So:
+
+> **Everything about a modified residue reaches the model except its
+> residue-level identity. Atoms, names, elements, charges, chirality and a
+> chemically correct reference conformer are all present, in one shared
+> reference frame. The single missing feature is `res_type`, hard-coded to
+> `unk`.**
+
+Three consequences.
+
+* **The fix is precisely targeted and low-risk.** `patches/atom_parent_typing.py`
+  supplies `res_type` and changes nothing else — no tokenisation change, no atom
+  list change, no reference-conformer change. It is the minimal edit that closes
+  the one real gap, which is why it is preferred over the `is_standard` route
+  that collapses ten tokens into one.
+* **It deepens the backbone finding rather than explaining it away.** The model
+  is *given* OG–P at 1.706 Å and still puts peptide bonds flanking that residue
+  outside the covalent window 30% of the time against 5% elsewhere in the same
+  peptide (`RESULT_the_defect_is_at_the_modified_bond.md`). A correct reference
+  conformer is evidently not enough on its own when the token carrying it is
+  typed `unk` — which is a sharper statement of the problem than "it lacks
+  geometry", and one the fix speaks to directly.
+* **The cause of the 3.9–4.2 Å detachment in the earlier parent-typed arm is NOT
+  established.** I had attributed it to collapsed intra-residue bonds; with the
+  reference conformer intact, that account is incomplete. Noted as open rather
+  than patched over. The current patch keeps per-atom tokens and so does not run
+  that risk either way.
