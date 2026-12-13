@@ -67,6 +67,32 @@ elif [ -f patches/boltz-src-with-leaving.expected.diff ] && \
     # a run that flips the flag against a reused out_dir silently reuses the old
     # 11-atom SEP. Use a fresh out_dir and verify the atom count in the output.
     _declared="training-path + parent_typing + basin-init + drop-leaving"
+elif [ -f patches/boltz-src-with-keyed.expected.diff ] && \
+     [ "$_bsrc" = "$(grep -v '^index ' patches/boltz-src-with-keyed.expected.diff || true)" ]; then
+    # FIFTH declared state, added 2026-12-13: the drop-leaving state plus
+    # atom-identity-keyed diffusion noise in diffusion.py
+    # (patches/keyed_noise_patch.py, backed by src/keyed_noise.py and
+    # tests/test_keyed_noise.py).
+    #
+    # Inert unless BOLTZ_KEYED_NOISE=1 is set -- the patch reads the env var at
+    # the top of sample() and otherwise takes upstream's torch.randn path
+    # verbatim -- so every job that does not set it behaves exactly as the
+    # drop-leaving state does, and ordinary jobs proceed from here.
+    #
+    # WHY THE STATE EXISTS. Upstream draws noise by POSITION in the RNG stream.
+    # A phosphopeptide carries four atoms (P, O1P, O2P, O3P) its unmodified
+    # counterpart does not, so two runs sharing a BOLTZ_SEED do NOT give their
+    # shared atoms the same noise -- see RETRACTION_selection_not_ruled_out.md
+    # section 4. Every paired-state comparison in this project has therefore
+    # varied the chemistry and the entire noise field together, against a
+    # same-recipe run-to-run median of 0.171 A. Keyed noise makes the field a
+    # function of atom identity, so a paired run differs in the chemistry and
+    # in nothing else.
+    #
+    # REFUSES fk_steering (CHEM_POTENTIALS=on): Feynman-Kac resampling permutes
+    # trajectory rows mid-run, which breaks the sample-index correspondence the
+    # coupling rests on. The patch raises rather than decoupling silently.
+    _declared="training-path + parent_typing + basin-init + drop-leaving + keyed-noise"
 fi
 if [ -z "$_declared" ]; then
     echo "!! boltz-src matches no declared patch state. Sync with:"
@@ -75,6 +101,8 @@ if [ -z "$_declared" ]; then
     echo "!!   git -C boltz-src apply ../patches/boltz-v1.0.0-basin-init.patch"
     echo "!! and, for the typing arms, additionally:"
     echo "!!   python3 patches/parent_typing.py ."
+    echo "!! and, for the keyed-noise arm, additionally:"
+    echo "!!   python3 patches/keyed_noise_patch.py ."
     echo "!! If you changed boltz-src on purpose, declare a NEW state by name:"
     echo "!!   git -C boltz-src diff > patches/boltz-src-with-<yourstate>.expected.diff"
     echo "!! then add an elif for it above. Do NOT overwrite an existing"

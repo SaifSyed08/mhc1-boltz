@@ -192,7 +192,7 @@ for spec in "${CKPTS[@]}"; do
         # disagree, which is what turns this from a comment into a safeguard.
         python3 - "$dest/PROVENANCE.json" "$SAMPLER_PRESET" "$cname" "$arm" \
                  "$SEED" "$SAMPLES" "${BOLTZ_PARENT_TYPING:-off}" <<'PROV'
-import json, sys
+import json, os, sys
 dest, preset, cname, arm, seed, samples, typing = sys.argv[1:8]
 fives = {
     "predict": dict(rho=8, gamma_0=0.605, gamma_min=1.107,
@@ -209,6 +209,7 @@ json.dump({"code_path": "boltz predict CLI", "sampler_preset": preset,
            "diffusion_params": fives, "checkpoint_name": cname, "arm": arm,
            "seed": int(seed), "diffusion_samples": int(samples),
            "parent_typing": typing,
+           "potentials": os.environ.get("CHEM_POTENTIALS", "off"),
            "recycling_steps": 3, "sampling_steps": 200},
           open(dest, "w"), indent=2, sort_keys=True)
 PROV
@@ -217,6 +218,26 @@ PROV
         # Fine-tunes have no trained confidence module; see the note at the top.
         conf_flag=""
         if [ "$cname" != "pre" ]; then conf_flag="--no_confidence_summary"; fi
+        # STEERING POTENTIALS. Default stays off so every number already on
+        # record stays reproducible -- but off is NOT upstream's default:
+        # BoltzSteeringParams() has fk_steering=True and guidance_update=True,
+        # and main.py:801-803 disables them ONLY when --no_potentials is given.
+        #
+        # This matters more than a flag should. rdkit_bounds_constraints -- which
+        # carry the OG-P ester bound for a phosphoserine -- are consumed in
+        # exactly ONE place, model/potentials/potentials.py. With --no_potentials
+        # they are parsed, carefully remapped by the parent-typing patch, and then
+        # never applied. So the 20/20 phosphate detachment in the typed arms
+        # (RESULT_typing_detaches_phosphate.md) was measured with the one
+        # mechanism that could hold the phosphate on switched off.
+        # CHEM_POTENTIALS=on tests whether that result is an artefact of this flag.
+        #
+        # NOTE (keyed-noise state, 2026-12-13): fk_steering also RESAMPLES and
+        # permutes trajectory rows mid-run, so CHEM_POTENTIALS=on is mutually
+        # exclusive with BOLTZ_KEYED_NOISE=1. patches/keyed_noise_patch.py
+        # refuses that combination rather than silently decoupling a paired run.
+        pot_flag="--no_potentials"
+        if [ "${CHEM_POTENTIALS:-off}" = "on" ]; then pot_flag=""; fi
         boltz predict "$yaml" $conf_flag \
             --out_dir "$dest" \
             --checkpoint "$ckpt" \
@@ -227,7 +248,7 @@ PROV
             --sampling_steps 200 \
             --diffusion_samples "$SAMPLES" \
             --output_format pdb \
-            --no_potentials \
+            $pot_flag \
             --seed "$SEED" \
             --num_workers 2 \
             --override \
