@@ -39,21 +39,50 @@ four conditions, and the cause was a known leaving-atom bug with an existing pat
 (85% → 10% defective with `BOLTZ_DROP_LEAVING_ATOMS=1`, which **defaults off**).
 Treat any older report as superseded unless it is listed above.
 
-## Current work: the fix
-Paired differential supervision — a loss on the between-state difference alongside
-absolute accuracy. **Not submitted; the queue is empty.**
-* `patches/differential_loss.py` — being rewritten to supervise signed changes in
-  peptide–groove Cα distances instead of Cartesian displacement (rotation
-  invariant, removes a whole defect class).
-* `scripts/build_pair_correspondence.py` — **has 4 blocking defects, do not run.**
-  See `reports/AUDIT_correspondence_defects.md`.
-* Paired batching and training-step wiring: not written.
-* `BoltzCropper` order-preservation on the training path: **unverified, and it
-  gates correctness.**
+## Current work: matched-noise state contrast  (2026-12-13)
+**The confound every paired measurement here has carried is now removed.**
+Upstream draws diffusion noise by POSITION in the RNG stream, so a phospho record
+(4 extra atoms) and its unmodified partner never shared noise even at one
+`BOLTZ_SEED` — `RETRACTION_selection_not_ruled_out.md` §4 recorded this and
+nothing was done. `src/keyed_noise.py` keys noise on **atom identity**, so sample
+k of both members gets bit-identical noise on every shared atom and `d_pred[k]`
+becomes the causal effect of the phosphate at fixed noise, null zero by
+construction. 7 properties + 6 required-to-be-caught mutants in
+`tests/test_keyed_noise.py`; fifth declared `boltz-src` patch state, inert when
+`BOLTZ_KEYED_NOISE` is unset. Read `reports/RESULT_keyed_noise_instrument.md`.
 
-Gate, per Saif: a one-family overfit recovering both 7CIQ and 7DYN at ordinary
-inference, then leave-one-family-out comparing ordinary fine-tuning against
-differential supervision at identical budgets.
+* **`scripts/check_pair_coupling.py` — run it before any paired experiment.** It
+  found keys coupling 7rzd/7rzj at only 0.729 because deposits interleave
+  different numbers of discarded water/ion chains, shifting `asym_id` and
+  `res_idx`; 7ciq/7dyn coupled at 1.000 only by luck. Keys now use chain ordinal
+  among KEPT chains + residue index from that chain's start. **10 of 11 pairs now
+  couple at ≥0.999 and the unshared atoms are exactly the phosphates.**
+  **4no5/4no3 does NOT couple (0.913) and is excluded; cause unknown.**
+* **Queued:** 3675730 (fast, 6 records: target + null control + the working pair,
+  dev queue) and 3675718 (full 21 records, 3 arms, gpu-a100, ~17:10).
+  Both carry inertness + determinism + gate-is-live checks.
+* `scripts/score_state_contrast.py` — signed projection, never a cosine. On the
+  existing unkeyed arm it independently reproduces `RESULT_the_benchmark.md`'s
+  `d_xtal` column. **Baseline: 7ciq/7dyn recovers 0.4% of the 2.314 Å
+  displacement (6/10, p=0.75); 4nny/4nnx recovers 51% (10/10, p=0.0020) and is
+  still the only case that works.** Specificity 1.84× (responsive vs control).
+* **A control of mine was withdrawn for being unfirable**: the `decoupled` column
+  equals the coupled mean by algebra, both being `<mean(B)−mean(A),u>`. Coupling
+  changes the DISPERSION and the validity of the paired sign test, never the
+  estimate. Caught by running the scorer on existing data first.
+
+## Parked: paired differential supervision
+Still the only route that *creates* a sensitivity, and still blocked.
+* `scripts/build_pair_correspondence.py` — **4 blocking defects, do not run**
+  (`reports/AUDIT_correspondence_defects.md`). Note its B1 is dissolved rather
+  than fixed by keyed noise's canonical keys.
+* Paired batching and training-step wiring: not written. `BoltzCropper`
+  order-preservation on the training path: **unverified, and it gates correctness.**
+* Gate, per Saif: a one-family overfit recovering both 7CIQ and 7DYN at ordinary
+  inference, then leave-one-family-out against ordinary fine-tuning at equal budget.
+* Reminder that outranks the design: **every phospho structure is in TRAIN**, so a
+  training fix is hard to make interpretable here. A guidance/inference fix is not
+  subject to that objection, which is the main argument for doing it first.
 
 ## Data
 21 records, 8 scorable families, 10 samples each — `runs/eval_val99/pb_off` on
