@@ -194,23 +194,102 @@ V2_PAIRS = {
 #     P6 C  -- THR73 CG2   family 4.073-6.631   7DYN 6.665   excluded by 0.034
 # Those two near-misses are themselves consistent with 7DYN being the structural
 # outlier of its own family, which is already on record.
-P7_MIN, P7_MAX = 3.6, 5.0      # covers the family's 3.645-4.918 with margin
-P6_MIN, P6_MAX = 4.9, 8.1      # covers the family's 4.998-8.016 with margin
+# REVISED after an independent audit, 2026-12-12. Both windows are now
+# leave-7DYN-out over ZHAO ONLY -- same allele, same 10-mer peptide. The
+# eleven-deposit pool mixes two unrelated systems (Zhao HLA-B*27:05 /
+# RRFSRSPIRR, P7=PRO; EPR HLA-B*07 / EPRSPSHSM, P7=HIS), and pooling them
+# bridges gaps that the real family does not occupy.
+P7_MIN, P7_MAX = 4.3, 5.0      # Zhao leave-7DYN-out 4.315-4.918; 7DYN 4.872.
+                               # Was 3.6-5.0 from the pooled range: half the
+                               # width for the same coverage, and the midpoint
+                               # moves from 0.572 A off the crystal to 0.222.
+P7CA_MIN, P7CA_MAX = 5.9, 6.9  # P7 C -- THR73 CA. Zhao leave-out 5.988-6.872,
+                               # IDENTICAL to the all-10 range, so this pair is
+                               # allele-independent -- the only candidate found
+                               # that is. 7DYN 6.843.
+# WITHDRAWN: p6_gln155 (P6 CA -- GLN155 OE1), for four independent reasons, the
+# first of which is my own stated criterion:
+#   1. ZHAO-ONLY leave-7DYN-out is 6.030-8.016, which EXCLUDES 7DYN (5.859) by
+#      0.172 A. I rejected two other candidates for being out by 0.047 and
+#      0.034. This one survived only because pooling two alleles bridged a
+#      bimodal gap that 7DYN itself sits inside. Verified myself.
+#   2. Its content points AWAY from the truth: the free model realizes
+#      6.371 +- 0.464 A, the crystal is 5.859, and the window midpoint 6.5 is
+#      0.641 A from the crystal -- 0.129 A WORSE than saying nothing. On a
+#      channel shown to act on content, that is disqualifying in a way that
+#      mere vacuity is not.
+#   3. 20/20 free samples already sit inside it.
+#   4. P6 Ca is the most crystal-form-labile atom in the peptide: same-state
+#      deposits differ by 2.150-2.455 A there.
+# P6 remains the right POSITION to target -- 7CIR->7DYN peaks there at 6.77 A --
+# but no P6 pair on hand yields an honest window. That is an open problem, not a
+# solved one.
 # 7DYN's own values, for the self-test. Measured, and disclosed because the
 # window must cover them or the demand is known-wrong for the target.
 MEAS_P7 = 4.872
-MEAS_P6 = 5.859
+MEAS_P7CA = 6.843
 # The largest value EVER OBSERVED for each pair across the 10 non-7DYN deposits.
 # A sham must sit above this to be genuinely false rather than merely shifted:
 # a demand still inside the observed family range is a demand that might be
 # right for some deposit, which is not a negative control.
 FAM_P7_MAX = 4.918
-FAM_P6_MAX = 8.016
-# NOTE ON THE P6 WINDOW: 4.9-8.1 is 3.2 A wide, against P7's 1.4 A. That is a
-# weak demand carrying little information, and it is disclosed rather than
-# tightened, because tightening it below the family's own spread would make it
-# known-wrong for some deposit. Pre-registered expectation: P6 should do LESS
-# than P7 for this reason alone, independent of position.
+FAM_P7CA_MAX = 6.872
+# THE WIDTH PREDICTION IS WITHDRAWN TOO. I had pre-registered "P6 should do less
+# than P7 because its window is wider". That is unsupported by this project's own
+# data: g63_czsym had a 3.6x tighter family range than g63_prior and did NOT beat
+# g63_invariant at either seed (p=0.40 at 202, significantly WORSE at 303,
+# p=0.013). It was also confounded four ways -- different position, atom, partner
+# and width -- so no outcome could have been attributed to width. It functioned
+# as an escape hatch for explaining away a null, which is exactly what a
+# pre-registration must not contain.
+
+# ===================== THE READOUT, REVISED AFTER AUDIT =====================
+# THE ORIGINAL PRIMARY READOUT HAD NO POWER, and that is worse than a wrong
+# prediction. Measured from the free arms already on disk, peptide Ca RMSD:
+#     g63_free_s202  n=10  mean 0.758  sd 0.441  -> min detectable d = 0.553 A
+#     g63_free_s303  n=10  mean 0.997  sd 0.673  -> min detectable d = 0.843 A
+# A GOAL-sized effect (0.728 -> 0.66, i.e. 0.068 A) would need n ~ 364 PER ARM.
+# At n=10 the pepCa null is guaranteed whatever the truth is, so the branch
+# "pepCa null => supports the representation hypothesis" was UNFALSIFIABLE. It
+# was also the identical prediction of a rival this project has already
+# supported -- "the channel has no authority over pepCa", from seven P4 arms.
+# A test whose confirming outcome equals the rival's is not a test.
+#
+# THE DISTRIBUTION IS BIMODAL, NOT NOISY, which is why a mean was the wrong
+# statistic. Per-sample pepCa RMSD:
+#     free_s202  0.385 0.475 0.492 0.503 0.539 0.606 0.646 | 0.837 1.372 1.723
+#     free_s303  0.497 0.502 0.518 0.553 0.618 0.627 0.780 | 1.772 2.014 2.092
+# The bad mode IS the P6/P7 failure: those samples carry P6 Ca error 2.83-4.74 A
+# while the rest carry 0.33-1.03 A. So 13 of 20 free samples ALREADY meet the
+# 0.66 A bar. The deficit is not a uniform error -- it is a ~45% FAILURE RATE on
+# one two-residue stretch, and the model has the right conformer in its
+# distribution over half the time and cannot select it.
+#
+# PRIMARY READOUT: the bad-mode RATE -- the fraction of samples whose P6 or P7
+# Ca error exceeds 1.0 A. Free baseline 9/20, already measured. Pooling both
+# seeds for n=20 per arm, Fisher's exact detects 8/20 -> 0/20 at p=0.0033 and
+# 8/20 -> 2/20 at p=0.065; at n=10 even 4/10 -> 0/10 reaches only p=0.087. So
+# BOTH SEEDS MUST RUN AND BE POOLED.
+# SECONDARY, in order: per-position P6/P7 Ca error (sampling floors 0.11 and
+# 0.19 A from score_response_profile.py), the realized restrained distance, and
+# whole-peptide Ca RMSD LAST.
+#
+# AND A CALIBRATION THAT HAS TO TRAVEL WITH ANY pepCa NUMBER: same-state
+# crystal pairs -- identical peptide, identical phosphorylation, different
+# crystal -- give pepCa RMSD 0.287-0.870 A, mean 0.677. The 0.66 A GOAL bar is
+# INSIDE that envelope. Whole-peptide Ca RMSD at 0.66 A is not a well-posed
+# target; the per-position and per-atom quantities are the defensible ones.
+#
+# THE INERTNESS GATE, stated before the run: the live-vs-sham contrast on the
+# REALIZED restrained distance must be significant in at least one arm. If it is
+# not, the result is reported as "the channel is inert at this site" and NOT as
+# support for the representation hypothesis. score_restraint.py already
+# implements this gate; it was simply never referenced by a pre-registration.
+#
+# STATED PLAINLY: at n=10 per arm this run CAN REFUTE the representation
+# hypothesis and CANNOT SUPPORT it. Only the bad-mode rate at pooled n=20 can
+# support it.
+# ============================================================================
 
 # PRE-REGISTERED PREDICTION, written before these arms ran.
 # `RESULT_it_is_not_insensitive.md` argues the defect is the MODIFIED-RESIDUE
@@ -340,24 +419,24 @@ ARMS = {
     # reason other than the one I have been giving.
     "g63_czsym": [dict(atom1="P", position2=62, atom2="CZ",
                        min_distance=CZSYM_MIN, max_distance=CZSYM_MAX)],
-    # --- the P6/P7 arms: the first restraints off position 4 ---
+    # --- the P7 arms: the first restraints off position 4 ---
     "p7_thr73": [dict(position1=7, atom1="O", position2=73, atom2="CG2",
                       min_distance=P7_MIN, max_distance=P7_MAX)],
     "p7_thr73_sham": [dict(position1=7, atom1="O", position2=73, atom2="CG2",
                            min_distance=P7_MIN + SHAM_SHIFT,
                            max_distance=P7_MAX + SHAM_SHIFT)],
-    "p6_gln155": [dict(position1=6, atom1="CA", position2=155, atom2="OE1",
-                       min_distance=P6_MIN, max_distance=P6_MAX)],
-    "p6_gln155_sham": [dict(position1=6, atom1="CA", position2=155, atom2="OE1",
-                            min_distance=P6_MIN + SHAM_SHIFT,
-                            max_distance=P6_MAX + SHAM_SHIFT)],
-    # both at once. Stacking HURT at P4 (stack6 vs the single pair +0.557/+0.532,
-    # p=8.3e-4/3.2e-5), so this is expected to be no better than the better
-    # single arm; it is here to test whether that rule holds at a new site.
-    "p67_both": [dict(position1=7, atom1="O", position2=73, atom2="CG2",
-                      min_distance=P7_MIN, max_distance=P7_MAX),
-                 dict(position1=6, atom1="CA", position2=155, atom2="OE1",
-                      min_distance=P6_MIN, max_distance=P6_MAX)],
+    # P7 C -- THR73 CA. Chosen over the O--CG2 pair on three measured grounds:
+    # its Zhao-only window equals its all-allele window (so the demand does not
+    # depend on which family you pool), it is 0.88 A wide, and across the 20
+    # free samples its REALIZED distance correlates r=+0.93 with both the P7 Ca
+    # error and the whole-peptide Ca RMSD -- it is the pair that best tracks the
+    # thing we are trying to fix, so it is worth conditioning on AND worth
+    # measuring even if the restraint does nothing.
+    "p7_c_thr73ca": [dict(position1=7, atom1="C", position2=73, atom2="CA",
+                          min_distance=P7CA_MIN, max_distance=P7CA_MAX)],
+    "p7_c_thr73ca_sham": [dict(position1=7, atom1="C", position2=73, atom2="CA",
+                               min_distance=P7CA_MIN + SHAM_SHIFT,
+                               max_distance=P7CA_MAX + SHAM_SHIFT)],
     "g63_czsym_sham": [dict(atom1="P", position2=62, atom2="CZ",
                             min_distance=CZSYM_MIN + SHAM_SHIFT,
                             max_distance=CZSYM_MAX + SHAM_SHIFT)],
@@ -374,6 +453,56 @@ ARMS = {
              min_distance=CHI1_MIN, max_distance=CHI1_MAX)],
 }
 PEP_POS = 4
+
+
+def _measure_pairs():
+    """The two P7 pair distances, measured from the deposits. Not cached, not
+    typed in. Zhao family only -- same allele, same 10-mer."""
+    import glob
+    import numpy as np
+    here = Path(__file__).resolve().parent
+    cands = [Path.home() / "work" / "structures", here.parent / "data"]
+    base = next((c for c in cands if (c / "7dyn.cif").exists()), None)
+    if base is None:
+        raise SystemExit(
+            "self-test cannot measure the windows: no 7dyn.cif under any of %s. "
+            "Refusing to pass on typed-in literals -- that is the defect this "
+            "check exists to remove." % ", ".join(str(c) for c in cands))
+    sys.path.insert(0, str(here))
+    from score_restraint_v2 import read_atoms_cif, aa_residues
+
+    def chains(x):
+        cnt = {k: len(aa_residues(v)) for k, v in x.items()}
+        m = max(cnt, key=cnt.get)
+        return m, [k for k, n in cnt.items() if k != m and 8 <= n <= 12][-1]
+
+    def dist(path, pos, a1, rn2, a2):
+        x = read_atoms_cif(str(path))
+        m, pep = chains(x)
+        nums = sorted(aa_residues(x[pep]))
+        if not 1 <= pos <= len(nums):
+            return None
+        r = x[pep][nums[pos - 1]]
+        if a1 not in r or rn2 not in x[m] or a2 not in x[m][rn2]:
+            return None
+        return float(np.linalg.norm(r[a1] - x[m][rn2][a2]))
+
+    out = {}
+    for tag, a1, a2 in (("p7", "O", "CG2"), ("p7ca", "C", "CA")):
+        vals = {}
+        for code in ("7ciq", "7cir", "7cis", "7dyn"):
+            f = base / (code + ".cif")
+            if f.exists():
+                v = dist(f, 7, a1, 73, a2)
+                if v is not None:
+                    vals[code] = v
+        assert "7dyn" in vals, (tag, sorted(vals))
+        others = [v for k, v in vals.items() if k != "7dyn"]
+        assert len(others) >= 3, (tag, sorted(vals))
+        out[tag + "_7dyn"] = vals["7dyn"]
+        out[tag + "_fam_max"] = max(others)
+        out[tag + "_fam_min"] = min(others)
+    return out
 
 
 def contact(spec: dict) -> dict:
@@ -466,12 +595,19 @@ def main() -> int:
         for k, v in ARMS.items():
             print(f"  {k}")
             for s in v:
+                # DISPLAY BUG, found by audit 2026-12-12: this printed
+                # PEP_POS unconditionally, so every new arm listed as "pep P4"
+                # while its JSON correctly said 7. The one human-readable check
+                # of what is about to be submitted contradicted the thing being
+                # submitted -- in the very commit that removed the hardcoded 4.
+                # Read the position off the spec, exactly as contact() does.
+                _p1 = int(s.get("position1", PEP_POS))
                 # an intra spec has no position2: both atoms sit on the peptide
                 if s.get("intra"):
-                    tgt = f"pep P{PEP_POS} {s['atom2']} (INTRA)"
+                    tgt = f"pep P{_p1} {s['atom2']} (INTRA)"
                 else:
                     tgt = f"MHC {s['position2']} {s['atom2']}"
-                print(f"      pep P{PEP_POS} {s['atom1']} -- {tgt}  "
+                print(f"      pep P{_p1} {s['atom1']} -- {tgt}  "
                       f"min {s['min_distance']} max {s['max_distance']}")
         return 0
     arms = a.arm or list(ARMS)
@@ -574,10 +710,22 @@ def self_test() -> int:
     MEAS_NH1 = (3.334, 6.753)     # what g63_prior was aimed at
     assert CZSYM_MIN <= MEAS_CZ[0] and MEAS_CZ[1] <= CZSYM_MAX, (CZSYM_MIN, CZSYM_MAX)
 
-    # --- P6/P7 arms ---
-    # the window must COVER 7DYN's own value, or the demand is known-wrong
-    assert P7_MIN <= MEAS_P7 <= P7_MAX, (P7_MIN, MEAS_P7, P7_MAX)
-    assert P6_MIN <= MEAS_P6 <= P6_MAX, (P6_MIN, MEAS_P6, P6_MAX)
+    # --- P7 arms ---
+    # RECOMPUTE the four numbers from the deposits instead of comparing typed-in
+    # literals to each other. An audit mutation-tested the previous version and
+    # found that corrupting MEAS_P7, MEAS_P7CA or FAM_P7_MAX did NOT trip any
+    # assertion: "the window covers 7DYN's value" was testing the window against
+    # a NUMBER, not against 7DYN. These four lines are the fix.
+    _meas = _measure_pairs()
+    for _nm, _lit, _got in (("MEAS_P7", MEAS_P7, _meas["p7_7dyn"]),
+                            ("MEAS_P7CA", MEAS_P7CA, _meas["p7ca_7dyn"]),
+                            ("FAM_P7_MAX", FAM_P7_MAX, _meas["p7_fam_max"]),
+                            ("FAM_P7CA_MAX", FAM_P7CA_MAX, _meas["p7ca_fam_max"])):
+        assert abs(_lit - _got) < 0.002, (_nm, _lit, _got)
+    # the window must COVER 7DYN's own MEASURED value, or the demand is
+    # known-wrong for the target before the run starts
+    assert P7_MIN <= _meas["p7_7dyn"] <= P7_MAX, (P7_MIN, _meas, P7_MAX)
+    assert P7CA_MIN <= _meas["p7ca_7dyn"] <= P7CA_MAX, (P7CA_MIN, _meas, P7CA_MAX)
     # position1 must actually reach the peptide position asked for. This is the
     # assertion that would have caught the hardcoded PEP_POS.
     c7 = build(p, "p7_thr73", ARMS["p7_thr73"])[0]["constraint"]["contact"]
@@ -585,8 +733,13 @@ def self_test() -> int:
     assert c7[0]["position1"] == 7, c7[0]
     assert c7[0]["position2"] == 73 and c7[0]["atom1"] == "O", c7[0]
     assert c7[0]["atom2"] == "CG2", c7[0]
-    c6 = build(p, "p6_gln155", ARMS["p6_gln155"])[0]["constraint"]["contact"]
-    assert c6[0]["position1"] == 6 and c6[0]["position2"] == 155, c6[0]
+    c6 = build(p, "p7_c_thr73ca", ARMS["p7_c_thr73ca"])[0]["constraint"]["contact"]
+    assert c6[0]["position1"] == 7 and c6[0]["position2"] == 73, c6[0]
+    # pin the ATOM NAMES too. An audit mutation changed atom1 CA->CB in BOTH the
+    # live arm and its sham and nothing fired, because only live-vs-sham
+    # agreement was checked.
+    assert c6[0]["atom1"] == "C" and c6[0]["atom2"] == "CA", c6[0]
+    assert c7[0]["atom1"] == "O" and c7[0]["atom2"] == "CG2", c7[0]
     # and the default must be unchanged for every pre-existing arm
     cz = build(p, "g63_czsym", ARMS["g63_czsym"])[0]["constraint"]["contact"]
     assert cz[0]["position1"] == PEP_POS == 4, cz[0]
@@ -598,7 +751,7 @@ def self_test() -> int:
     # invented threshold, not a real criterion. The observed maximum is the
     # principled line: above it, no deposit on hand satisfies the demand.
     for live, sham, fam_max in (("p7_thr73", "p7_thr73_sham", FAM_P7_MAX),
-                                ("p6_gln155", "p6_gln155_sham", FAM_P6_MAX)):
+                                ("p7_c_thr73ca", "p7_c_thr73ca_sham", FAM_P7CA_MAX)):
         a = build(p, live, ARMS[live])[0]["constraint"]["contact"][0]
         b = build(p, sham, ARMS[sham])[0]["constraint"]["contact"][0]
         assert abs((b["min_distance"] - a["min_distance"]) - SHAM_SHIFT) < 1e-6
@@ -606,19 +759,12 @@ def self_test() -> int:
         for k in ("position1", "position2", "atom1", "atom2", "entity1", "entity2"):
             assert a[k] == b[k], (k, a[k], b[k])
         assert b["min_distance"] > fam_max, (live, b["min_distance"], fam_max)
-    # the stacked arm must hold exactly the two single arms' pairs, unchanged
-    cb = build(p, "p67_both", ARMS["p67_both"])[0]["constraint"]["contact"]
-    assert len(cb) == 2, cb
-    assert {(c["position1"], c["position2"]) for c in cb} == {(7, 73), (6, 155)}, cb
-    for one in (c7[0], c6[0]):
-        assert any(all(c[k] == one[k] for k in
-                       ("position1", "position2", "atom1", "atom2",
-                        "min_distance", "max_distance")) for c in cb), one
-    print("  P6/P7 arms: windows cover 7DYN (P7 %.3f in %.1f-%.1f, "
-          "P6 %.3f in %.1f-%.1f); position1 reaches 7 and 6; "
-          "pre-existing arms still at 4; shams shifted and unsatisfiable; "
-          "stack == the two singles."
-          % (MEAS_P7, P7_MIN, P7_MAX, MEAS_P6, P6_MIN, P6_MAX))
+    print("  P7 arms: windows cover 7DYN's RECOMPUTED values "
+          "(O-CG2 %.3f in %.1f-%.1f, C-CA %.3f in %.1f-%.1f); "
+          "position1 reaches 7; pre-existing arms still at 4; atom names "
+          "pinned; shams shifted past the family maxima."
+          % (_meas["p7_7dyn"], P7_MIN, P7_MAX,
+             _meas["p7ca_7dyn"], P7CA_MIN, P7CA_MAX))
     assert (MEAS_CZ[1] - MEAS_CZ[0]) < (MEAS_NH1[1] - MEAS_NH1[0]), \
         'CZ is supposed to be the tighter target'
     cz = build(p, "g63_czsym", ARMS["g63_czsym"])[0]["constraint"]["contact"]
