@@ -67,6 +67,25 @@ token-collapse bug. `reports/RESULT_the_defect_is_at_the_modified_bond.md`.
   `scripts/ls6_keyed_s50.slurm` (50 samples, ~15 valid pairs) for anything
   scientific. Always report `--chem-gate` and ungated tables together.
 
+## READ SECOND: the benchmark pools recall and generalisation  (2026-12-13)
+Boltz-1 trains on everything released **before 2021-09-30**. RCSB dates put
+**12 of the 21 records inside that window**, and the split falls exactly along
+peptide family: 3FQ (2009), 4NN/4NO (2014), 5IE (2016) are **training data**;
+7CI/7DYN (2022-03-09) and 7RZ/7S7/7S8 (2022-11-02) are **post-cutoff**.
+
+**The one pair that recovers its displacement, 4nny/4nnx at 50.2%, is a training
+pair — and both families reported as collapsing worst, EPRSPSHSM and RRFSRSPIRR,
+are entirely post-cutoff.** Necessary but not sufficient, which is the careful
+version: 4no0/4no2 is a training pair with the benchmark's largest crystal
+difference (2.54 Å) recovering 3.1%, and 3fqt/3fqu is a training pair at −8.8%.
+So not simply memorisation — but no post-cutoff pair shows state-dependence, and
+on current evidence the two accounts cannot be separated.
+
+**No recovery number may be quoted without the train/post label**
+(`seen_in_training()` prints it in every row). A fix evaluated mainly on
+pre-cutoff records measures recall; the honest test set is the 9 post-cutoff
+records. `reports/RESULT_the_benchmark_pools_recall_and_generalisation.md`.
+
 ## Current work: matched-noise state contrast  (2026-12-13)
 **The confound every paired measurement here has carried is now removed.**
 Upstream draws diffusion noise by POSITION in the RNG stream, so a phospho record
