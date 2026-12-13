@@ -441,8 +441,124 @@ def main():
         else:
             print("  nothing scored for the primary -- no claim made")
         print()
+        direction_report(arm_dir)
     return 0
 
 
 if __name__ == "__main__":
     sys.exit(main())
+
+
+# ---------------------------------------------------------------------------
+# DIRECTION. Saif's correction: similar cross-state and within-state DISTANCES
+# do not establish insensitivity, because two ensembles can share a mean
+# separation while differing in displacement direction or conformer frequency.
+# So measure the direction explicitly.
+#
+# The crystal gives a displacement field over peptide Ca: d_xtal = (phospho
+# truth) - (unphospho truth), in a common frame. For a pair of samples, one from
+# each state, the predicted field is d_pred = (phospho sample) - (unphospho
+# sample). The question is whether d_pred points along d_xtal.
+#
+# Reported per pair:
+#   cos         mean cosine between d_pred and d_xtal over all sample pairs
+#   best        the single most aligned sample pair -- the ensemble question,
+#               i.e. is the right direction present ANYWHERE in the samples
+#   null        the same cosine computed for WITHIN-state sample differences,
+#               which carry no state information and should sit near zero. This
+#               is the control that says whether a given cos is meaningful.
+#   proj        mean projection onto the unit crystal direction, in angstroms,
+#               so a direction that is right but far too small is visible
+#
+# A cos near zero with a best near zero means the direction is absent from the
+# ensemble: that argues for conditioning or generation. A cos near zero with a
+# high best means the direction is present but not selected: that argues for
+# conformer selection. Those are different problems with different fixes, which
+# is the point of measuring it.
+# ---------------------------------------------------------------------------
+
+def direction_report(arm_dir):
+    arm = os.path.basename(arm_dir.rstrip("/"))
+    print(f"=== DIRECTION: {arm} ===")
+    recs, missing, bad = load_arm(arm_dir)
+    if not recs:
+        print("  !! nothing loadable\n")
+        return
+    print("  %-12s %7s %7s %7s %7s %7s %7s  %s"
+          % ("pair", "cos", "best", "null", "bestnul", "proj", "|dxtal|",
+             "reading"))
+    for unp, pho in PAIRS:
+        if unp not in recs or pho not in recs:
+            continue
+        a, b = recs[unp], recs[pho]
+        pa, pb = a.peptide_idx(), b.peptide_idx()
+        if len(pa) != len(pb) or len(pa) < 8:
+            continue
+        ga, gb = a.groove_map(), b.groove_map()
+        shared = sorted(set(ga) & set(gb))
+        if len(shared) < 120:
+            continue
+        ref = b.true[[gb[k] for k in shared]]
+
+        def fit_pred(rec, gmap, k):
+            src = rec.pred[k][[gmap[q] for q in shared]]
+            return kabsch(src, ref)
+
+        # crystal displacement, both truths in the common frame
+        Ta_t = kabsch(a.true[[ga[k] for k in shared]], ref)
+        xt = b.true[pb] - Ta_t(a.true[pa])
+        nx = float(np.linalg.norm(xt))
+        if nx < 1e-6:
+            continue
+        u = xt / nx
+
+        A = [fit_pred(a, ga, i)(a.pred[i][pa]) for i in range(a.n)]
+        B = [fit_pred(b, gb, j)(b.pred[j][pb]) for j in range(b.n)]
+
+        def cosine(d):
+            n = float(np.linalg.norm(d))
+            return float((d * u).sum() / n) if n > 1e-9 else 0.0
+
+        cs, prj = [], []
+        for x in A:
+            for y in B:
+                d = y - x
+                cs.append(cosine(d))
+                prj.append(float((d * u).sum()))
+        # null: within-state differences carry no state information
+        nulls = []
+        for v in (A, B):
+            for i in range(len(v)):
+                for j in range(len(v)):
+                    if i != j:
+                        nulls.append(cosine(v[j] - v[i]))
+        mc, bc = float(np.mean(cs)), float(np.max(cs))
+        mn = float(np.mean(np.abs(nulls)))
+        # MATCHED NULL FOR THE MAXIMUM. bc is a max over ~100 cross-state pairs;
+        # comparing it to a MEAN over within-state pairs is not like for like,
+        # because an order statistic runs high by construction. bn is the max
+        # over the within-state pairs, which carry no state information, so
+        # "the right direction appears in some samples" only means something if
+        # bc exceeds bn.
+        bn = float(np.max(nulls)) if nulls else 0.0
+        # The first version of this rule was broken and said ABSENT for every
+        # pair including one with cos 0.743 against a null of 0.380: cosine is
+        # capped at 1.0, so a threshold of 3 x null = 1.14 is unreachable by
+        # construction. Compare like with like instead -- the mean cosine
+        # against the mean |cosine| of within-state differences, which is the
+        # magnitude an uninformative direction achieves in this space.
+        if mc > 1.5 * mn:
+            read = "direction REPRESENTED"
+        elif bc > bn:
+            read = "in some samples only -> selection"
+        else:
+            read = "ABSENT (best is within its own null)"
+        print("  %-12s %7.3f %7.3f %7.3f %7.3f %7.2f %7.2f  %s"
+              % (f"{unp}/{pho}", mc, bc, mn, bn, float(np.mean(prj)), nx, read))
+    print()
+    print("  cos  = mean cosine of the predicted displacement with the crystal's")
+    print("  best = the most aligned single sample pair (is it there at all?)")
+    print("  null = mean |cosine| of WITHIN-state differences, which carry no")
+    print("         state information -- the scale against which cos is read")
+    print("  proj = mean projection onto the crystal direction, in angstroms")
+    print()
