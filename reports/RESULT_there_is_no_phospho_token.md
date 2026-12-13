@@ -1,0 +1,106 @@
+# The model has no token for a phosphate. A phosphoserine's residue identity is `UNK`.
+
+> **STATUS: PENDING INDEPENDENT CONFIRMATION.** This is a source trace, not a
+> measurement, and the entire diagnosis rests on it, so an auditor is verifying
+> the same path from stock `git show HEAD:` independently. Nothing here goes in
+> front of anyone until that returns. The claim is stated now so it can be
+> checked, not because it is settled.
+
+## The trace
+
+Boltz-1 v1.0.0, `src/boltz/data/const.py`, the protein token vocabulary
+(`tokens`) has **33 entries**: `<pad>`, the gap, the twenty standard amino
+acids, `UNK`, and the nucleic acids. **There is no `SEP`, `TPO` or `PTR`.**
+
+What therefore happens to a phosphoserine, in stock code:
+
+| step | code |
+|---|---|
+| `schema.py`, modifications loop | `seq[idx] = "SEP"` |
+| `parse_polymer` | `if res_corrected not in ref_res:` → **taken** |
+| `parse_ccd_residue` | `type = const.unk_token_ids["PROTEIN"]` |
+
+So the residue-identity channel reports **`UNK` — unknown amino acid**. Every
+modified residue collapses to the same token. All phosphate information must
+arrive through the reference-conformer atom features.
+
+**This is not "the phospho embedding sits close to its parent's".** There is no
+phospho embedding. I had planned an embedding-distance experiment and the source
+answered the question for free, with a stronger result.
+
+## It accounts for the whole behavioural picture
+
+Per-position peptide response, against a within-state sampling floor of 0.093 Å
+(`RESULT_it_is_not_insensitive.md`):
+
+| input change | peptide shift | token it becomes |
+|---|---:|---|
+| `ala6` — **delete** the side chain | 1.736 Å | `ALA`, trained |
+| `asp6` — ordinary acidic substitution | 1.793 Å | `ASP`, trained |
+| `asn6` | 1.864 Å | `ASN`, trained |
+| *reality, 7DYN vs 7CIQ, same sequence* | *1.523 Å* | — |
+| **`sep6` — phosphorylate** | **0.701 Å** | **`UNK`** |
+
+The model is not short of sensitivity at position 6. An ordinary substitution
+moves the peptide **2.5× further than phosphorylation does, and further than
+reality does.** Ordinary substitutions swap one trained token for another;
+phosphorylation swaps a trained token for *unknown*.
+
+It also explains, with no extra assumption:
+
+- **Why mimics fail in the wrong direction.** A mimic installs a *strong, wrong*
+  prior. Every mimic moves the peptide confidently away from the phospho
+  deposit while `sep6` moves weakly toward it.
+- **Why the error is deterministic.** `UNK` plus a fixed reference conformer is
+  the same input every time: Arg62 misplaced 4.80 ± **0.076** Å over 20 samples
+  and two seeds, 0 of 200 samples good.
+- **Why restraints cap at 15–19% of one atom and 0% of peptide Cα**, and why
+  they act on the *content* of a stated distance rather than on whether the
+  model satisfies it. They are injecting a few bits through a side channel
+  against an absent identity, not enforcing a shape.
+- **Why six stacked pairs were significantly worse than one.** More tokens
+  dilute an already marginal signal.
+- **Why ordinary serine is near-perfect** (+0.026 Å, n=64) under the identical
+  no-explicit-water conditions that the withdrawn solvation story could not
+  distinguish.
+
+## The intervention this implies, and it needs no retraining
+
+If the defect is a missing token, spend an existing one: declare the modified
+residue as its **parent** standard amino acid so it takes the standard-residue
+branch and inherits SER's learned backbone prior, while keeping the phosphate
+atoms in its reference conformer. `patches/parent_typing.py` has the full design.
+
+That intervention **was already implemented in this repo and had never been
+run.** Modes `off` (stock) and `prune` (atom channel only) had been executed;
+`treatment` (typed as parent) and `sham` (typed as TRP) had not. Jobs **3674387**
+and **3674388**, five arms each, seed 1212, n=20.
+
+### Pre-registered, before either job finished
+
+1. `treatment` > `prune` on the phospho arms, if identity is the defect.
+2. `sham` should **not** beat `prune`. If TRP typing helps as much as SER
+   typing, then what matters is merely *having* a standard token rather than the
+   right one — a weaker claim, and worth knowing.
+3. The non-phospho arms must be **bit-identical** across all four modes. Already
+   verified identical between `off` and `prune`, twice.
+4. If `treatment` moves **peptide Cα RMSD** — which nothing in this project has
+   moved, including an oracle restraint — that is the first result on the goal
+   metric.
+
+## Limits, stated before the numbers exist
+
+- **Single-sequence mode.** All chem runs log "Found explicit empty MSA …
+  predictions will be suboptimal". All arms equally, so between-arm contrasts
+  hold, but this is a different regime from the restraint work, which verified
+  `N_msa 12424`. Any figure from these runs must say so.
+- **Parent typing is a repair, not a solution.** SER's prior is not a
+  phosphoserine's. It tests whether the missing token is the bottleneck; if it
+  is, the real fix is a trained token per modification, and this is the evidence
+  that would justify that cost.
+- **The patch carries a real hazard**, named in the design doc: bonds and all
+  six constraint families are indexed against the unfiltered CCD atom order
+  before the patch drops OXT and re-sorts, and an index overflow does *not*
+  raise. That remap is the first thing the auditor was told to verify.
+- Boltz-1 v1.0.0 only. Whether later checkpoints or Boltz-2 tokenize
+  modifications differently is **unchecked**, and is the obvious next question.
