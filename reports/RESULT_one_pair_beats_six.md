@@ -125,6 +125,58 @@ content rather than satisfaction — as `g63_invariant` suggested, itself alread
 satisfied to 0.296 Å — this arm should still move the phosphate. If it does
 nothing, then `invariant` worked for a reason other than the one I have given.
 
+## The water CAUSAL story is withdrawn. Saif refuted it, and so did my own test.
+
+I was going to present "61% of the phosphate's contacts are water, and the
+model has no explicit water, therefore the phosphate fails". **Saif's objection
+kills it in one line: water is missing for EVERY residue in EVERY prediction, so
+absence of water cannot explain a failure that is specific to the phosphate.**
+
+The specificity is in my own data:
+
+| | model error |
+|---|---|
+| ordinary SER chi1 (n=64) | **+0.026 Å** — essentially perfect |
+| ordinary THR chi1 (n=81) | **+0.011 Å** |
+| ordinary 9-mer peptides | median Cα **0.728 Å** |
+| **phospho-SER at P4** | **2.874 Å** |
+
+Every one of those was predicted with no explicit water. Only the phosphate
+breaks. A cause that is present everywhere cannot explain an effect that is
+present in one place.
+
+### And my pre-registered test failed too
+
+The water-compensation story predicts the model should **over-pack** the
+phosphate against protein, substituting protein contacts for the missing water
+cage. Pre-registered as: predicted min-distance SHORTER than crystal, MORE
+contacts. `scripts/score_water_substitution.py`:
+
+| | min to protein polar | contacts < 3.6 Å |
+|---|---:|---:|
+| **crystal 7DYN** | **2.698** | **5** |
+| `g63_free_s202` (n=10) | 3.038 ± 0.324 | **2.0 ± 0.9** |
+| `g63_free_s303` (n=10) | 2.929 ± 0.357 | **1.9 ± 1.7** |
+| `g63_invariant` | 2.829 ± 0.124 | 2.8 ± 0.6 |
+| `g63_tri_v2` (oracle) | 2.230 ± 0.362 | 5.2 ± 1.9 |
+
+**Refuted.** The model places the phosphate *farther* from protein with *fewer
+than half* the crystal's contacts. It does not substitute — it leaves the group
+**under-coordinated**, parked where it touches almost nothing.
+
+### What the evidence actually supports
+
+Not solvation. **Scarcity.** Ordinary serine is everywhere in training and the
+model places it perfectly; phospho-serine is rare (7 of 99 validation records)
+and the model has no learned preference for where it goes. So it falls back on a
+bland default — which is exactly why the error is *deterministic* (Arg62
+guanidinium 4.80 ± **0.076** Å over 20 samples, two seeds) and why 0 of 200
+samples are good: there is no distribution to sample from, just one default.
+
+The 61% water census stays as a **fact about the molecule** and a reason the
+phosphate is hard to learn implicitly. It is **not** the cause of the failure,
+and it will not be presented as one.
+
 ## Honest limits
 
 - Six pairs at one spacing is a single point on a curve. I have not tested two,
