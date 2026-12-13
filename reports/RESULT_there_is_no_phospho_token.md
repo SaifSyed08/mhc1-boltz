@@ -104,3 +104,66 @@ and **3674388**, five arms each, seed 1212, n=20.
   raise. That remap is the first thing the auditor was told to verify.
 - Boltz-1 v1.0.0 only. Whether later checkpoints or Boltz-2 tokenize
   modifications differently is **unchecked**, and is the obvious next question.
+
+---
+
+## UPSTREAM HAS NOT FIXED THIS. Boltz-2.2.0, the latest release, does the same thing.
+
+My own standing rule says to check whether upstream already fixed a thing before
+patching it. I had not. Downloaded `boltz==2.2.0` source (latest is 2.2.1) and
+traced the same path:
+
+**The vocabulary is unchanged.** `const.py` builds `tokens` from
+`canonical_tokens`, which is the **twenty standard amino acids plus `UNK`** —
+33 tokens in all, exactly as in v1.0.0. **No `SEP`, `TPO` or `PTR`.**
+
+**The parse path is unchanged**, in `parse/schema.py`:
+
+| v1.0.0 | v2.2.0 | |
+|---|---|---|
+| modifications loop | `seq[idx] = code` | line 1167 |
+| `parse_polymer` | `if res_corrected not in ref_res:` | line 844 |
+| `parse_ccd_residue` | `type = unk_prot_id` | lines 775, 778 |
+
+**Two major versions later, a phosphoserine's residue identity is still `UNK`.**
+This is not an artifact of our vendored checkout. It is how the current release
+works.
+
+### That answers the "try Boltz-2" track for free
+
+Boltz-2 would not have fixed this, so there was no run to spend. The question
+of whether a *newer model family* tokenizes modifications differently is still
+open, but within Boltz it is settled.
+
+### A stronger claim I was tempted by, and which the source does NOT support
+
+`SEP` and `TPO` appear in v2's `const.ligand_exclusion`, alongside PEG
+fragments, sulfate, phosphate ion, polyamines and buffer components — the
+company of crystallization additives. `filter/static/ligand.py` uses that list
+to drop chains, which looked like evidence that phospho structures were filtered
+out of training.
+
+**It is not.** The filter's first line is
+
+```python
+if chain["mol_type"] != const.chain_type_ids["NONPOLYMER"]:
+    continue
+```
+
+so it only ever touches standalone **ligand** chains. A `SEP` inside a peptide
+polymer is untouched. Phosphopeptides are **not** excluded from training by this
+filter, and I am not claiming they are. (`PTR` is not even in the list.)
+
+What survives is weaker and still worth one sentence: the only place the
+codebase names these residues at all is a list of excludable additives, and
+nowhere does it give them an identity.
+
+### Why this makes the finding worth presenting
+
+The defect is not a bug in one checkout, not specific to this peptide family,
+and not specific to phosphorylation: **every modified residue in Boltz collapses
+to a single `UNK` token.** Phosphoserine, phosphothreonine, phosphotyrosine,
+methylated lysine, acetylated lysine — all the same token, distinguished only by
+reference-conformer atoms. That is a general statement about how these models
+consume post-translational modifications, which is the generalizable result the
+project was asked for, and it holds in the current release.
