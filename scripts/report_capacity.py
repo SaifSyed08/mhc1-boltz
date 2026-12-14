@@ -70,13 +70,16 @@ def main() -> int:
 
     print("CAPACITY TEST -- PROXY RATIO FROM A SINGLE DENOISED STEP, NOT A SAMPLED ENSEMBLE")
     print(f"end-state values are means over the last {a.window} steps\n")
-    print("%-10s%-34s%6s%9s%9s%9s%9s%11s%11s" %
+    # Widths must match the data rows below exactly. A header that is one character narrow
+    # runs two labels together ("ratio_0ratio_end") and invites reading the wrong column --
+    # which is how `proj` got compared against a bar meant for `recovered` earlier today.
+    print("%-10s%-34s%6s%10s%10s%9s%9s%11s%11s" %
           ("arm", "run", "steps", "ratio_0", "ratio_end", "cos_0", "cos_end",
            "loss_0", "loss_end"))
     zs = next((r for r in rows if r["arm"] == "zeroshot"), None)
     for r in rows:
         f = lambda v, p=3: ("%.*f" % (p, v)) if v is not None else "--"
-        print("%-10s%-34s%6d%9s%9s%9s%9s%11s%11s" %
+        print("%-10s%-34s%6d%10s%10s%9s%9s%11s%11s" %
               (r["arm"], r["name"], r["n"], f(r["r0"]), f(r["r1"]), f(r["c0"]), f(r["c1"]),
                f(r["loss0"], 4), f(r["loss1"], 4)))
 
