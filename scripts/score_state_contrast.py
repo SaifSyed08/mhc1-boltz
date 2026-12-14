@@ -33,7 +33,17 @@ difference and once produced a 48 A "peptide change"):
     rms_xtal    = sqrt(mean_i |d_xtal_i|^2)        == the deposits' own pepCA change
     u           = d_xtal / ||d_xtal||_2            (unit, over R^(3n))
     proj[k]     = <d_pred[k], u> / sqrt(n)         (A, RMS-normalised)
-    recovered   = mean_k proj[k] / rms_xtal        (1.0 would be the crystal exactly)
+    recovered   = mean_k proj[k] / rms_xtal        (a REGRESSION COEFFICIENT, not a distance)
+
+    WHAT `recovered` DOES NOT MEAN. dp == d_xtal gives recovered == 1.000, but the
+    converse is FALSE: recovered == 1.000 says only that dp's component ALONG
+    d_xtal matches, and says nothing about dp's component orthogonal to it, which
+    is unbounded. A prediction can score recovered == 1.0 and sit arbitrarily far
+    from crystal B. Measured on the real arms, the orthogonal component is where
+    most of the displacement error lives, and on 7ciq/7cir the guided full-vector
+    error is WORSE than predicting no motion at all -- 2.29-2.63 A against 1.843 A
+    (RESULT_displacement_vector_error.md). Never quote `recovered` as structural
+    accuracy; quote the full-vector RMSE beside it.
 
 A PROJECTION, never a cosine: `reports/LIVE.md` records that the cosine is
 scale-free, so buying n shrinks its noise magnitude but not its direction, and
@@ -350,7 +360,13 @@ def report(arm: str, results: list[PairResult]) -> None:
     print("               shared truth groove (one common frame, never its own truth)")
     print("  proj       : <peptide(B,k) - peptide(A,k), u> / sqrt(n_CA),  u = d_xtal/|d_xtal|")
     print("               units A, RMS-normalised so it is comparable to rms_xtal")
-    print("  recovered  : mean(proj) / rms_xtal.  1.0 = the crystal displacement exactly,")
+    print("  recovered  : mean(proj) / rms_xtal -- a regression coefficient on u, NOT a")
+    print("               distance. recovered=1.0 does NOT imply the displacement was")
+    print("               recovered: it constrains only the component ALONG u and leaves")
+    print("               the orthogonal component free. See RESULT_displacement_vector_error.md,")
+    print("               where 7ciq/7cir scores 8-18% recovery while its full-vector error is")
+    print("               WORSE than predicting no motion. Quote full-vector RMSE beside it.")
+    print("  (former text) 1.0 = the crystal displacement exactly,")
     print("               0.0 = no motion, negative = motion AWAY from the phospho crystal")
     print("  vs with    : mean(proj) / SD(within).  The state effect in units of how far")
     print("               the SAME state's ensemble wanders along the same direction.")

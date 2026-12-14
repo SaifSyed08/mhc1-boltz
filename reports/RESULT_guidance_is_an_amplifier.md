@@ -1,3 +1,12 @@
+> **CORRECTED 2026-12-14.** (1) At w=2 the update is D_B + 2(D_B - D_A) = 3D_B - 2D_A, so a
+> factor of 3 on the difference vector is the ALGEBRAIC expectation of the formula. The measured
+> 2.26-3.02x is consistent with 3 (bootstrap CIs all contain it) and is therefore NOT evidence of
+> emergent amplification. Only 4nny/4nnx differs significantly, being attenuated.
+> (2) Amplification does NOT explain the mechanism: after the best per-sample scalar fit, 57-70%
+> of the guided difference vector's norm is residual for the post-cutoff pairs (30% for 4nnx).
+> (3) The gain it measures is a projection onto one axis; on the FULL vector guidance is worse
+> than predicting no motion for 7ciq/7cir. See RESULT_displacement_vector_error.md.
+
 # Corrected: guidance AMPLIFIES the signed projection the model already has
 Supersedes the test in RESULT_does_conditioning_signal_predict_gain.md, which measured the wrong
 quantity. Re-analysis of existing arms; no new compute; configuration frozen.

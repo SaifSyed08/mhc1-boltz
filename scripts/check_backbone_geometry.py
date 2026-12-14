@@ -118,10 +118,13 @@ def main():
         return
     ids = sys.argv[1].split(",")
     print(f"{'arm':<12}{'samples':>8}{'omega<150':>11}{'angles':>8}{'CA-CA':>8}{'clash':>8}{'any':>7}")
+    rc = 0
     for arm in sys.argv[2:]:
         n = 0
+        unreadable = 0
         c = dict(omega=0, angle=0, caca=0, clash=0, any=0)
         for rid in ids:
+            got = 0
             for k in range(50):
                 try:
                     st = read_dump(rid, arm, k)
@@ -129,11 +132,27 @@ def main():
                     continue
                 f = flags(st)
                 n += 1
+                got += 1
                 for key in ("omega", "angle", "caca", "clash"):
                     c[key] += f[key] > 0
                 c["any"] += any(f.values())
-        print(f"{Path(arm).name:<12}{n:>8}" + "".join(f"{c[k] / max(n, 1):>{w}.0%}" for k, w in (("omega", 11), ("angle", 8), ("caca", 8), ("clash", 8), ("any", 7))))
+            # FAIL CLOSED. A record that produced nothing used to contribute nothing,
+            # so a missing or unreadable arm printed a row of flawless zeros and exited
+            # 0 -- the single worst failure mode in this directory, because this is the
+            # check the slurm scripts label INDEPENDENT. An absent subject is now an
+            # error, not a clean bill of health.
+            if got == 0:
+                print(f"!! {arm}: record {rid} produced no readable sample", file=sys.stderr)
+                unreadable += 1
+                rc = 1
+        if n == 0:
+            print(f"!! {arm}: NO readable samples at all; refusing to report a rate",
+                  file=sys.stderr)
+            rc = 1
+        print(f"{Path(arm).name:<12}{n:>8}" + "".join(f"{c[k] / max(n, 1):>{w}.0%}" for k, w in (("omega", 11), ("angle", 8), ("caca", 8), ("clash", 8), ("any", 7)))
+              + (f"   !! {unreadable} record(s) unreadable" if unreadable else ""))
+    return rc
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main() or 0)
