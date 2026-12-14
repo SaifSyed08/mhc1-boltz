@@ -220,6 +220,85 @@ def _ok(fn):
         return False
 
 
+
+class StubBoltz(torch.nn.Module):
+    """Mimics only the surface attach_phospho_conditioning touches."""
+
+    def __init__(self, s_dim=8, z_dim=4, n_tok=3):
+        super().__init__()
+        self.n_tok = n_tok
+        self.input_embedder = torch.nn.Identity()
+        self.rel_pos = torch.nn.Identity()
+        self.s_init = torch.nn.Linear(s_dim, s_dim)
+        self.trunk = torch.nn.Linear(s_dim, s_dim)   # stands in for the rest of the model
+
+    def forward(self, feats, s, z):
+        s2 = self.input_embedder(s)
+        z2 = self.rel_pos(z)
+        return s2, z2
+
+
+def test_attach():
+    print("\nATTACHING THE MASK TO A LIVE MODEL")
+    failed_before = len(FAILED)
+    s_dim, z_dim, n_tok = 8, 4, 3
+    m = StubBoltz(s_dim, z_dim, n_tok)
+
+    # The stub's Identity modules receive the TENSOR, not feats, so the mask function is
+    # given directly here. On the real model the hook reads feats from inputs[0].
+    mask = torch.tensor([[0.0, 1.0, 0.0]])
+    before = {n for n, _ in m.named_parameters()}
+    n_before = sum(p.numel() for p in m.parameters())
+
+    cond = PM.attach_phospho_conditioning(m, s_dim=s_dim, z_dim=z_dim,
+                                          mask_fn=lambda _inp: mask)
+    after = {n for n, _ in m.named_parameters()}
+    n_after = sum(p.numel() for p in m.parameters())
+
+    check("T1 the conditioning's parameters are REGISTERED on the model",
+          n_after > n_before and any(n.startswith("phospho_conditioning") for n in after),
+          f"{n_before} -> {n_after} parameters")
+    check("T2 no pre-existing parameter was dropped from the module tree",
+          before <= after, f"missing: {sorted(before - after)}")
+    check("T3 the original submodules are still modules, not plain functions",
+          isinstance(m.input_embedder, torch.nn.Module)
+          and isinstance(m.rel_pos, torch.nn.Module))
+
+    s = torch.randn(1, n_tok, s_dim)
+    z = torch.randn(1, n_tok, n_tok, z_dim)
+    s2, z2 = m(None, s, z)
+    check("T4 the attached model is BIT-IDENTICAL at initialisation",
+          torch.equal(s2, s) and torch.equal(z2, z),
+          f"max|ds|={float((s2 - s).abs().max()):.3e} max|dz|={float((z2 - z).abs().max()):.3e}")
+
+    # Once a weight moves, the hooks must actually change the output -- otherwise T4 passes
+    # for the trivial reason that the hooks do nothing at all.
+    with torch.no_grad():
+        cond.w_s.weight.fill_(0.5)
+        cond.w_zi.weight.fill_(0.25)
+    s3, z3 = m(None, s, z)
+    check("T5 a non-zero weight DOES change the output (the hooks are live)",
+          not torch.equal(s3, s) and not torch.equal(z3, z))
+    check("T6 only the MASKED token's single representation moved",
+          torch.equal(s3[0, 0], s[0, 0]) and torch.equal(s3[0, 2], s[0, 2])
+          and not torch.equal(s3[0, 1], s[0, 1]),
+          "rows 0 and 2 are unmasked and must be untouched")
+    check("T7 the pair term moved the masked token's ROW",
+          not torch.equal(z3[0, 1, 0], z[0, 1, 0]))
+
+    # Gradient must reach both the new layers and the pre-existing ones.
+    with torch.no_grad():
+        cond.w_s.weight.zero_(); cond.w_zi.weight.zero_()
+    m.zero_grad(set_to_none=True)
+    s4, z4 = m(None, s, z)
+    (m.s_init(s4).sum() + z4.sum()).backward()
+    check("T8 gradient reaches the NEW mask layers",
+          cond.w_s.weight.grad is not None and float(cond.w_s.weight.grad.abs().max()) > 0)
+    check("T9 gradient still reaches a PRE-EXISTING parameter",
+          m.s_init.weight.grad is not None and float(m.s_init.weight.grad.abs().max()) > 0,
+          "attribute replacement would have broken this while everything still ran")
+    return len(FAILED) == failed_before
+
 if __name__ == "__main__":
     rc = 0
     for one_hot in (True, False):
@@ -228,4 +307,13 @@ if __name__ == "__main__":
               f"{'ONE-HOT (B,N,4,64) -- the real one' if one_hot else 'INTEGER (B,N,4)'}")
         FAILED.clear()
         rc |= main()
+    # Attachment does not depend on the character layout, so it runs once.
+    FAILED.clear()
+    test_attach()
+    if FAILED:
+        print(f"FAILED: {len(FAILED)} -> {FAILED}")
+        rc |= 1
+    else:
+        print("the mask attaches without dropping any parameter, is inert at init, "
+              "and gradient reaches old and new layers alike")
     raise SystemExit(rc)
