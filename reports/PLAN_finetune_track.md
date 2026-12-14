@@ -191,3 +191,85 @@ Consequences, which change the plan:
 3. These are kinases and a GTPase: a **different physical regime** from a nonamer in a
    groove. Transfer to MHC is an assumption this design cannot validate except on the
    MHC post-cutoff pairs themselves.
+
+---
+
+# Addendum 2026-12-14: the capacity test comes first, and what measurement it moves
+
+Written after the guidance track reached its conclusion. Two things changed the design.
+
+## A. The defect now has a number, so the objective has a target
+`RESULT_the_model_underproduces_the_differential.md`: the ratio |D_A - D_B| / |xa - xb| is
+
+| pair | ratio | cos(D_A-D_B, xa-xb) |
+|---|---|---|
+| 7ciq/7dyn | **0.13-0.16** | 0.51-0.64 |
+| 7ciq/7cir | **0.27-0.32** | 0.09-0.25 |
+| 4nny/4nnx (TRAIN) | 0.56-0.59 | **0.92** |
+| 3fqt/3fqu (TRAIN) | to measure | to measure |
+| controls | 0.80-0.96 | negative, but \|d_xtal\| ~ 0 |
+
+**The model produces nearly the whole differential where the truth is ~0 and a seventh of it where
+the truth is 2.3 A.** `L_diff` targets exactly this quantity, so the fine-tune now has a primary
+endpoint that is not "lDDT went up": the ratio and the cosine, per pair, against held-out crystals.
+Contrast guidance could only scale the differential; it could not fix its DIRECTION, which is why it
+failed (cos 0.09-0.25 on 7cir). A paired loss can fix both because it has the paired crystals as
+supervision.
+
+## B. Before generalisation, a CAPACITY test: can the loss fit ONE family at all?
+A fine-tune that cannot overfit a single family will not generalise, and finding that out costs one
+short job instead of a dataset build. This runs FIRST.
+
+**Family: 4nny/4nnx, with 3fqt/3fqu as a second independent replicate.** Both are pre-cutoff, i.e.
+already in Boltz-1's pretraining, so training on them creates NO new leakage -- the model has seen
+them either way. **The post-cutoff pairs (7ciq/7cir, 7ciq/7dyn, 7rzd/7rzj, 7s8f/7s8a, 7s7e/7s7f)
+must not appear in any capacity arm**; deliberately overfitting a pair destroys it as a test pair
+permanently, and those five are the only post-cutoff evidence the project has.
+
+### Arms (identical checkpoint, data, step count, schedule; >= 2 seeds each)
+| arm | loss | question it answers |
+|---|---|---|
+| zero-shot | - | the baseline ratio (0.56-0.59 for 4nnx) |
+| **A. ordinary FT** | structure loss on both members | does plain fine-tuning fix the differential by itself? |
+| **C. differential only** | `L_diff` only | can the paired loss fit the differential at all? |
+| **D. both** | structure + `L_diff` | does it need the structure loss to stay physical? |
+| **E. sham-pair** | `L_diff` with the partner swapped for an unrelated record | is any gain specific to the real pairing? |
+
+**Arm A is the control Saif asked for and it is the one that can kill the whole idea.** If ordinary
+fine-tuning on the same single family moves the ratio from 0.56 to ~1.0, then `L_diff` is
+unnecessary machinery and the differential was never the bottleneck -- just undertrained weights.
+
+### Pre-registered readings
+* **A ~ C ~ D all reach ratio ~1.0** -> the differential is not a distinct capability; drop `L_diff`,
+  pursue ordinary fine-tuning, and say so plainly.
+* **C and D reach it, A does not** -> the paired loss is doing real work; proceed to generalisation.
+* **None reach it** -> the architecture cannot represent a 1.7 A state-dependent rearrangement for
+  this input; stop the track and report that, which is a publishable negative given how much of the
+  field assumes conditioning is sufficient.
+* **E matches C** -> the gain is from extra gradient steps on these coordinates, not from pairing.
+  This is the arm that catches the failure mode the sham control caught for parent typing.
+
+### Endpoints, fixed now
+1. **Primary: the differential ratio and cosine** on the trained family, and on a held-out
+   *conformation* of it where one exists.
+2. Per-state peptide-CA RMSD to each crystal -- must not degrade by more than 0.10 A.
+3. Full displacement-vector RMSE against the zero-motion baseline
+   (`scripts/analysis/displacement_vector_error.py`) -- the metric that exposed the guidance result,
+   applied from the start this time rather than after publication.
+4. Chemical validity and chi1 staggered-well occupancy, as training-time monitors.
+5. **The null value of every criterion, computed on the zero-shot arm, printed in the same table.**
+   Required by the rule added after the specificity criterion turned out to be passed better by
+   doing nothing (RETRACTION_geometry_and_specificity_evidence.md).
+
+### Why this is cheap
+One pair, two members, a few hundred steps, no MSA build (both records' features are already cached
+in `$WORK/ct_feats`), no dataset construction, no cluster splitting. The entire capacity question is
+answerable before any of section 7's data work begins.
+
+## C. Order of work, replacing section 7's ordering
+1. Implement `phospho_mask` + three zero-init layers, with the step-0 bit-identity test and the
+   mask-ignored / wrong-residue mutants. **No GPU.**
+2. Implement `L_diff` with a unit test on synthetic coordinates where the correct gradient is known
+   analytically, plus the shared-atom and groove-frame alignment it depends on.
+3. **The capacity test above.** One short job.
+4. Only if it passes: section 7's data work, leave-protein-out splits, generalisation.
