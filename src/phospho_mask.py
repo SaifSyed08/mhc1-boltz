@@ -33,8 +33,17 @@ PHOSPHO_RESIDUES = frozenset({"SEP", "TPO", "PTR", "OSE", "E7P"})  # for referen
 
 
 def atom_names(feats) -> list[list[str]]:
-    """Per-batch list of atom names, decoded from ref_atom_name_chars (ord(c) - 32)."""
+    """Per-batch list of atom names decoded from ref_atom_name_chars.
+
+    Boltz stores this ONE-HOT, shape (B, N_atoms, 4, 64), where the last axis indexes
+    ord(c) - 32. An earlier version of this function assumed an integer encoding of shape
+    (B, N_atoms, 4); it passed every synthetic test and raised TypeError on the first real
+    feature file. Both layouts are accepted now, and tests/test_phospho_mask.py exercises
+    the one-hot path explicitly -- the synthetic fixture alone was testing a fiction.
+    """
     chars = feats["ref_atom_name_chars"]
+    if chars.dim() == 4:                      # (B, N, 4, 64) one-hot -> (B, N, 4) indices
+        chars = chars.argmax(dim=-1)
     if chars.dtype.is_floating_point:
         chars = chars.round().long()
     out = []

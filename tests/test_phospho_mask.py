@@ -1,0 +1,231 @@
+#!/usr/bin/env python3
+"""Properties, refusals and mutants for src/phospho_mask.py.
+
+The mutants matter more than the properties here. This project has twice shipped a check
+that could not fail (the C-N validity gate, the backbone-geometry flags), so every test
+below is paired with a deliberately broken implementation that it must catch. A test that
+passes on the mutant is deleted, not weakened.
+"""
+from __future__ import annotations
+
+import sys
+import traceback
+
+import torch
+
+sys.path.insert(0, "src")
+import phospho_mask as PM  # noqa: E402
+
+FAILED = []
+
+
+def check(name, cond, detail=""):
+    print(f"  {'ok  ' if cond else 'FAIL'}  {name}" + (f"   {detail}" if detail else ""))
+    if not cond:
+        FAILED.append(name)
+
+
+ONE_HOT = [True]   # flipped by the test driver to exercise BOTH layouts
+
+
+def names_to_chars(names, width=4):
+    """Encode atom names the way Boltz really does.
+
+    Boltz stores ref_atom_name_chars ONE-HOT, (B, N, 4, 64), last axis = ord(c) - 32.
+    The first version of this fixture used a bare integer encoding, (B, N, 4); every test
+    passed and the module raised TypeError on the first real feature file. The default
+    here is now the REAL layout, and the integer layout is exercised as a second pass.
+    """
+    idx = torch.zeros(1, len(names), width, dtype=torch.long)
+    for i, nm in enumerate(names):
+        s = nm.ljust(width)[:width]
+        for j, c in enumerate(s):
+            idx[0, i, j] = ord(c) - 32
+    if not ONE_HOT[0]:
+        return idx
+    oh = torch.zeros(1, len(names), width, 64, dtype=torch.long)
+    oh.scatter_(-1, idx.unsqueeze(-1), 1)
+    return oh
+
+
+def make_feats(residues, n_tok=None):
+    """residues: list of (asym, resi, [atom names]). One token per residue."""
+    names, asym_a, resi_a, tok_a = [], [], [], []
+    for t, (asym, resi, atoms) in enumerate(residues):
+        for nm in atoms:
+            names.append(nm)
+            asym_a.append(asym)
+            resi_a.append(resi)
+            tok_a.append(t)
+    n_tok = n_tok or len(residues)
+    n_at = len(names)
+    tok = torch.tensor(tok_a).unsqueeze(0)
+    return {
+        "ref_atom_name_chars": names_to_chars(names),
+        "atom_pad_mask": torch.ones(1, n_at, dtype=torch.bool),
+        "atom_to_token": tok,
+        "asym_id": torch.tensor([[residues[t][0] for t in range(n_tok)]]),
+        "residue_index": torch.tensor([[residues[t][1] for t in range(n_tok)]]),
+        "token_pad_mask": torch.ones(1, n_tok, dtype=torch.bool),
+    }, n_at
+
+
+SER = ["N", "CA", "C", "O", "CB", "OG"]
+SEP = ["N", "CA", "C", "O", "CB", "OG", "P", "O1P", "O2P", "O3P"]
+SEP_ALT = ["N", "CA", "C", "O", "CB", "OG", "P", "OP1", "OP2", "OP3"]
+ALA = ["N", "CA", "C", "O", "CB"]
+
+
+def main():
+    print("PROPERTIES")
+    f, n = make_feats([(0, 1, ALA), (0, 2, SEP), (0, 3, ALA)])
+    am = PM.atom_phospho_mask(f)
+    check("P1 a SEP residue is flagged on every one of its atoms",
+          bool((am[0, 5:15] == 1).all()), f"sum={float(am.sum())}")
+    check("P2 neighbouring residues are untouched",
+          float(am[0, :5].sum()) == 0.0 and float(am[0, 15:].sum()) == 0.0)
+    check("P3 exactly the SEP atoms are flagged",
+          float(am.sum()) == len(SEP))
+
+    f2, _ = make_feats([(0, 1, ALA), (0, 2, SER), (0, 3, ALA)])
+    check("P4 an UNMODIFIED serine is NOT flagged",
+          float(PM.atom_phospho_mask(f2).sum()) == 0.0)
+
+    f3, _ = make_feats([(0, 1, SEP_ALT)])
+    check("P5 the OP1/OP2/OP3 spelling is recognised too",
+          float(PM.atom_phospho_mask(f3).sum()) == len(SEP_ALT))
+
+    # A lone P with no terminal oxygen, and a lone O1P with no P: neither is a phosphosite.
+    f4, _ = make_feats([(0, 1, ["N", "CA", "C", "O", "P"])])
+    check("P6 an atom named P with NO terminal phosphate oxygen is not a phosphosite",
+          float(PM.atom_phospho_mask(f4).sum()) == 0.0)
+    f5, _ = make_feats([(0, 1, ["N", "CA", "C", "O", "O1P"])])
+    check("P7 a terminal phosphate oxygen with NO P is not a phosphosite",
+          float(PM.atom_phospho_mask(f5).sum()) == 0.0)
+
+    # Two chains with the SAME residue_index: identity must be (asym, resi), not resi alone.
+    f6, _ = make_feats([(0, 4, SEP), (1, 4, SER)])
+    am6 = PM.atom_phospho_mask(f6)
+    check("P8 residue identity is (asym_id, residue_index), not residue_index alone",
+          float(am6[0, :len(SEP)].sum()) == len(SEP) and float(am6[0, len(SEP):].sum()) == 0.0)
+
+    # Padding must never be read.
+    f7, n7 = make_feats([(0, 1, SEP)])
+    f7["atom_pad_mask"][0, -3:] = False
+    check("P9 padded atoms are excluded from the mask",
+          float(PM.atom_phospho_mask(f7)[0, -3:].sum()) == 0.0)
+
+    tm = PM.token_phospho_mask(f)
+    check("P10 the token mask marks exactly the modified residue's token",
+          tm.tolist() == [[0.0, 1.0, 0.0]], f"{tm.tolist()}")
+
+    # Atom-tokenised residue: every atom its own token.
+    res = [(0, 1, [a]) for a in SEP]
+    f8, _ = make_feats(res)
+    tm8 = PM.token_phospho_mask(f8)
+    check("P11 an atom-tokenised modified residue marks ALL of its tokens",
+          float(tm8.sum()) == len(SEP), f"sum={float(tm8.sum())}")
+
+    print("\nINERTNESS AT INITIALISATION")
+    mod = PM.PhosphoConditioning(8, 4)
+    s = torch.randn(1, 3, 8); z = torch.randn(1, 3, 3, 4)
+    s2, z2 = mod(s, z, tm)
+    check("I1 forward() is bit-identical at init",
+          bool(torch.equal(s2, s)) and bool(torch.equal(z2, z)))
+    check("I2 assert_inert passes at init", _ok(lambda: mod.assert_inert(s, z, tm)))
+    check("I3 every injected weight is exactly zero",
+          all(float(l.weight.abs().max()) == 0.0 for l in (mod.w_s, mod.w_zi, mod.w_zj)))
+    modp = PM.PhosphoConditioning(8, 4, pair_product=True)
+    check("I4 the pair-product ablation is also inert at init",
+          _ok(lambda: modp.assert_inert(s, z, tm)))
+    # Once trained away from zero it must STOP being inert, or the test proves nothing.
+    with torch.no_grad():
+        mod.w_s.weight.fill_(0.1)
+    check("I5 assert_inert FAILS once a weight is non-zero (the test has teeth)",
+          not _ok(lambda: mod.assert_inert(s, z, tm)))
+
+    print("\nGRADIENT REACHES THE MASK PATHWAY")
+    mod2 = PM.PhosphoConditioning(8, 4)
+    s = torch.randn(1, 3, 8); z = torch.randn(1, 3, 3, 4)
+    s2, z2 = mod2(s, z, tm)
+    (s2.sum() + z2.sum()).backward()
+    check("G1 w_s receives a non-zero gradient despite the zero init",
+          float(mod2.w_s.weight.grad.abs().max()) > 0)
+    check("G2 the gradient equals the number of flagged tokens",
+          abs(float(mod2.w_s.weight.grad.sum()) - 8 * float(tm.sum())) < 1e-5,
+          f"{float(mod2.w_s.weight.grad.sum())}")
+
+    print("\nMUTANTS -- each must be CAUGHT")
+    orig = PM.PHOSPHATE_O
+    try:
+        PM.PHOSPHATE_O = frozenset()          # M1: forget the oxygens, accept bare P
+        caught = float(PM.atom_phospho_mask(f).sum()) == 0.0
+        check("M1 dropping the oxygen requirement is caught (SEP stops matching)", caught)
+    finally:
+        PM.PHOSPHATE_O = orig
+
+    f9, _ = make_feats([(0, 1, ALA), (0, 2, SEP), (0, 3, ALA)])
+    f9["asym_id"] = torch.zeros_like(f9["asym_id"])
+    f9["residue_index"] = torch.zeros_like(f9["residue_index"])   # M2: identity collapses
+    check("M2 collapsing residue identity is caught (the whole chain gets flagged)",
+          float(PM.atom_phospho_mask(f9).sum()) > len(SEP))
+
+    f10, _ = make_feats([(0, 1, SEP)])
+    # M3: shift every character by one in the ALPHABET, which is a different axis in the
+    # two layouts -- rolling dims=-1 on the integer layout merely permutes characters
+    # within the 4-wide name, and strip() undoes it, so the mutant would not mutate.
+    c10 = f10["ref_atom_name_chars"]
+    f10["ref_atom_name_chars"] = c10.roll(1, dims=-1) if c10.dim() == 4 else c10 + 1
+    check("M3 a shifted name encoding is caught (no residue matches)",
+          float(PM.atom_phospho_mask(f10).sum()) == 0.0)
+
+    f11, _ = make_feats([(0, 1, SEP)])                             # M6: one-hot read as int
+    bad = dict(f11)
+    bad["ref_atom_name_chars"] = f11["ref_atom_name_chars"].argmax(-1) if ONE_HOT[0] else f11["ref_atom_name_chars"]
+    check("M6 the integer layout still decodes (both layouts supported)",
+          float(PM.atom_phospho_mask(bad).sum()) == len(SEP))
+
+    class NoZero(PM.PhosphoConditioning):                          # M4: init not zeroed
+        def __init__(self, *a, **k):
+            super().__init__(*a, **k)
+            torch.nn.init.normal_(self.w_s.weight, std=0.02)
+    check("M4 a non-zero initialisation is caught by assert_inert",
+          not _ok(lambda: NoZero(8, 4).assert_inert(s.detach(), z.detach(), tm)))
+
+    class Biased(PM.PhosphoConditioning):                          # M5: bias left on
+        def __init__(self, *a, **k):
+            super().__init__(*a, **k)
+            self.w_s = torch.nn.Linear(1, 8, bias=True)
+            torch.nn.init.zeros_(self.w_s.weight)
+            torch.nn.init.constant_(self.w_s.bias, 0.01)
+    check("M5 a leftover bias is caught by assert_inert",
+          not _ok(lambda: Biased(8, 4).assert_inert(s.detach(), z.detach(), tm)))
+
+    print()
+    if FAILED:
+        print(f"FAILED: {len(FAILED)} -> {FAILED}")
+        return 1
+    print("all properties hold, assert_inert has teeth, and every mutant was caught")
+    return 0
+
+
+def _ok(fn):
+    try:
+        fn()
+        return True
+    except AssertionError:
+        return False
+    except Exception:
+        traceback.print_exc()
+        return False
+
+
+if __name__ == "__main__":
+    rc = 0
+    for one_hot in (True, False):
+        ONE_HOT[0] = one_hot
+        print(f"\n================ ref_atom_name_chars layout: "
+              f"{'ONE-HOT (B,N,4,64) -- the real one' if one_hot else 'INTEGER (B,N,4)'}")
+        FAILED.clear()
+        rc |= main()
+    raise SystemExit(rc)
