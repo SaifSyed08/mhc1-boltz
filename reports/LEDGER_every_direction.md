@@ -85,3 +85,17 @@ Legend: **DEAD** = refuted, don't revisit · **LIVE** = survived audit ·
 - **All chem-intervention runs are single-sequence (no MSA).** Contrasts are internally valid; the regime differs from the restraint work, which verified `N_msa 12424`.
 - One deposit (7DYN) as the target throughout; n=10–20 per arm.
 - Two floors must travel with every number: **0.29–0.87 Å** on peptide Cα (crystal form) and **~0.9 Å** on the phosphate (B-factors).
+
+---
+
+## Added 2026-12-13
+
+| direction | verdict | the number |
+|---|---|---|
+| **Matched-noise state contrast** (`keyed_noise`) | **LIVE — an instrument, not a fix** | Validated: inert when off (21/21 bit-identical), deterministic (21/21), gate live (0/21 identical). Shrinks the paired estimator's spread 2-8x. Revealed that the old 0.4% baseline for 7ciq/7dyn was a noise floor: matched-noise 50-sample gives 8.5% (ungated). |
+| **Chemical-validity gating of the eval path** | **LIVE — changes how everything is read** | The gate could not read eval dumps until today. `pb_off` is 115/210 intact; bonds touching a modified residue out of window 30.0% vs 5.1% in the same records (11/11, p=0.0010). 7ciq/7dyn has 0 valid sample pairs. Mechanism unestablished. |
+| **Training-set membership of the benchmark** | **LIVE — a constraint** | 12/21 records predate Boltz-1's 2021-09-30 cutoff, split by family. The one working pair (4nny/4nnx) is a training pair; both worst families are post-cutoff. |
+| **Parent typing of per-atom tokens** (`atom_parent_typing`) | **DEAD** | Bond violations at modified bonds 33.3% -> 70.0%; the WRONG residue (TRP) does the same, 65.9%. Intact 554 -> 364/365 of 1050. Not conformationally better than `off`; controls move more. |
+| **Frame fix** (backbone frames by atom name) | **DEAD before building** | Frames never enter structure prediction, only the confidence heads. Real consequence is that confidence ranking is blind at the phosphosite. |
+| **Contrast guidance** (amplify D_B - D_A at the same x_t) | **IN PROGRESS** | Core + 7 mutants tested; pilot (w=0) job 3676101 decides GO/NO-GO against a rule fixed in advance. |
+| **Phospho-mask feature + paired contrast fine-tune, on a wider PDB pair set** | **PLANNED, contingent on the pilot** | AF3-p-style changes (mask feature, peptide loss mask, extra blocks, confidence head) gave a small non-significant gain (73% vs 70%, p=0.32) in the literature; would need leave-family-out evaluation on post-cutoff pairs. |
