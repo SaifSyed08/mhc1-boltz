@@ -86,11 +86,11 @@ for SEED in $REP_SEEDS; do
     done
 done
 # the projection must have run on EVERY record of every arm, partners included
-tot=$(grep -c "^\[bondproj\] mode=$REP_MODE" logs/replic.${SLURM_JOB_ID:-x}.out 2>/dev/null || echo 0)
+tot=$(grep -c "^\[bondproj\] mode=$REP_MODE" logs/replic.${SLURM_JOB_ID:-x}.out 2>/dev/null || true)
 nseeds=$(echo $REP_SEEDS | wc -w)
 need=$(( nseeds * 2 * 9 ))
 [ "$tot" -ge "$need" ] || { echo "!! only $tot [bondproj] mode=$REP_MODE banners, expected >= $need"; rc=1; }
-nx=$(grep -c "remove_rigid=True\|carry=True" logs/replic.${SLURM_JOB_ID:-x}.out 2>/dev/null || echo 0)
+nx=$(grep -c "remove_rigid=True\|carry=True" logs/replic.${SLURM_JOB_ID:-x}.out 2>/dev/null || true)
 [ "$nx" -eq 0 ] || { echo "!! $nx arms ran with rigid/carry extras; none should"; rc=1; }
 
 echo; echo "######## SCORING, EACH SEED ON ITS OWN. Never pool seeds: agreement across them is the claim."

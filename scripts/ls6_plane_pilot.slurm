@@ -95,17 +95,17 @@ for spec in $ARMS; do
     n=$(ls "$d/structures" 2>/dev/null | wc -l)
     [ "$n" -eq 5 ] || { echo "!! $arm: $n record dirs, expected 5"; rc=1; }
     # a projection that never ran must not read as "the projection did nothing"
-    nb=$(grep -c "^\[bondproj\] mode=" logs/ppilot.${SLURM_JOB_ID:-x}.out 2>/dev/null || echo 0)
+    nb=$(grep -c "^\[bondproj\] mode=" logs/ppilot.${SLURM_JOB_ID:-x}.out 2>/dev/null || true)
     echo "[bondproj] banners so far (cumulative over arms): $nb"
     echo "---- what the projection did in $arm (last projected step: C-N bonds outside the gate per sample)"
     grep "^\[bondproj\] .*projected" logs/ppilot.${SLURM_JOB_ID:-x}.out 2>/dev/null | tail -5 | cut -c1-200
     for r in $AIDS; do ln -sfn "$REPO/runs/eval_val99/typing_off/structures/$r" "$d/structures/$r"; done
 done
-tot=$(grep -c "^\[bondproj\] mode=" logs/ppilot.${SLURM_JOB_ID:-x}.out 2>/dev/null || echo 0)
+tot=$(grep -c "^\[bondproj\] mode=" logs/ppilot.${SLURM_JOB_ID:-x}.out 2>/dev/null || true)
 [ "$tot" -ge 25 ] || { echo "!! only $tot [bondproj] banners for 5 projected arms x 5 records: projection did not run everywhere"; rc=1; }
-nr=$(grep -c "^\[contrast\] extras: remove_rigid=True" logs/ppilot.${SLURM_JOB_ID:-x}.out 2>/dev/null || echo 0)
+nr=$(grep -c "^\[contrast\] extras: remove_rigid=True" logs/ppilot.${SLURM_JOB_ID:-x}.out 2>/dev/null || true)
 [ "$nr" -ge 5 ] || { echo "!! only $nr remove_rigid banners (need 5)"; rc=1; }
-nx=$(grep -c "carry=True" logs/ppilot.${SLURM_JOB_ID:-x}.out 2>/dev/null || echo 0)
+nx=$(grep -c "carry=True" logs/ppilot.${SLURM_JOB_ID:-x}.out 2>/dev/null || true)
 [ "$nx" -ge 5 ] || { echo "!! only $nx carry banners (need 5)"; rc=1; }
 
 echo; echo "######## SCORING. References are the UNPROJECTED 50-sample arms on the same records."
