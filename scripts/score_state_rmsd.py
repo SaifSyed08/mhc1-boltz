@@ -10,7 +10,12 @@ it rewards being close to either deposit. This reports the plain accuracy instea
   pepCA RMSD    peptide CA RMSD to that record's own crystal, after superposing on ITS OWN groove
                 (so it is the peptide's error given a correctly placed groove, not a whole-complex
                 number dominated by the receptor)
-  all-atom      the same over every peptide heavy atom resolved in both
+  (all-atom     NOT COMPUTED. This line previously promised an all-atom RMSD over
+                every peptide heavy atom resolved in both members. No such column is
+                printed and no such quantity is computed anywhere in this file: the
+                output is CA-only throughout. Audit blocker 15, 2026-12-14. Read
+                `pepCA RMSD` as what it says, and do not cite this script for an
+                all-atom number.)
 
 Superposition uses the record's own groove, never its peptide, so the peptide RMSD cannot be
 flattered by fitting the thing being measured. No crystal information enters the prediction --

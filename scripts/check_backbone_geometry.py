@@ -40,10 +40,18 @@ def angle(a, b, c):
 
 
 def flags(st):
+    """Geometry flag counts, or None when there is no identifiable peptide chain.
+
+    Returning all-zero counts for a structure with no peptide (audit blocker 15,
+    2026-12-14) is the same fail-open this script's outer loop already had fixed: a
+    structure the script could not read reported FLAWLESS geometry, zero flags on every
+    criterion, and the caller had no way to tell that apart from a clean pass. None forces
+    the caller to count it as unreadable instead.
+    """
     pep = peptide_chain(st)
     out = {"omega": 0, "angle": 0, "caca": 0, "clash": 0}
     if pep is None:
-        return out
+        return None
     nums = sorted(st[pep])
     R = st[pep]
     for i in range(len(nums) - 1):
@@ -112,10 +120,20 @@ def main():
     if sys.argv[1] == "--truth":
         ids, arm = sys.argv[2].split(","), sys.argv[3]
         print("CALIBRATION: the same flags on the CRYSTAL structures (should be ~0 if the thresholds are sane)")
+        bad = 0
         for rid in ids:
             f = flags(read_truth(rid, arm))
+            if f is None:
+                print(f"  !! {rid}: no identifiable peptide chain in the CRYSTAL; "
+                      f"counted as unreadable, not as a clean pass")
+                bad += 1
+                continue
             print(f"  {rid}: omega {f['omega']}  angle {f['angle']}  caca {f['caca']}  clash {f['clash']}")
-        return
+        if bad:
+            print(f"!! {bad} of {len(ids)} crystal structures were unreadable; the "
+                  f"calibration above does not cover them")
+            return 1
+        return 0
     ids = sys.argv[1].split(",")
     print(f"{'arm':<12}{'samples':>8}{'omega<150':>11}{'angles':>8}{'CA-CA':>8}{'clash':>8}{'any':>7}")
     rc = 0
@@ -131,6 +149,9 @@ def main():
                 except Exception:
                     continue
                 f = flags(st)
+                if f is None:
+                    unreadable += 1
+                    continue
                 n += 1
                 got += 1
                 for key in ("omega", "angle", "caca", "clash"):
