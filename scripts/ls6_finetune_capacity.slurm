@@ -4,7 +4,7 @@
 #SBATCH -A MCB26003
 #SBATCH -N 1
 #SBATCH -n 1
-#SBATCH -t 02:00:00
+#SBATCH -t 04:00:00
 #SBATCH -o logs/captest.%j.out
 #SBATCH -e logs/captest.%j.err
 set -uo pipefail
@@ -23,6 +23,13 @@ SIGMA="${CAP_SIGMA:-sampled}"
 SEED="${CAP_SEED:-20261214}"
 ARMS="${CAP_ARMS:-zeroshot ft mask diff both sham}"
 
+# WALLTIME AND MEMORY, both estimated rather than measured, so both are generous.
+# Each step runs TWO full forward passes and keeps BOTH graphs alive, because the paired
+# loss depends on both members -- peak activation memory is therefore roughly double an
+# ordinary training step on a 395-token / 3200-atom complex with a 2048-deep MSA. If this
+# OOMs, the first thing to try is CAP_STEPS with a smaller count to confirm the step works
+# at all, then gradient checkpointing, then MSA depth; do NOT reach for a smaller sigma
+# window, which changes the experiment rather than its cost.
 echo "######## capacity test  pair=$PAIR steps=$STEPS lr=$LR sigma=$SIGMA seed=$SEED"
 echo "######## arms: $ARMS"
 nvidia-smi --query-gpu=name,memory.total --format=csv,noheader || true
@@ -53,7 +60,12 @@ for arm in $ARMS; do
     --lr "$LR" --sigma "$SIGMA" --seed "$SEED" --out "$out" \
     --zeroshot-reps "${CAP_ZS_REPS:-20}" 2>&1
   a=$?
-  [ $a -eq 0 ] || { echo "!! arm $arm exited $a"; rc=1; }
+  if [ $a -ne 0 ]; then
+    echo "!! arm $arm exited $a"
+    grep -qiE "out of memory|CUDA error" "logs/captest.${SLURM_JOB_ID:-x}.out" 2>/dev/null \
+      && echo "!! ...and the log mentions an OOM: each step holds TWO backward graphs, so this arm needs less memory per step, not a different experiment"
+    rc=1
+  fi
   [ -s "$out/trainlog.json" ] || { echo "!! arm $arm wrote no trainlog.json"; rc=1; }
 done
 
