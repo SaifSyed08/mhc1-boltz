@@ -53,6 +53,12 @@ def fails(st):
 
 
 def main():
+    if sys.argv[1] == "--truth":
+        from check_backbone_geometry import read_truth
+        print("CALIBRATION on the crystal structures (a sane check fails ~none):")
+        for rid in sys.argv[2].split(","):
+            print(f"  {rid}: fails {sorted(fails(read_truth(rid, sys.argv[3]))) or 'none'}")
+        return
     ids = sys.argv[1].split(",")
     print(f"{'arm':<12}{'samples':>8}{'fail any':>10}  per-bond share of samples failing")
     for arm in sys.argv[2:]:
