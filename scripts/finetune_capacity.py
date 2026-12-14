@@ -304,7 +304,25 @@ def main() -> int:
         elif a.arm == "both":
             loss = l_struct + l_diff
         elif a.arm == "sham":
-            die("arm `sham` needs a scrambled partner record; not wired yet")
+            # SPECIFICITY CONTROL. The target differential is PERMUTED across peptide atoms:
+            # same set of displacement vectors, same magnitudes, assigned to the wrong atoms.
+            # If `diff` and `sham` improve the ratio equally, the gain is from spending
+            # gradient steps on these coordinates rather than from the paired supervision --
+            # the failure mode the sham control caught for parent typing.
+            #
+            # Chosen over "swap in an unrelated partner record" for two reasons: an unrelated
+            # record has a different shared-atom set, so the loss would not be comparable
+            # term for term; and every unrelated record available post-cutoff is one of the
+            # five held-out pairs, which must not receive gradients at all.
+            # LIMITATION, stated: a permutation preserves the magnitude distribution but not
+            # the spatial smoothness of a real displacement field, so it is a harder target
+            # than a real wrong answer, not an easier one.
+            perm = torch.randperm(int(pep.sum()), generator=torch.Generator().manual_seed(
+                a.seed + step), device="cpu").to(dev)
+            xb_sham = xb.clone()
+            xb_sham[pep_t] = xa[pep_t] + (xb[pep_t] - xa[pep_t])[perm]
+            loss = DL.differential_loss(d_p, d_np, xb_sham, xa, sigma_p=a.sigma,
+                                        sigma_np=a.sigma, weights=w)
         else:
             loss = l_struct
 
