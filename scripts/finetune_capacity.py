@@ -141,7 +141,7 @@ def main() -> int:
     ap.add_argument("--sigma", type=float, default=1.0,
                     help="fixed noise level for the paired step; both members share it")
     ap.add_argument("--feats", default=os.environ.get("WORK", "") + "/ct_feats")
-    ap.add_argument("--ckpt", default=os.environ.get("WORK", "") + "/boltz_ckpt/boltz1_conf.ckpt")
+    ap.add_argument("--ckpt", default="data/assets/boltz1_conf.ckpt")
     ap.add_argument("--out", required=True)
     ap.add_argument("--selftest", action="store_true",
                     help="run every gate and ONE step, then stop; no training, no checkpoint")
