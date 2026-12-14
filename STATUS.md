@@ -39,6 +39,18 @@ four conditions, and the cause was a known leaving-atom bug with an existing pat
 (85% → 10% defective with `BOLTZ_DROP_LEAVING_ATOMS=1`, which **defaults off**).
 Treat any older report as superseded unless it is listed above.
 
+## RESULT 2026-12-13: parent typing FAILS (job 3675845)
+Typing a modified residue's per-atom tokens as its parent raises the bond-violation
+rate at that residue **33.3% -> 70.0%** (intact samples 554 -> 364 of 1050) -- and
+typing them as the WRONG residue (TRP, `sham`) does the same (65.9%, 365). So
+chemical identity is not what damages geometry; labelling ten atom tokens of one
+residue with a standard type is. Conformationally `parent` does not beat `off` on
+either post-cutoff pair, controls move more, specificity 1.90x -> 1.73x. Two
+pre-registered failure conditions fired. Do not pursue `atom_parent_typing` as
+designed. Next: a one-token-per-residue `anchor` arm, and the unexplained 30%-vs-5%
+defect that exists with nothing patched.
+`reports/RESULT_parent_typing_fails_and_sham_explains_why.md`
+
 ## READ FIRST: chemical validity gates everything  (2026-12-13)
 **`runs/eval_val99/pb_off` — the arm every conformational claim here rests on —
 is 115/210 samples chemically intact.** The validity gate only ever read `.pdb`
