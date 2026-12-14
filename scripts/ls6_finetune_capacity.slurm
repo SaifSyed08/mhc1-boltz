@@ -29,14 +29,22 @@ nvidia-smi --query-gpu=name,memory.total --format=csv,noheader || true
 
 # SELFTEST FIRST, always. One step with every gate, on the real model, before any arm
 # spends an hour. A failure here is a bug in the harness, not a result.
-echo "######## selftest"
-python3 -I scripts/finetune_capacity.py --arm diff --pair "$PAIR" --seed "$SEED" \
-  --sigma "$SIGMA" --out "runs/captest/selftest" --selftest 2>&1
-st=$?
-if [ $st -ne 0 ]; then
-  echo "!! selftest failed (rc=$st); refusing to run any training arm"
-  exit 1
-fi
+# One step of EVERY arm, not just one arm: each arm takes a different branch through the
+# loss (Boltz's structure loss, L_diff, their sum, the permuted-target sham), so a selftest
+# of a single arm would let an arm-specific bug surface an hour into training instead of in
+# the first minute.
+echo "######## selftest: one step of every arm"
+for arm in $ARMS; do
+  echo "---- selftest arm=$arm"
+  python3 -I scripts/finetune_capacity.py --arm "$arm" --pair "$PAIR" --seed "$SEED" \
+    --sigma "$SIGMA" --out "runs/captest/selftest_$arm" --selftest 2>&1
+  st=$?
+  if [ $st -ne 0 ]; then
+    echo "!! selftest FAILED for arm=$arm (rc=$st); refusing to run any training arm"
+    exit 1
+  fi
+done
+echo "######## selftest passed for every arm"
 
 for arm in $ARMS; do
   echo "######## arm=$arm  pair=$PAIR  seed=$SEED  $(date +%H:%M:%S)"
