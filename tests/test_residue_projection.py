@@ -28,7 +28,7 @@ PROD_ITERS = 4 * 60      # the production budget: BOLTZ_BOND_ITERS outer rounds 
 
 GEOM = dict(N_CA=1.458, CA_C=1.525, C_O=1.231, CA_CB=1.530, CB_OG=1.420, OG_P=1.600, P_O=1.500,
             a_N_CA_C=111.0, a_CA_C_O=120.8, a_N_CA_CB=110.5, a_CA_CB_OG=111.0, a_CB_OG_P=119.0,
-            a_OG_P_O=105.0)
+            a_OG_P_O=105.0, a_CA_C_N=116.2, a_C_N_CA=121.7, a_O_C_N=123.7)
 
 
 def nerf(a, b, c, length, angle_deg, dihedral_deg):
@@ -48,12 +48,12 @@ def torsion(p0, p1, p2, p3):
     return np.degrees(np.arctan2(np.cross(b1n, v) @ w, v @ w))
 
 
-def sep_residue(chi1=-65.0, chi2=180.0, chi3=60.0, origin=(0.0, 0.0, 0.0)):
-    """Atom names and coordinates of one ideal phospho-serine at the given rotamer."""
+NAMES = ("N", "CA", "C", "O", "CB", "OG", "P", "O1P", "O2P", "O3P")
+
+
+def sep_sidechain(N, CA, C, chi1, chi2, chi3):
+    """O, CB, OG, P and the three phosphate oxygens, from one residue's N, CA, C."""
     g = GEOM
-    N = np.array(origin, float)
-    CA = N + np.array([g["N_CA"], 0.0, 0.0])
-    C = nerf(np.array([0.0, 1.0, 0.0]) + N, N, CA, g["CA_C"], g["a_N_CA_C"], 55.0)
     O = nerf(N, CA, C, g["C_O"], g["a_CA_C_O"], 150.0)
     CB = nerf(C, N, CA, g["CA_CB"], g["a_N_CA_CB"], 122.0)
     OG = nerf(C, CA, CB, g["CB_OG"], g["a_CA_CB_OG"], chi1)
@@ -61,8 +61,47 @@ def sep_residue(chi1=-65.0, chi2=180.0, chi3=60.0, origin=(0.0, 0.0, 0.0)):
     O1 = nerf(CB, OG, P, g["P_O"], g["a_OG_P_O"], chi3)
     O2 = nerf(CB, OG, P, g["P_O"], g["a_OG_P_O"], chi3 + 120.0)
     O3 = nerf(CB, OG, P, g["P_O"], g["a_OG_P_O"], chi3 - 120.0)
-    names = ["N", "CA", "C", "O", "CB", "OG", "P", "O1P", "O2P", "O3P"]
-    return names, np.stack([N, CA, C, O, CB, OG, P, O1, O2, O3])
+    return O, CB, OG, P, O1, O2, O3
+
+
+def sep_residue(chi1=-65.0, chi2=180.0, chi3=60.0, origin=(0.0, 0.0, 0.0)):
+    """One ideal phospho-serine on its own, for use as a reference conformer."""
+    g = GEOM
+    N = np.array(origin, float)
+    CA = N + np.array([g["N_CA"], 0.0, 0.0])
+    C = nerf(np.array([0.0, 1.0, 0.0]) + N, N, CA, g["CA_C"], g["a_N_CA_C"], 55.0)
+    return list(NAMES), np.stack((N, CA, C) + sep_sidechain(N, CA, C, chi1, chi2, chi3))
+
+
+def sep_chain(n_res, chi, origin=(0.0, 0.0, 0.0), omega=180.0, phi=-60.0, psi=140.0):
+    """A REAL peptide chain of phospho-serines: residues joined by C(i)-N(i+1) at 1.329 A.
+
+    The toy must be properly linked. With residues merely placed side by side (C...N at 2.45 A) the
+    rigid plane has to drag each residue bodily onto its neighbour, which breaks the residue bands,
+    which push back -- the two stages then never settle, and the test would be measuring that
+    artefact rather than the projection.
+    """
+    g = GEOM
+    N = [np.array(origin, float)]
+    CA = [N[0] + np.array([g["N_CA"], 0.0, 0.0])]
+    C = [nerf(np.array([0.0, 1.0, 0.0]) + N[0], N[0], CA[0], g["CA_C"], g["a_N_CA_C"], 55.0)]
+    for i in range(n_res - 1):
+        N.append(nerf(N[i], CA[i], C[i], g["a_CA_C_N"] * 0 + 1.329, g["a_CA_C_N"], psi))
+        CA.append(nerf(CA[i], C[i], N[i + 1], g["N_CA"], g["a_C_N_CA"], omega))
+        C.append(nerf(C[i], N[i + 1], CA[i + 1], g["CA_C"], g["a_N_CA_C"], phi))
+    rows = []
+    for i in range(n_res):
+        side = sep_sidechain(N[i], CA[i], C[i], *chi)[1:]     # drop the out-of-plane O
+        # the carbonyl O lies IN the peptide plane, anti to CA(i+1): place it from the next
+        # residue when there is one, or by mirroring psi at the C-terminus
+        if i + 1 < n_res:
+            # O is cis to CA(i+1) across C-N when omega is trans (CA(i) anti to CA(i+1))
+            O = nerf(CA[i + 1], N[i + 1], C[i], g["C_O"], g["a_O_C_N"], 0.0)
+        else:
+            O = nerf(N[i], CA[i], C[i], g["C_O"], g["a_CA_C_O"], psi - 180.0)
+        atoms = (N[i], CA[i], C[i], O) + side
+        rows.append(list(zip(NAMES, atoms)))
+    return rows
 
 
 def world(n_res=3, chi=(-65.0, 180.0, 60.0), ref_chi=None, n_samples=2, with_long=False,
@@ -76,9 +115,12 @@ def world(n_res=3, chi=(-65.0, 180.0, 60.0), ref_chi=None, n_samples=2, with_lon
     ref_chi = chi if ref_chi is None else ref_chi
     rows = []       # (asym, resi, name, xyz, ref_xyz, uid)
     uid = 0
-    for ch, nres, chain_chi in ((0, n_res, chi),) + ((1, 35, chi),) if with_long else ((0, n_res, chi),):
+    chains = ((0, n_res),) + (((1, 35),) if with_long else ())
+    for ch, nres in chains:
+        built = sep_chain(nres, chi, origin=(0.0, 30.0 * ch, 0.0))
         for r in range(1, nres + 1):
-            nm, X = sep_residue(*chain_chi, origin=(4.0 * r, 6.0 * ch, 0.0))
+            nm = [a[0] for a in built[r - 1]]
+            X = np.stack([a[1] for a in built[r - 1]])
             _nm, Xr = sep_residue(*ref_chi, origin=(0.0, 0.0, 0.0))
             if rotate_ref:                      # the reference conformer lives in its own frame
                 q = rng.normal(size=(3, 3))
@@ -240,6 +282,73 @@ def properties(impl):
     return out
 
 
+def feats_path():
+    """The REAL entry point: bonds_from_feats -> project with mode resid, on a feature dict of the
+    same shape Boltz passes. The audit noted bonds_from_feats was never exercised by any test."""
+    import os
+    out = {}
+    ref, uid, asym, resi, real, names, x = world(n_res=4, seed=21)
+    n = len(names)
+    tok = np.zeros((n, n), dtype=np.float32)
+    tok[np.arange(n), np.arange(n)] = 1.0            # one token per atom: the modified-residue case
+    chars = np.zeros((n, 4), dtype=np.int64)
+    for i, nm in enumerate(names):
+        for j, c in enumerate(str(nm)[:4]):
+            chars[i, j] = ord(c) - 32
+    feats = {
+        "atom_to_token": torch.tensor(tok)[None],
+        "asym_id": torch.tensor(asym)[None],
+        "residue_index": torch.tensor(resi)[None],
+        "ref_atom_name_chars": torch.tensor(chars)[None],
+        "atom_pad_mask": torch.tensor(real)[None],
+        "ref_pos": torch.tensor(ref, dtype=torch.float32)[None],
+        "ref_space_uid": torch.tensor(uid)[None],
+    }
+    keep = {k: os.environ.get(k) for k in ("BOLTZ_BOND_PROJECT", "BOLTZ_BOND_SIGMA_MAX")}
+    try:
+        os.environ["BOLTZ_BOND_PROJECT"] = "resid"
+        os.environ["BOLTZ_BOND_SIGMA_MAX"] = "30"
+        cfg = bp.config_from_env()
+        bonds = bp.bonds_from_feats(feats, cfg["classes"], context="feats")
+        out["T1 bonds_from_feats builds resid, plane and cn for a one-token-per-atom record"] = (
+            set(bonds) == {"resid", "plane", "cn"} and bonds["resid"][0].size > 0
+            and bonds["plane"][0].shape[1] == 5 and bonds["cn"][0].size == 3)
+        # NOTE: this toy world places each residue independently, so its C(i)-N(i+1) is 2.45 A and
+        # the plane stage rightly rewrites every unit -- bit-identity is not the property to ask of
+        # it here (V1 covers that for the residue bands). What must hold is that one pass REACHES a
+        # fixed point: the bands are satisfied and a second pass does nothing.
+        y, st = bp.project(x, bonds, cfg["classes"], cfg["iters"])
+        y2, st2 = bp.project(y, bonds, cfg["classes"], cfg["iters"])
+        ri, rj, rlo, rhi, _ = bonds["resid"]
+        d = (y[:, rj] - y[:, ri]).norm(dim=-1)
+        L = torch.as_tensor(rlo, dtype=d.dtype)[None]
+        H = torch.as_tensor(rhi, dtype=d.dtype)[None]
+        worst_band = float(torch.maximum(L - d, d - H).clamp_min(0).max())
+        ci, cj = bonds["cn"]
+        cnl = (y[:, cj] - y[:, ci]).norm(dim=-1)
+        out["T2 one pass of resid+plane+cn satisfies every band and is a fixed point"] = bool(
+            worst_band < 0.05 and float(cnl.min()) >= 1.29 and float(cnl.max()) <= 1.37
+            and st2["max_disp"] < 0.01)
+        xb = x.clone()
+        i_p = at(names, asym, resi, 0, 2, "P")
+        xb[:, i_p] += torch.tensor([9.0, 0.0, 0.0], dtype=xb.dtype)
+        yb, stb = bp.project(xb, bonds, cfg["classes"], cfg["iters"])
+        dp = float(torch.linalg.norm(yb[0, i_p] - yb[0, at(names, asym, resi, 0, 2, "OG")]))
+        out["T3 ... and a 9 A phosphate displacement is brought back to a 1.6 A O-P bond"] = abs(dp - GEOM["OG_P"]) < 0.12
+        out["T4 project reports a non-zero max_disp when it moved something"] = stb["max_disp"] > 1.0
+        lens = bp.lengths(y, bonds)
+        out["T5 lengths() covers resid and cn and skips the plane entry"] = (
+            set(lens) == {"resid", "cn"} and lens["resid"].shape[-1] == bonds["resid"][0].size)
+        out["T6 violations() still reads the cn class through the same bonds dict"] = int(
+            bp.violations(y, bonds).max()) == 0
+    finally:
+        for k, v in keep.items():
+            os.environ.pop(k, None)
+            if v is not None:
+                os.environ[k] = v
+    return out
+
+
 def refusals():
     out = {}
 
@@ -294,7 +403,7 @@ class Impl:
 def main():
     failed = 0
     print("properties on the real module:")
-    for k, ok in {**properties(Impl), **refusals()}.items():
+    for k, ok in {**properties(Impl), **feats_path(), **refusals()}.items():
         print(f"  {'ok  ' if ok else 'FAIL'} {k}")
         failed += (not ok)
 
@@ -392,6 +501,21 @@ def main():
     run("group position used as the atom index", PositionsNotIndices)
     run("no division by the per-atom pair count (overshoot)", NoWeight)
     run("a single pair iteration", OneIter)
+
+    # the ownership split (plane-owned pairs removed from the residue bands) is what makes the
+    # combined path converge; without it the two stages fight. Only the feats path can see that.
+    real_drop = bp.drop_pairs_in_units
+    try:
+        bp.drop_pairs_in_units = staticmethod(lambda ii, jj, lo, hi, t, units, context="": (ii, jj, lo, hi, t))
+        res = feats_path()
+        caught = [k.split()[0] for k, ok in res.items() if not ok]
+    except Exception as e:
+        caught = [f"crash:{type(e).__name__}"]
+    finally:
+        bp.drop_pairs_in_units = real_drop
+    print(f"  mutant: {'plane-owned pairs left in the residue bands':<58} "
+          f"{'caught by ' + ', '.join(caught[:5]) if caught else 'NOT CAUGHT  <-- hole'}")
+    failed += (not caught)
     print("FAILED" if failed else "all properties hold and every mutant was caught")
     return 1 if failed else 0
 

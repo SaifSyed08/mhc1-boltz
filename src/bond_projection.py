@@ -348,6 +348,32 @@ def build_residue_pairs(ref_pos, space_uid, asym_id, residue_index, real, max_re
             np.asarray(lo), np.asarray(hi), np.asarray(is13, dtype=bool))
 
 
+def drop_pairs_in_units(ii, jj, lo, hi, is13, units, context=""):
+    """Remove residue pairs whose BOTH atoms sit in one peptide unit.
+
+    WHY THIS IS NECESSARY, not cosmetic. The rigid plane places CA(i), C(i), O(i), N(i+1), CA(i+1)
+    on an ideal template (Engh & Huber), which fixes N-CA, CA-C, C-O and the 1-3 CA...O. The
+    residue bands would hold those same distances at the REFERENCE CONFORMER's values instead. When
+    the two targets differ the stages fight: each undoes part of the other's work and the loop
+    converges slowly or not at all (measured on a toy chain: worst band violation still 0.32 A
+    after 4 rounds, 0.19 A after 20). Giving every distance exactly one owner removes the conflict,
+    and the plane is the stricter owner because it also fixes planarity and omega, which no
+    pairwise band can express.
+    """
+    if units is None or len(units) == 0:
+        return ii, jj, lo, hi, is13
+    owned = set()
+    for u in np.asarray(units):
+        for a in range(len(u)):
+            for b in range(a + 1, len(u)):
+                owned.add((min(int(u[a]), int(u[b])), max(int(u[a]), int(u[b]))))
+    keep = np.array([(min(int(a), int(b)), max(int(a), int(b))) not in owned
+                     for a, b in zip(ii, jj)], dtype=bool)
+    if not keep.any():
+        raise ValueError(f"{context}: the peptide units own every residue pair; refusing")
+    return ii[keep], jj[keep], lo[keep], hi[keep], is13[keep]
+
+
 def project_pairs(x, ii, jj, lo, hi, iters=6):
     """Flat-bottom projection of x (S, N, 3) onto per-pair bands. Pairs may share atoms, so this
     is iterated (Gauss-Seidel over the whole set at once); a pair inside its band contributes
@@ -413,6 +439,9 @@ def bonds_from_feats(feats, classes=ORDER_CN, batch_index=0, context=""):
             tol13=float(os.environ.get("BOLTZ_BOND_TOL13", "0.22")),
             context=context,
         )
+        if "plane" in out:
+            ri, rj, rlo, rhi, r13 = drop_pairs_in_units(
+                ri, rj, rlo, rhi, r13, out["plane"][0], context=context)
         out["resid"] = (ri, rj, rlo, rhi, r13)
     return out
 
