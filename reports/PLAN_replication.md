@@ -40,6 +40,8 @@ necessary-not-sufficient screen; the feature-level atom keys decide.)
 ## 3. Order
 1. two extra seeds on the winning arm + its w=0 reference, same 5 records;
 2. 3fqt/3fqu added as a second family (needs its partner features cached);
-3. only then 4no0/4no2 re-featurisation, if the first two hold.
+3. ~~4no0/4no2 re-featurisation~~ **CANCELLED 2026-12-14: 4NO0 is an MHC-peptide-LILRB1
+   complex and 4NO2 is not, so its displacement is confounded with receptor binding and no input
+   preparation can fix it. See ERRATUM_4no0_is_a_receptor_complex.md.**
 No tuning of band widths, sigma window or w between these steps: each is a replication, and a
 parameter changed mid-way turns it back into a search.
