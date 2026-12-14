@@ -1,3 +1,8 @@
+> **RETRACTED IN PART 2026-12-14.** The headline evidence here -- omega < 150 deg in 0% of samples
+> and CA-CA out of range in 0% -- is CIRCULAR: the rigid plane template sets omega to 180.0 deg and
+> CA-CA to 3.804 A, dead centre of the band the check tests. Only the clash rate was ever
+> independent. See RETRACTION_geometry_and_specificity_evidence.md.
+
 # Rigid peptide-plane projection on amplified guidance (job 3676830; 5 records, 50 samples, one seed)
 
 **Verdict: p2pl passes the pre-registered geometry/chemistry/gain criteria. The gain survives a

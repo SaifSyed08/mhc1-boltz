@@ -1,3 +1,9 @@
+> **RETRACTED IN PART 2026-12-14.** The omega and CA-CA rows at every seed are circular (the plane
+> template sets them) and the specificity rows are passed better by the unguided arm. The seed
+> replication of the GAIN stands. Separately, the full displacement-vector error shows 7ciq/7cir is
+> worse than predicting no motion at every seed (RESULT_displacement_vector_error.md).
+> See RETRACTION_geometry_and_specificity_evidence.md.
+
 # Replication across keyed-noise seeds: one post-cutoff pair holds, the other does not
 Job 3678154. w=2, whole-residue projection, 5 records, 50 samples, seeds 20261215 and 20261216,
 each with its own partner arm and its own w=0 reference. Original seed 20261208 from job 3677869.

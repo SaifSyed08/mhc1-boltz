@@ -1,3 +1,9 @@
+> **RETRACTED IN PART 2026-12-14.** (1) The omega / CA-CA / bond-angle rows are circular -- the
+> plane template that mode `resid` runs sets all of them; only the clash rate is independent.
+> (2) Criterion (3), specificity >= 2.0 recorded as PASS at 2.90, is passed BETTER by the unguided
+> arm (3.26) and falls monotonically with guidance strength, so it cannot fire.
+> See RETRACTION_geometry_and_specificity_evidence.md.
+
 # Whole modified-residue projection (bonds + angles, torsions free) at w = 0, 2, 4
 Job 3677869, 5 records, 50 samples, one seed (20261208). Arms bp_r0 / bp_r2 / bp_r4.
 
