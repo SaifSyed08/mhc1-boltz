@@ -38,6 +38,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 import differential_loss as DL          # noqa: E402
 import paired_training as PT            # noqa: E402
 import phospho_mask as PM               # noqa: E402
+from keyed_noise import canonicalize_chain_ids  # noqa: E402
 
 ALLOWED_PAIRS = {("4nny", "4nnx"), ("3fqt", "3fqu")}
 FORBIDDEN = {"7ciq", "7cir", "7dyn", "7rzd", "7rzj", "7s8f", "7s8a", "7s7e", "7s7f"}
@@ -58,12 +59,26 @@ def load_feats(rid: str, feats_dir: str, device):
 
 
 def atom_identity(feats):
-    """(N,) string keys 'asym:resi:name' and (N,) int64 hash keys, over PADDED atoms only."""
+    """(N,) string keys 'chain:resi:name' and (N,) int64 hash keys, over PADDED atoms only.
+
+    Chain and residue indices are CANONICALISED first. The raw `asym_id` carries deposition
+    bookkeeping, not structure: 3fqt numbers its three kept chains 0/11/14 and 3fqu numbers
+    the same three 0/10/13, so matching on the raw id silently keeps only the one chain
+    whose number happens to coincide -- which is how a first run of this script found 2246
+    "shared" atoms all in chain 0 and no receptor at all. canonicalize_chain_ids ranks the
+    kept chains (heavy=0, b2m=1, peptide=2) and measures each residue from its own chain's
+    start, which is a property of the construct rather than of the deposit.
+    """
     pad = feats["atom_pad_mask"].bool()[0].cpu().numpy()
     a2t = feats["atom_to_token"]
     tok = (a2t.argmax(-1) if a2t.dim() == 3 else a2t)[0].cpu().numpy()
-    asym = feats["asym_id"][0].cpu().numpy()[tok]
-    resi = feats["residue_index"][0].cpu().numpy()[tok]
+    tpad = feats["token_pad_mask"].bool()[0].cpu().numpy()
+    asym_c, resi_c = canonicalize_chain_ids(
+        feats["asym_id"][0].cpu().numpy()[tpad], feats["residue_index"][0].cpu().numpy()[tpad])
+    full_a = np.full(tpad.shape, -1, dtype=np.int64); full_a[tpad] = asym_c
+    full_r = np.full(tpad.shape, -1, dtype=np.int64); full_r[tpad] = resi_c
+    asym = full_a[tok]
+    resi = full_r[tok]
     names = PM.atom_names(feats)[0]
     skeys, ikeys, idx = [], [], []
     for i in range(len(pad)):
@@ -103,6 +118,12 @@ def peptide_subset(common, fa):
     # the peptide is the chain with the fewest DISTINCT residues
     res_per_chain = {c: len({common[n].split(":")[1] for n in ns}) for c, ns in by_chain.items()}
     pep = min(res_per_chain, key=res_per_chain.get)
+    # Cross-check: canonicalisation ranks the kept chains heavy=0, b2m=1, peptide=2, so the
+    # shortest chain should be rank 2. If the two disagree, one of them is wrong and the
+    # peptide mask -- which decides what the loss supervises -- cannot be trusted.
+    if pep != "2":
+        die(f"the shortest chain is {pep} but canonicalisation ranks the peptide as 2; "
+            f"chains = {res_per_chain}. Refusing rather than guessing which is the peptide.")
     m = np.zeros(len(common), dtype=bool)
     m[by_chain[pep]] = True
     print(f"[setup] chains {res_per_chain}; peptide = chain {pep} "
@@ -158,11 +179,58 @@ def main() -> int:
     print(f"[setup] {len(common)} shared atoms, {int(pep.sum())} on the peptide", flush=True)
 
     xa = fa["coords"][0, 0][idx_a]
-    xb = fb["coords"][0, 0][idx_b]
-    _, _, ratio0, cos0 = DL.differential_ratio(xb, xa, xb, xa)
-    print(f"[setup] crystal differential: |xa-xb| over shared atoms = "
-          f"{float(torch.linalg.norm(xb - xa)):.3f} A (ratio {float(ratio0):.3f} by "
-          f"construction)", flush=True)
+    xb_raw = fb["coords"][0, 0][idx_b]
+
+    # THE TWO DEPOSITS ARE IN DIFFERENT CRYSTAL FRAMES. Unaligned, |xa - xb| over the
+    # shared atoms is ~35 A for 4nny/4nnx -- almost entirely a rigid mismatch between
+    # depositions, not a conformational difference. Training on that would teach the model
+    # to reproduce a crystallographic frame. So B is rigidly fitted onto A using the
+    # RECEPTOR atoms only; fitting on the peptide would remove the very displacement this
+    # loss exists to supervise (tests/test_differential_loss.py::M3).
+    # THE FRAME IS THE GROOVE, NOT THE WHOLE RECEPTOR. Fitting on every shared receptor
+    # atom gives a 2.572 A residual for 3fqt/3fqu, and the fit barely improves on the
+    # unfitted structures -- so that residual is internal domain motion (alpha3 and b2m
+    # hinge between deposits), not a frame difference, and no rigid fit can absorb it.
+    # Every published number in this project uses the alpha1-alpha2 platform instead: CA
+    # atoms of the first GROOVE=180 residues of the heavy chain (scripts/score_phosbench.py
+    # :183). Using anything else here would put the training frame and the evaluation frame
+    # in disagreement.
+    GROOVE = 180
+    rec = np.array([(k.split(":")[0] == "0" and int(k.split(":")[1]) < GROOVE
+                     and k.split(":")[2] == "CA") for k in common])
+    if int(rec.sum()) < 50:
+        die(f"only {int(rec.sum())} groove CA atoms shared; too few to define a frame "
+            f"(expected ~{GROOVE})")
+    print(f"[setup] frame = {int(rec.sum())} groove CA atoms (heavy chain, residues "
+          f"0-{GROOVE - 1}), matching the scorers' convention", flush=True)
+    t_rec = torch.tensor(rec, device=xa.device)
+    rmsd = lambda u, v: float(torch.sqrt(((u - v) ** 2).sum() / u.shape[0]))
+    fit_to_a = DL._apply_fit(xb_raw[t_rec], xa[t_rec], xb_raw)
+    # RMSD, not torch.linalg.norm: the norm over 3N components is sqrt(N) times larger and
+    # reads like a catastrophic frame mismatch when the structures are in fact aligned.
+    # A first run of this script printed 35.087 and was misread exactly that way.
+    pre, xb = rmsd(xb_raw, xa), fit_to_a
+    post = rmsd(xb, xa)
+    # Judge the fit on the FRAME it optimises, not on all shared atoms: a groove fit can
+    # leave the all-atom RMSD slightly worse while doing its job perfectly, because the
+    # atoms outside the groove were never what it was minimising. An earlier version of
+    # this guard compared all-atom RMSD and refused 3fqt/3fqu over a 0.001 A rise.
+    gpre, gpost = rmsd(xb_raw[t_rec], xa[t_rec]), rmsd(xb[t_rec], xa[t_rec])
+    print(f"[setup] groove-frame alignment of {rb} onto {ra}: groove RMSD "
+          f"{gpre:.3f} -> {gpost:.3f} A; all shared atoms {pre:.3f} -> {post:.3f} A "
+          f"over {len(common)} atoms", flush=True)
+    if gpost > gpre + 1e-6:
+        die(f"the fit made its OWN frame worse ({gpre:.3f} -> {gpost:.3f} A); "
+            f"the Kabsch implementation is wrong")
+    pep_t = torch.tensor(pep, device=xa.device)
+    print(f"[setup] after alignment: peptide RMSD = {rmsd(xb[pep_t], xa[pep_t]):.3f} A over "
+          f"{int(pep.sum())} atoms; groove RMSD = {rmsd(xb[t_rec], xa[t_rec]):.3f} A "
+          f"(the groove should be well under 1 A, or the pair does not correspond)",
+          flush=True)
+    if rmsd(xb[t_rec], xa[t_rec]) > 1.0:
+        die(f"groove RMSD after fitting is {rmsd(xb[t_rec], xa[t_rec]):.3f} A, above 1.0; "
+            f"the two records do not correspond atom-for-atom and the differential would "
+            f"be meaningless")
 
     if a.arm == "zeroshot":
         print("[arm] zeroshot: no training; this arm exists to print the NULL value of "
@@ -220,7 +288,10 @@ def main() -> int:
         coup.assert_both_members_ran()
 
         d_np = coup.calls[0][1]["denoised_atom_coords"][0][idx_a]
-        d_p = coup.calls[1][1]["denoised_atom_coords"][0][idx_b]
+        d_p_raw = coup.calls[1][1]["denoised_atom_coords"][0][idx_b]
+        # Carry B's prediction into A's frame with the SAME receptor fit used on the
+        # crystals. A fixed rigid transform is differentiable, so the gradient is unaffected.
+        d_p = DL._apply_fit(d_p_raw[t_rec].detach(), xa[t_rec], d_p_raw)
         w = torch.tensor(pep.astype(np.float64), device=dev)
 
         l_struct = ((d_np - xa) ** 2).mean() + ((d_p - xb) ** 2).mean()
