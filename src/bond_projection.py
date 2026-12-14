@@ -443,12 +443,82 @@ def bonds_from_feats(feats, classes=ORDER_CN, batch_index=0, context=""):
             ri, rj, rlo, rhi, r13 = drop_pairs_in_units(
                 ri, rj, rlo, rhi, r13, out["plane"][0], context=context)
         out["resid"] = (ri, rj, rlo, rhi, r13)
+    if os.environ.get("BOLTZ_BOND_TRACE", "").strip() in ("1", "true", "yes"):
+        out["_meta"] = (atom_classes(asym, resi, names, real,
+                                     int(os.environ.get("BOLTZ_BOND_PLANE_MAXRES", "30"))), real)
     return out
+
+
+# ---------------------------------------------------------------------------------------------
+# TRACE (diagnostic only, off unless BOLTZ_BOND_TRACE=1). Prints, for every projected step, how
+# large the correction is -- split by sigma, by atom class, and normalised against the model's own
+# denoising step at that sigma. The question it answers: is the projection repairing damage spread
+# over the whole trajectory, or concentrated where the noise is large and the coordinates barely
+# mean anything yet? That decides whether a sigma-dependent guidance schedule is worth building.
+#
+# Sigma and the pre-denoising coordinates are read from the CALLING frame (the patched sampler's
+# `t_hat` and `atom_coords`), so that turning the trace on needs no change to the applied patch and
+# the production path stays bit-identical. If either name is absent the trace says so rather than
+# labelling the row with a guess.
+# ---------------------------------------------------------------------------------------------
+CLASS_NAMES = ("receptor", "pep_backbone", "pep_sidechain", "phosphate")
+BACKBONE_ATOMS = frozenset({"N", "CA", "C", "O", "OXT"})
+PHOSPHATE_ATOMS = frozenset({"P", "O1P", "O2P", "O3P", "OP1", "OP2", "OP3"})
+
+
+def atom_classes(asym_id, residue_index, names, real, max_residues=30):
+    """0 receptor / 1 peptide backbone / 2 peptide side chain / 3 phosphate, per atom."""
+    asym = np.asarray(asym_id, dtype=np.int64)
+    resi = np.asarray(residue_index, dtype=np.int64)
+    names = np.asarray(names, dtype=object)
+    real = np.asarray(real, dtype=bool).ravel()
+    per = {}
+    for a in np.flatnonzero(real):
+        per.setdefault(int(asym[a]), set()).add(int(resi[a]))
+    short = {c for c, rs in per.items() if len(rs) <= max_residues}
+    out = np.zeros(asym.shape[0], dtype=np.int64)
+    for a in range(asym.shape[0]):
+        if not real[a] or int(asym[a]) not in short:
+            continue
+        nm = str(names[a])
+        out[a] = 3 if nm in PHOSPHATE_ATOMS else (1 if nm in BACKBONE_ATOMS else 2)
+    return out
+
+
+def _trace(x_before, x_after, bonds):
+    """One line per projected step. Returns nothing; prints."""
+    import sys as _sys
+
+    import torch
+
+    meta = bonds.get("_meta")
+    if meta is None:
+        return
+    cls, real = meta[0], meta[1]
+    f = _sys._getframe(2)
+    sigma = f.f_locals.get("t_hat", None)
+    noisy = f.f_locals.get("atom_coords", None)
+    sigma = float(sigma) if sigma is not None else float("nan")
+    d = (x_after - x_before).norm(dim=-1)                     # (S, N) correction per atom
+    step = float("nan")
+    if noisy is not None and getattr(noisy, "shape", None) == x_before.shape:
+        step = float((x_before - noisy).norm(dim=-1)[:, real].mean())
+    parts = []
+    for c, nm in enumerate(CLASS_NAMES):
+        m = (cls == c) & real
+        if not m.any():
+            parts.append(f"{nm}=.")
+            continue
+        v = d[:, m]
+        parts.append(f"{nm}={float(v.mean()):.4f}/{float(v.max()):.3f}")
+    print(f"[bondtrace] sigma={sigma:.4g} denoise_step={step:.4g} corr_mean/max_per_class "
+          + " ".join(parts), flush=True)
 
 
 def lengths(x, bonds):
     """{class: (S, n_bonds) distances} for x of shape (S, N, 3)."""
-    return {c: (x[:, v[1]] - x[:, v[0]]).norm(dim=-1) for c, v in bonds.items() if c != "plane"}
+    return {c: (x[:, v[1]] - x[:, v[0]]).norm(dim=-1)
+            for c, v in bonds.items() if c != "plane" and not c.startswith("_")}
 
 
 def violations(x, bonds, gate=(1.20, 1.45), cls="cn"):
@@ -498,6 +568,8 @@ def project(x, bonds, classes=ORDER_CN, iters=1):
             corr = 0.5 * (r - target) / r * d          # zero exactly when r is in the band
             x[:, ii] = x[:, ii] + corr
             x[:, jj] = x[:, jj] - corr
+    if "_meta" in bonds:
+        _trace(x0, x, bonds)
     stats = {"max_disp": float((x - x0).abs().max())}
     if changed is not None:
         stats["units_changed"] = changed

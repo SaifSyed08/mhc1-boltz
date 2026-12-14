@@ -370,6 +370,65 @@ def feats_path():
     return out
 
 
+def trace_path():
+    """The trace must be OFF by default (production bit-identity) and must not change the result."""
+    import io
+    import os
+    from contextlib import redirect_stdout
+    out = {}
+    ref, uid, asym, resi, real, names, x = world(n_res=4, seed=31)
+    cls = bp.atom_classes(asym, resi, names, real)
+    out["X1 atom_classes labels backbone, side chain and phosphate of a peptide chain"] = bool(
+        cls[at(names, asym, resi, 0, 2, "CA")] == 1 and cls[at(names, asym, resi, 0, 2, "OG")] == 2
+        and cls[at(names, asym, resi, 0, 2, "P")] == 3 and cls[at(names, asym, resi, 0, 2, "O1P")] == 3)
+    long_ref, long_uid, long_asym, long_resi, long_real, long_names, _ = world(with_long=True, seed=32)
+    lc = bp.atom_classes(long_asym, long_resi, long_names, long_real)
+    out["X2 a 35-residue chain is class 0 (receptor), never peptide"] = bool(
+        (lc[long_asym == 1] == 0).all())
+    n = len(names)
+    tok = np.zeros((n, n), dtype=np.float32)
+    tok[np.arange(n), np.arange(n)] = 1.0
+    chars = np.zeros((n, 4), dtype=np.int64)
+    for i, nm in enumerate(names):
+        for j, c in enumerate(str(nm)[:4]):
+            chars[i, j] = ord(c) - 32
+    feats = {
+        "atom_to_token": torch.tensor(tok)[None], "asym_id": torch.tensor(asym)[None],
+        "residue_index": torch.tensor(resi)[None], "ref_atom_name_chars": torch.tensor(chars)[None],
+        "atom_pad_mask": torch.tensor(real)[None],
+        "ref_pos": torch.tensor(ref, dtype=torch.float32)[None],
+        "ref_space_uid": torch.tensor(uid)[None],
+    }
+    keep = {k: os.environ.get(k) for k in ("BOLTZ_BOND_PROJECT", "BOLTZ_BOND_SIGMA_MAX", "BOLTZ_BOND_TRACE")}
+    try:
+        os.environ["BOLTZ_BOND_PROJECT"] = "resid"
+        os.environ["BOLTZ_BOND_SIGMA_MAX"] = "30"
+        os.environ.pop("BOLTZ_BOND_TRACE", None)
+        cfg = bp.config_from_env()
+        b_off = bp.bonds_from_feats(feats, cfg["classes"], context="off")
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            y_off, _ = bp.project(x, b_off, cfg["classes"], cfg["iters"])
+        out["X3 the trace is off by default: no _meta key and nothing printed"] = (
+            "_meta" not in b_off and "bondtrace" not in buf.getvalue())
+        os.environ["BOLTZ_BOND_TRACE"] = "1"
+        b_on = bp.bonds_from_feats(feats, cfg["classes"], context="on")
+        buf2 = io.StringIO()
+        with redirect_stdout(buf2):
+            y_on, _ = bp.project(x, b_on, cfg["classes"], cfg["iters"])
+        out["X4 the trace prints one line and does NOT change the coordinates"] = bool(
+            torch.equal(y_on, y_off) and buf2.getvalue().count("[bondtrace]") == 1)
+        out["X5 ... and reports sigma as nan rather than guessing when the caller has none"] = (
+            "sigma=nan" in buf2.getvalue())
+        out["X6 lengths() ignores the _meta entry"] = set(bp.lengths(y_on, b_on)) == {"resid", "cn"}
+    finally:
+        for k, v in keep.items():
+            os.environ.pop(k, None)
+            if v is not None:
+                os.environ[k] = v
+    return out
+
+
 def refusals():
     out = {}
 
@@ -424,7 +483,7 @@ class Impl:
 def main():
     failed = 0
     print("properties on the real module:")
-    for k, ok in {**properties(Impl), **feats_path(), **refusals()}.items():
+    for k, ok in {**properties(Impl), **feats_path(), **trace_path(), **refusals()}.items():
         print(f"  {'ok  ' if ok else 'FAIL'} {k}")
         failed += (not ok)
 
