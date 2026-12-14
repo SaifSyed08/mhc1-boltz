@@ -65,6 +65,43 @@ REPO="$WORK/mhc1-boltz"; cd "$REPO"
 # here), so activate the same environment the eval driver uses before any test runs.
 source "$REPO/scripts/ls6_env.sh"
 source "$REPO/.venv-ls6/bin/activate"
+
+# ---- scored(): run a scorer, CHECK IT, then filter for display -----------------------
+# Audit blocker 13 (2026-12-14). Every scoring call in these scripts was of the form
+#   python3 -I scripts/score_x.py ARM | sed -n '/^RESPONSIVE/,/^PER-POSITION/p'
+# which has two independent fail-open paths: the filter discards any `!!` line the scorer
+# printed, and the pipeline's exit status is sed's, not the scorer's, so `rc` is never
+# touched. A scorer that crashed outright printed NOTHING and the job still reported
+# `done rc=0`. scored() captures the raw output, tests the scorer's own status and greps
+# the unfiltered text for `!!`, and only then applies the display filter.
+# Usage: scored <label> <filter-cmd...> -- <scorer-cmd...>
+scored() {
+  local label="$1"; shift
+  local filt=(); local cmd=()
+  while [ "$1" != "--" ]; do filt+=("$1"); shift; done
+  shift
+  cmd=("$@")
+  local raw; raw=$(mktemp)
+  "${cmd[@]}" >"$raw" 2>&1
+  local st=$?
+  if [ $st -ne 0 ]; then
+    echo "!! $label: scorer exited $st"
+    sed -n '1,40p' "$raw"
+    rc=1
+  fi
+  if grep -qE '^!!' "$raw"; then
+    echo "!! $label: the scorer printed its own failure line(s):"
+    grep -E '^!!' "$raw"
+    rc=1
+  fi
+  if [ ! -s "$raw" ]; then
+    echo "!! $label: the scorer produced NO output at all"
+    rc=1
+  fi
+  if [ ${#filt[@]} -gt 0 ]; then "${filt[@]}" <"$raw"; else cat "$raw"; fi
+  rm -f "$raw"
+}
+
 FEATS="$WORK/ct_feats"
 PAIRS="7cir:7ciq,7dyn:7ciq,4nnx:4nny,7s7f:7s7e,7s8a:7s8f"
 BIDS="7cir 7dyn 4nnx 7s7f 7s8a"
@@ -125,12 +162,12 @@ nx=$(grep -c "^\[contrast\] extras: remove_rigid=True carry=True" logs/bpilot.${
 echo; echo "######## SCORING. References are the UNPROJECTED 50-sample arms on the same records."
 for arm in ref5_w0 ref5_w2 ref5_w4 bp_p0cn bp_p2cn bp_p2rc bp_p2all bp_p2bb; do
     echo; echo "================ $arm  GATED (quoted when it has valid pairs)"
-    python3 -I scripts/score_state_contrast.py "runs/eval_val99/$arm" --chem-gate 2>&1 | sed -n '/^RESPONSIVE/,/^PER-POSITION/p'
+    scored "score_state_contrast" sed -n '/^RESPONSIVE/,/^PER-POSITION/p' -- python3 -I scripts/score_state_contrast.py "runs/eval_val99/$arm" --chem-gate 2>&1
     echo "---------------- $arm  UNGATED (always beside the gated one)"
-    python3 -I scripts/score_state_contrast.py "runs/eval_val99/$arm" 2>&1 | sed -n '/^RESPONSIVE/,/^PER-POSITION/p'
+    scored "score_state_contrast" sed -n '/^RESPONSIVE/,/^PER-POSITION/p' -- python3 -I scripts/score_state_contrast.py "runs/eval_val99/$arm" 2>&1
     echo "---------------- $arm  CHEMISTRY"
-    python3 -I scripts/check_chem_validity.py --dumps "runs/eval_val99/$arm" --ids "$IDFILE" --max-show 2 2>/dev/null | tail -3
-    python3 -I scripts/score_backbone_defect.py "runs/eval_val99/$arm" 2>&1 | sed -n '/^  class/,/^    exact sign test/p'
+    scored "check_chem_validity" tail -3 -- python3 -I scripts/check_chem_validity.py --dumps "runs/eval_val99/$arm" --ids "$IDFILE" --max-show 2 2>/dev/null
+    scored "score_backbone_defect" sed -n '/^  class/,/^    exact sign test/p' -- python3 -I scripts/score_backbone_defect.py "runs/eval_val99/$arm" 2>&1
 done
 echo; echo "######## done rc=$rc  $(date)"
 exit "$rc"

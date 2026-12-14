@@ -39,6 +39,43 @@ set -uo pipefail
 REPO="$WORK/mhc1-boltz"; cd "$REPO"
 source "$REPO/scripts/ls6_env.sh"
 source "$REPO/.venv-ls6/bin/activate"
+
+# ---- scored(): run a scorer, CHECK IT, then filter for display -----------------------
+# Audit blocker 13 (2026-12-14). Every scoring call in these scripts was of the form
+#   python3 -I scripts/score_x.py ARM | sed -n '/^RESPONSIVE/,/^PER-POSITION/p'
+# which has two independent fail-open paths: the filter discards any `!!` line the scorer
+# printed, and the pipeline's exit status is sed's, not the scorer's, so `rc` is never
+# touched. A scorer that crashed outright printed NOTHING and the job still reported
+# `done rc=0`. scored() captures the raw output, tests the scorer's own status and greps
+# the unfiltered text for `!!`, and only then applies the display filter.
+# Usage: scored <label> <filter-cmd...> -- <scorer-cmd...>
+scored() {
+  local label="$1"; shift
+  local filt=(); local cmd=()
+  while [ "$1" != "--" ]; do filt+=("$1"); shift; done
+  shift
+  cmd=("$@")
+  local raw; raw=$(mktemp)
+  "${cmd[@]}" >"$raw" 2>&1
+  local st=$?
+  if [ $st -ne 0 ]; then
+    echo "!! $label: scorer exited $st"
+    sed -n '1,40p' "$raw"
+    rc=1
+  fi
+  if grep -qE '^!!' "$raw"; then
+    echo "!! $label: the scorer printed its own failure line(s):"
+    grep -E '^!!' "$raw"
+    rc=1
+  fi
+  if [ ! -s "$raw" ]; then
+    echo "!! $label: the scorer produced NO output at all"
+    rc=1
+  fi
+  if [ ${#filt[@]} -gt 0 ]; then "${filt[@]}" <"$raw"; else cat "$raw"; fi
+  rm -f "$raw"
+}
+
 FEATS="$WORK/ct_feats"
 PAIRS="7cir:7ciq,7dyn:7ciq,4nnx:4nny,7s7f:7s7e,7s8a:7s8f"
 IDFILE=data/processed/phosbench_bp5.txt
@@ -112,16 +149,16 @@ nx=$(grep -c "remove_rigid=True\|carry=True" logs/replic.${SLURM_JOB_ID:-x}.out 
 echo; echo "######## SCORING, EACH SEED ON ITS OWN. Never pool seeds: agreement across them is the claim."
 for arm in $ARMS; do
     echo; echo "================ $arm  UNGATED (primary; the gate is symmetric here but still selective)"
-    python3 -I scripts/score_state_contrast.py "runs/eval_val99/$arm" 2>&1 | sed -n '/^RESPONSIVE/,/^PER-POSITION/p'
+    scored "score_state_contrast" sed -n '/^RESPONSIVE/,/^PER-POSITION/p' -- python3 -I scripts/score_state_contrast.py "runs/eval_val99/$arm" 2>&1
     echo "---------------- $arm  GATED"
-    python3 -I scripts/score_state_contrast.py "runs/eval_val99/$arm" --chem-gate 2>&1 | sed -n '/^RESPONSIVE/,/^PER-POSITION/p'
+    scored "score_state_contrast" sed -n '/^RESPONSIVE/,/^PER-POSITION/p' -- python3 -I scripts/score_state_contrast.py "runs/eval_val99/$arm" --chem-gate 2>&1
     echo "---------------- $arm  CHEMISTRY (band checks: PASS BY CONSTRUCTION in a projected arm)"
-    python3 -I scripts/check_chem_validity.py --dumps "runs/eval_val99/$arm" --ids "$IDFILE" --max-show 0 2>/dev/null | grep -A1 "intact  worst" | tail -1
-    python3 -I scripts/check_residue_bonds.py 7cir,7dyn,4nnx "runs/eval_val99/$arm" 2>&1 | tail -1
+    scored "check_chem_validity" grep -A1 "intact  worst" | tail -1 -- python3 -I scripts/check_chem_validity.py --dumps "runs/eval_val99/$arm" --ids "$IDFILE" --max-show 0 2>/dev/null
+    scored "check_residue_bonds" tail -1 -- python3 -I scripts/check_residue_bonds.py 7cir,7dyn,4nnx "runs/eval_val99/$arm" 2>&1
     echo "---------------- $arm  INDEPENDENT: geometry, torsions, accuracy"
-    python3 -I scripts/check_backbone_geometry.py 7cir,7dyn,4nnx "runs/eval_val99/$arm" 2>&1 | tail -1
-    python3 -I scripts/check_sidechain_torsions.py 7cir,7dyn,4nnx "runs/eval_val99/$arm" 2>&1 | tail -1
-    python3 -I scripts/score_state_rmsd.py "runs/eval_val99/$arm" --ids "$IDFILE" 2>&1 | sed -n '2,11p'
+    scored "check_backbone_geometry" tail -1 -- python3 -I scripts/check_backbone_geometry.py 7cir,7dyn,4nnx "runs/eval_val99/$arm" 2>&1
+    scored "check_sidechain_torsions" tail -1 -- python3 -I scripts/check_sidechain_torsions.py 7cir,7dyn,4nnx "runs/eval_val99/$arm" 2>&1
+    scored "score_state_rmsd" sed -n '2,11p' -- python3 -I scripts/score_state_rmsd.py "runs/eval_val99/$arm" --ids "$IDFILE" 2>&1
 done
 echo; echo "######## done rc=$rc  $(date)"
 exit "$rc"
