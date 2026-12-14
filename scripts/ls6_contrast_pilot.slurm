@@ -70,7 +70,7 @@ echo "feature files: $n (expect 21)"
 [ "$n" -eq 21 ] || { echo "!! expected 21 feature files"; exit 1; }
 
 # ---- stage 2: pilot --------------------------------------------------------
-PAIRS="7cir:7ciq,7dyn:7ciq,7rzj:7rzd,7s8a:7s8f,7s7f:7s7e,4nnx:4nny,4no2:4no0,3fqu:3fqt,3fqx:3fqw,5ieh:5iek"
+PAIRS="7cir:7ciq,7dyn:7ciq,7rzj:7rzd,7s8a:7s8f,7s7f:7s7e,4nnx:4nny,3fqu:3fqt,3fqx:3fqw"
 echo; echo "######## stage 2: pilot w=0  $(date +%H:%M:%S)"
 rm -rf "$LOG"
 BOLTZ_KEYED_NOISE=1 \
@@ -83,14 +83,14 @@ BOLTZ_DROP_LEAVING_ATOMS="${BOLTZ_DROP_LEAVING_ATOMS:-0}" \
     bash scripts/ls6_eval_val99.slurm || { echo "!! pilot failed"; exit 1; }
 
 echo; echo "######## checks"
-echo "[contrast] banners (expect 10, one per guided record): $(grep -c '^\[contrast\]' logs/ctpilot.${SLURM_JOB_ID:-x}.out 2>/dev/null)"
+echo "[contrast] banners (expect 8, one per guided record): $(grep -c '^\[contrast\]' logs/ctpilot.${SLURM_JOB_ID:-x}.out 2>/dev/null)"
 nlog=$(ls "$LOG"/*.npz 2>/dev/null | wc -l)
-echo "per-step logs written: $nlog (expect 10)"
-[ "$nlog" -eq 10 ] || { echo "!! expected 10 per-step logs"; exit 1; }
+echo "per-step logs written: $nlog (expect 8)"
+[ "$nlog" -eq 8 ] || { echo "!! expected 8 per-step logs"; exit 1; }
 
 echo; echo "######## w=0 must reproduce the unguided keyed baseline"
 python3 -I scripts/check_pilot_inert.py runs/eval_val99/ct_pilot runs/eval_val99/typing_off \
-    7cir 7dyn 7rzj 7s8a 7s7f 4nnx 4no2 3fqu 3fqx 5ieh || echo "!! see note above; pilot continues so the signal can still be read"
+    7cir 7dyn 7rzj 7s8a 7s7f 4nnx 3fqu 3fqx || echo "!! see note above; pilot continues so the signal can still be read"
 
 echo; echo "######## scoring"
 python3 -I scripts/score_contrast_pilot.py runs/eval_val99/ct_pilot "$LOG" runs/eval_val99/typing_off

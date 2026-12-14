@@ -51,13 +51,18 @@ from score_state_contrast import REGIME, score_pair, seen_in_training  # noqa: E
 
 # (A = unmodified partner, B = phosphorylated, guided member)
 PAIRS = [
-    ("7ciq", "7cir"), ("7ciq", "7dyn"), ("4nny", "4nnx"), ("4no0", "4no2"),
+    ("7ciq", "7cir"), ("7ciq", "7dyn"), ("4nny", "4nnx"),
     ("3fqt", "3fqu"),
-    ("7rzd", "7rzj"), ("7s8f", "7s8a"), ("7s7e", "7s7f"), ("3fqw", "3fqx"), ("5iek", "5ieh"),
+    ("7rzd", "7rzj"), ("7s8f", "7s8a"), ("7s7e", "7s7f"), ("3fqw", "3fqx"),
 ]
-RESPONSIVE = {("7ciq", "7cir"), ("7ciq", "7dyn"), ("4nny", "4nnx"), ("4no0", "4no2")}
+# 4no0/4no2 and 5iek/5ieh were DROPPED after job 3676101: the guard refused them (the
+# unmodified partner resolves 16 / 6 atoms the phospho record lacks, and the partner
+# denoiser cannot be fed coordinates that do not exist). Dropping happened before any
+# pilot number was computed. The rule below was amended at the same time, 4 -> 3
+# responsive pairs, "at least 3 of 4" -> "at least 2 of 3".
+RESPONSIVE = {("7ciq", "7cir"), ("7ciq", "7dyn"), ("4nny", "4nnx")}
 POST_RESPONSIVE = {("7ciq", "7cir"), ("7ciq", "7dyn")}
-CONTROLS = {("7rzd", "7rzj"), ("7s8f", "7s8a"), ("7s7e", "7s7f"), ("3fqw", "3fqx"), ("5iek", "5ieh")}
+CONTROLS = {("7rzd", "7rzj"), ("7s8f", "7s8a"), ("7s7e", "7s7f"), ("3fqw", "3fqx")}
 
 
 def per_step(pilot, logdir, base, a, b):
@@ -124,16 +129,16 @@ def main() -> int:
     resp = [late[p] for p in RESPONSIVE if p in late]
     ctrl = [late[p] for p in CONTROLS if p in late]
     post = [late[p] for p in POST_RESPONSIVE if p in late]
-    if len(resp) < 4 or len(post) < 2 or len(ctrl) < 3:
+    if len(resp) < 3 or len(post) < 2 or len(ctrl) < 3:
         print("\nVERDICT: not enough pairs scored to apply the pre-registered rule.")
         return 1
     pos_resp = sum(1 for r in resp if r[0] > 0)
     pos_post = sum(1 for r in post if r[0] > 0)
     ratio = np.mean([r[2] for r in resp]) / max(np.mean([r[2] for r in ctrl]), 1e-9)
-    c1 = pos_post == 2 and pos_resp >= 3
+    c1 = pos_post == 2 and pos_resp >= 2
     c2 = ratio >= 1.5
     print(f"\n(1) positive projection: post-cutoff responsive {pos_post}/2, "
-          f"all responsive {pos_resp}/4  -> {'PASS' if c1 else 'FAIL'}")
+          f"all responsive {pos_resp}/3  -> {'PASS' if c1 else 'FAIL'}")
     print(f"(2) |dpred| responsive / control = {ratio:.2f}x (need >= 1.5)  -> "
           f"{'PASS' if c2 else 'FAIL'}")
     print("\nVERDICT: " + ("GO -- test amplification." if (c1 and c2) else
