@@ -56,8 +56,8 @@ echo "contrast amplification $(date)  job ${SLURM_JOB_ID:-none}  host $(hostname
 
 python3 -I scripts/check_chem_validity.py --self-test || { echo "!! gate self-test failed"; exit 1; }
 python3 -I tests/test_keyed_noise.py >/dev/null || { echo "!! keyed_noise properties fail"; exit 1; }
-python3 -I tests/test_contrast_guidance.py >/dev/null || { echo "!! contrast_guidance properties fail"; exit 1; }
-grep -q "BOLTZ_CONTRAST_PAIRS" boltz-src/src/boltz/model/modules/diffusion.py || { echo "!! contrast patch not applied"; exit 1; }
+python3 -I tests/test_contrast_guidance.py | tail -1 | grep -q "every mutant was caught" || { echo "!! contrast_guidance properties fail"; exit 1; }
+grep -q "_ct_context" boltz-src/src/boltz/model/model.py || { echo "!! contrast patch not applied"; exit 1; }
 [ "$(ls $FEATS/*.pt 2>/dev/null | wc -l)" -eq 21 ] || { echo "!! need 21 feature files in $FEATS"; exit 1; }
 test -f runs/eval_val99/typing_off/structures/7ciq/coords.npz || { echo "!! baseline typing_off missing"; exit 1; }
 n0=$(python3 -I -c "import numpy as np;print(np.load('runs/eval_val99/typing_off/structures/7ciq/coords.npz')['pred'].shape[0])")
