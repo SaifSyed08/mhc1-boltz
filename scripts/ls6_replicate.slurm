@@ -153,7 +153,7 @@ for arm in $ARMS; do
     echo "---------------- $arm  GATED"
     scored "score_state_contrast" sed -n '/^RESPONSIVE/,/^PER-POSITION/p' -- python3 -I scripts/score_state_contrast.py "runs/eval_val99/$arm" --chem-gate 2>&1
     echo "---------------- $arm  CHEMISTRY (band checks: PASS BY CONSTRUCTION in a projected arm)"
-    scored "check_chem_validity" grep -A1 "intact  worst" | tail -1 -- python3 -I scripts/check_chem_validity.py --dumps "runs/eval_val99/$arm" --ids "$IDFILE" --max-show 0 2>/dev/null
+    scored "check_chem_validity" bash -c 'grep -A1 "intact  worst" | tail -1' -- python3 -I scripts/check_chem_validity.py --dumps "runs/eval_val99/$arm" --ids "$IDFILE" --max-show 0 2>/dev/null
     scored "check_residue_bonds" tail -1 -- python3 -I scripts/check_residue_bonds.py 7cir,7dyn,4nnx "runs/eval_val99/$arm" 2>&1
     echo "---------------- $arm  INDEPENDENT: geometry, torsions, accuracy"
     scored "check_backbone_geometry" tail -1 -- python3 -I scripts/check_backbone_geometry.py 7cir,7dyn,4nnx "runs/eval_val99/$arm" 2>&1

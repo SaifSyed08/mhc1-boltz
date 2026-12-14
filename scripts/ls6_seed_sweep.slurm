@@ -132,7 +132,7 @@ for arm in $ARMS; do
     echo; echo "================ $arm  UNGATED"
     scored "score_state_contrast" sed -n '/^RESPONSIVE/,/^PER-POSITION/p' -- python3 -I scripts/score_state_contrast.py "runs/eval_val99/$arm" 2>&1
     echo "---------------- $arm  CHEMISTRY + INDEPENDENT"
-    scored "check_chem_validity" grep -A1 "intact  worst" | tail -1 -- python3 -I scripts/check_chem_validity.py --dumps "runs/eval_val99/$arm" --ids data/processed/phosbench_sw2.txt --max-show 0 2>/dev/null
+    scored "check_chem_validity" bash -c 'grep -A1 "intact  worst" | tail -1' -- python3 -I scripts/check_chem_validity.py --dumps "runs/eval_val99/$arm" --ids data/processed/phosbench_sw2.txt --max-show 0 2>/dev/null
     scored "check_sidechain_torsions" tail -1 -- python3 -I scripts/check_sidechain_torsions.py 7cir,7dyn "runs/eval_val99/$arm" 2>&1
     scored "score_state_rmsd" sed -n '2,5p' -- python3 -I scripts/score_state_rmsd.py "runs/eval_val99/$arm" --ids data/processed/phosbench_sw2.txt 2>&1
 done

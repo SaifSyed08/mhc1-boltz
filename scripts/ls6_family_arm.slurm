@@ -119,7 +119,7 @@ for arm in fam1_w0 fam1_w2; do
     echo "---------------- $arm  GATED"
     scored "score_state_contrast" sed -n '/^RESPONSIVE/,/^PER-POSITION/p' -- python3 -I scripts/score_state_contrast.py "runs/eval_val99/$arm" --chem-gate 2>&1
     echo "---------------- $arm  CHEMISTRY (band checks pass by construction)"
-    scored "check_chem_validity" grep -A1 "intact  worst" | tail -1 -- python3 -I scripts/check_chem_validity.py --dumps "runs/eval_val99/$arm" --ids data/processed/phosbench_fam1.txt --max-show 0 2>/dev/null
+    scored "check_chem_validity" bash -c 'grep -A1 "intact  worst" | tail -1' -- python3 -I scripts/check_chem_validity.py --dumps "runs/eval_val99/$arm" --ids data/processed/phosbench_fam1.txt --max-show 0 2>/dev/null
     scored "check_residue_bonds" tail -1 -- python3 -I scripts/check_residue_bonds.py 3fqu "runs/eval_val99/$arm" 2>&1
     echo "---------------- $arm  INDEPENDENT: geometry, torsions, accuracy"
     scored "check_backbone_geometry" tail -1 -- python3 -I scripts/check_backbone_geometry.py 3fqu "runs/eval_val99/$arm" 2>&1
