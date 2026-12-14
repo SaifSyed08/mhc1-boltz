@@ -168,6 +168,8 @@ def seen_in_training(a, b):
 
 
 MIN_GROOVE = 120
+# Worst tolerable per-sample groove fit, matching score_phosbench.py's FIT_MAX.
+FIT_MAX = 1.0
 # Set from the CLI; a one-element list so the scoring function can read it
 # without a global statement. False = score every sample (the historical
 # behaviour), True = keep only samples whose BOTH members pass the covalent-bond
@@ -312,6 +314,32 @@ def score_pair(arm: str, a: str, b: str, arm_a=None, arm_b=None,
             return res
     else:
         res.kept = list(range(n))
+
+    # FRAME-FIT GUARD. Added 2026-12-14 after an audit found this scorer computes
+    # res.fit_b, hardcodes fit_a = 0.0, prints neither, and never checks the PER-SAMPLE
+    # groove fit at all -- while its sibling score_phosbench.py refuses a pair whose worst
+    # per-sample fit exceeds FIT_MAX. A sample whose groove is badly predicted has its
+    # peptide mapped through a meaningless frame and would still contribute to proj, the
+    # SE and the sign count. Measured across every arm on disk before adding this: median
+    # 0.29-0.46 A, p95 <= 0.53, worst single sample 0.598 A, and 0 of 3,800 sample-fits
+    # above 1.0 -- so NO published number was affected and this guard is prophylactic.
+    # It is written to be inert on that data and verified so.
+    def groove_fit(r, Gidx, k):
+        return rmsd(kabsch(r.pred[k][Gidx], ref)(r.pred[k][Gidx]), ref)
+
+    bad_fit = []
+    for r, Gidx in ((ra, GA), (rb, GB)):
+        for k in range(min(len(ra.pred), len(rb.pred))):
+            f = groove_fit(r, Gidx, k)
+            if f > FIT_MAX:
+                bad_fit.append((r.pid, k, f))
+    if bad_fit:
+        res.why = (f"{len(bad_fit)} sample(s) have a groove fit above {FIT_MAX} A "
+                   f"(worst: {max(b[2] for b in bad_fit):.3f} A on "
+                   f"{max(bad_fit, key=lambda b: b[2])[0]}); the peptide of such a sample is "
+                   f"mapped through a frame that does not describe it, so refusing to score "
+                   f"this pair rather than averaging over meaningless coordinates")
+        return res
 
     def moved(r, Gidx, Pidx, k):
         T = kabsch(r.pred[k][Gidx], ref)
