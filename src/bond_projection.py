@@ -58,6 +58,7 @@ BANDS = {
     "cac": (1.48, 1.57),   # ideal 1.525
 }
 ORDER_CN = ("cn",)
+SPECIAL = frozenset({"plane", "resid"})   # classes that are not a single (idx_i, idx_j) band
 ORDER_BB = ("cn", "nca", "cac")
 
 
@@ -247,6 +248,137 @@ def project_planes(x, units, parity, tol=0.08, iters=4):
     return x, {"max_disp": float((x - x0).abs().max()), "units_changed": first_changed or 0.0}
 
 
+# ---------------------------------------------------------------------------------------------
+# WHOLE MODIFIED-RESIDUE GEOMETRY, WITH TORSIONS LEFT FREE.
+#
+# The plane projection fixed the backbone and the adversarial audit then showed the SIDE CHAIN
+# still broken: at w=2 + plane, CA-CB is outside 1.30-1.80 A in 58% of samples and CB-OG in 12%,
+# and the C-N / O-P gate never looked at them. So constrain, inside each residue of a peptide
+# chain, every 1-2 pair (a covalent bond) and every 1-3 pair (two bonds from a shared atom, i.e.
+# a bond ANGLE) -- and nothing else. 1-4 and beyond are left completely free, so every rotatable
+# torsion (chi1, chi2, chi3 of a phospho-serine; the phosphate's own rotation) keeps its full
+# freedom and the projection cannot push a side chain towards any particular rotamer.
+#
+# THE TARGET IS THE MODEL'S OWN INPUT. Which pairs are 1-2 and which are 1-3, and the distance
+# each is held near, are read from `ref_pos` -- the reference conformer that Boltz is already
+# given as an input feature for every residue, modified ones included. Nothing here comes from a
+# crystal structure, nothing is typed in per residue type, and no bond table is hard-coded: a
+# residue type never seen before gets the same treatment, and the pair list is exactly as good as
+# the conformer the model was handed.
+#
+# BAND WIDTH, measured rather than chosen (scripts/xtal_bond_spread.py, 104 residues of chains
+# <= 30 residues across 11 deposited structures): the deviation of an intra-residue distance from
+# its own median over occurrences has p95 0.028 A and p99 0.092 A for 1-2 pairs, p95 0.063 A and
+# p99 0.139 A (max 0.235) for 1-3 pairs, the widest being the SEP phosphate's O-P-O angles. The
+# defaults below (0.10 / 0.22 A) therefore sit at or beyond the p99 of real variation, so valid
+# geometry is left BIT-IDENTICAL, while the failures being fixed are 0.5-30 A out.
+#
+# CONVERGENCE, measured on the toy residue (worst remaining band violation, A, after n passes):
+#   collapsed side chain   6: 0.531  30: 0.040  60: 0.038  120: 0.028  400: 0.001
+#   phosphate 30 A out     6: 8.617  30: 0.902  60: 0.122  120: 0.028  400: 0.004
+#   noise 0.5 A            6: 0.428  30: 0.097  60: 0.035  120: 0.007  400: 0.000
+# Pairs share atoms, so each pass is damped by the per-atom pair count and convergence is
+# geometric rather than exact; the default is 60 inner passes per outer round (4 rounds).
+#
+# BECAUSE THE BAND PINS A DISTANCE, ANY CHECK OF THAT SAME DISTANCE PASSES BY CONSTRUCTION. The
+# residue-wide bond check is therefore NOT evidence for this projection. What stays independent:
+# omega / CA-CA / clashes (geometry the pairwise bands do not set), the chi torsions (left free),
+# RMSD to the crystal, and the recovery metrics.
+# ---------------------------------------------------------------------------------------------
+BOND_MAX = 1.95        # heavy-atom covalent cutoff in the reference conformer (C-S is 1.81)
+
+
+def build_residue_pairs(ref_pos, space_uid, asym_id, residue_index, real, max_residues=30,
+                        tol12=0.10, tol13=0.22, bond_max=BOND_MAX, context=""):
+    """1-2 and 1-3 pairs inside each residue of a peptide chain, with bands from `ref_pos`.
+
+    Returns (ii, jj, lo, hi, is13) -- atom indices, per-pair band, and which pairs are 1-3.
+    REFUSES when a conformer group is degenerate (so a missing/zero ref_pos cannot silently
+    produce bands around 0), when no group qualifies, and when no pair is found.
+    """
+    ref = np.asarray(ref_pos, dtype=np.float64)
+    uid = np.asarray(space_uid).astype(np.int64).ravel()
+    asym = np.asarray(asym_id, dtype=np.int64)
+    resi = np.asarray(residue_index, dtype=np.int64)
+    real = np.asarray(real, dtype=bool).ravel()
+    if ref.ndim != 2 or ref.shape[1] != 3 or not (ref.shape[0] == uid.size == asym.size == resi.size == real.size):
+        raise ValueError(f"{context}: ref_pos must be (N, 3) and all per-atom arrays length N")
+
+    n_res = {}
+    for a in np.flatnonzero(real):
+        n_res.setdefault(int(asym[a]), set()).add(int(resi[a]))
+    short = {c for c, rs in n_res.items() if len(rs) <= max_residues}
+    if not short:
+        raise ValueError(f"{context}: no chain of <= {max_residues} residues; refusing")
+
+    ii, jj, lo, hi, is13 = [], [], [], [], []
+    groups = 0
+    for u in np.unique(uid[real]):
+        g = np.flatnonzero(real & (uid == u))
+        if g.size < 3 or int(asym[g[0]]) not in short:
+            continue
+        if len({int(asym[a]) for a in g}) != 1 or len({int(resi[a]) for a in g}) != 1:
+            raise ValueError(
+                f"{context}: ref_space_uid {int(u)} spans more than one residue or chain; "
+                "the conformer grouping cannot be trusted, refusing"
+            )
+        P = ref[g]
+        if not np.isfinite(P).all() or float(np.abs(P - P.mean(0)).max()) < 1e-6:
+            raise ValueError(f"{context}: reference conformer for uid {int(u)} is degenerate; refusing")
+        D = np.linalg.norm(P[:, None] - P[None], axis=-1)
+        A = (D <= bond_max) & (D > 0.1)
+        two = A.astype(np.int64)
+        T = ((two @ two) > 0) & (~A) & (D > 0.1)      # 1-3: two bonds apart, not bonded
+        groups += 1
+        for M, t13 in ((A, False), (T, True)):
+            a, b = np.where(np.triu(M, 1))
+            for p, q in zip(a, b):
+                d = float(D[p, q])
+                t = tol13 if t13 else tol12
+                ii.append(int(g[p])); jj.append(int(g[q]))
+                lo.append(d - t); hi.append(d + t); is13.append(t13)
+    if groups == 0:
+        raise ValueError(f"{context}: no reference-conformer group in a peptide chain; refusing")
+    if not ii:
+        raise ValueError(
+            f"{context}: found no 1-2 or 1-3 pair in any residue. Either ref_pos is not a real "
+            "conformer or the grouping is wrong; refusing rather than running a no-op."
+        )
+    return (np.asarray(ii, dtype=np.int64), np.asarray(jj, dtype=np.int64),
+            np.asarray(lo), np.asarray(hi), np.asarray(is13, dtype=bool))
+
+
+def project_pairs(x, ii, jj, lo, hi, iters=6):
+    """Flat-bottom projection of x (S, N, 3) onto per-pair bands. Pairs may share atoms, so this
+    is iterated (Gauss-Seidel over the whole set at once); a pair inside its band contributes
+    exactly zero, so valid input is returned bit-identical."""
+    import torch
+
+    if ii.size == 0:
+        return x, 0.0
+    x0 = x
+    x = x.clone()
+    I = torch.as_tensor(ii, device=x.device)
+    J = torch.as_tensor(jj, device=x.device)
+    L = torch.as_tensor(np.asarray(lo), device=x.device, dtype=x.dtype)
+    H = torch.as_tensor(np.asarray(hi), device=x.device, dtype=x.dtype)
+    # an atom in k pairs receives k corrections per pass; divide by k so one pass cannot overshoot
+    cnt = torch.zeros(x.shape[1], device=x.device, dtype=x.dtype)
+    cnt.index_add_(0, I, torch.ones_like(L))
+    cnt.index_add_(0, J, torch.ones_like(L))
+    w = (1.0 / cnt.clamp_min(1.0))[None, :, None]
+    for _ in range(int(iters)):
+        d = x[:, J] - x[:, I]
+        r = d.norm(dim=-1, keepdim=True).clamp_min(1e-8)
+        target = torch.maximum(torch.minimum(r, H[None, :, None]), L[None, :, None])
+        corr = 0.5 * (r - target) / r * d                  # exactly zero inside the band
+        acc = torch.zeros_like(x)
+        acc.index_add_(1, I, corr)
+        acc.index_add_(1, J, -corr)
+        x = x + acc * w
+    return x, float((x - x0).abs().max())
+
+
 def bonds_from_feats(feats, classes=ORDER_CN, batch_index=0, context=""):
     """Bond index arrays for one record from a Boltz feature dict."""
     import torch  # local: the pure functions above must import without it
@@ -262,7 +394,7 @@ def bonds_from_feats(feats, classes=ORDER_CN, batch_index=0, context=""):
         chars = chars.argmax(axis=-1)
     real = _np(feats["atom_pad_mask"][batch_index]).astype(bool).ravel()
     names = decode_names(chars)
-    pair_classes = tuple(dict.fromkeys(("cn",) + tuple(c for c in classes if c != "plane")))
+    pair_classes = tuple(dict.fromkeys(("cn",) + tuple(c for c in classes if c not in SPECIAL)))
     out = build_bonds(asym, resi, names, real, pair_classes, context)
     if "plane" in classes:
         # stored as a tuple whose first element is the (U, 5) index array, so that anything that
@@ -272,12 +404,22 @@ def bonds_from_feats(feats, classes=ORDER_CN, batch_index=0, context=""):
             max_residues=int(os.environ.get("BOLTZ_BOND_PLANE_MAXRES", "30")), context=context,
         )
         out["plane"] = (units, parity, np.asarray([float(os.environ.get("BOLTZ_BOND_PLANE_TOL", "0.08"))]))
+    if "resid" in classes:
+        ri, rj, rlo, rhi, r13 = build_residue_pairs(
+            _np(feats["ref_pos"][batch_index]), _np(feats["ref_space_uid"][batch_index]),
+            asym, resi, real,
+            max_residues=int(os.environ.get("BOLTZ_BOND_PLANE_MAXRES", "30")),
+            tol12=float(os.environ.get("BOLTZ_BOND_TOL12", "0.10")),
+            tol13=float(os.environ.get("BOLTZ_BOND_TOL13", "0.22")),
+            context=context,
+        )
+        out["resid"] = (ri, rj, rlo, rhi, r13)
     return out
 
 
 def lengths(x, bonds):
     """{class: (S, n_bonds) distances} for x of shape (S, N, 3)."""
-    return {c: (x[:, j] - x[:, i]).norm(dim=-1) for c, (i, j) in bonds.items() if c != "plane"}
+    return {c: (x[:, v[1]] - x[:, v[0]]).norm(dim=-1) for c, v in bonds.items() if c != "plane"}
 
 
 def violations(x, bonds, gate=(1.20, 1.45), cls="cn"):
@@ -297,15 +439,25 @@ def project(x, bonds, classes=ORDER_CN, iters=1):
 
     x0 = x
     x = x.clone()
-    if "plane" in classes:
-        units, parity, tol = bonds["plane"]
-        x, pst = project_planes(x, units, parity, tol=float(tol[0]), iters=iters)
-        classes = tuple(c for c in classes if c != "plane")
-        if not classes:
-            return x, {"max_disp": float((x - x0).abs().max()), "units_changed": pst["units_changed"]}
-    for _ in range(int(iters)):
-        for c in classes:
-            i, j = bonds[c]
+    changed = None
+    # One outer round = residue bands, then the rigid peptide plane, then the scalar-band classes.
+    # They share atoms, so the round is repeated; the plane is exact and the bands are flat-bottom,
+    # so a structure satisfying all of them is a fixed point and is returned bit-identical.
+    # "plane" alone ran ONE rigid round (internally iterated) in the arms already scored, so its
+    # behaviour is pinned here; only the new resid mode repeats the whole round.
+    outer = 1 if (tuple(classes) == ("plane",)) else int(iters)
+    inner = int(os.environ.get("BOLTZ_BOND_PAIR_ITERS", "60"))
+    scalar = tuple(c for c in classes if c not in SPECIAL)
+    for _ in range(outer):
+        if "resid" in classes:
+            ri, rj, rlo, rhi, _r13 = bonds["resid"]
+            x, _ = project_pairs(x, ri, rj, rlo, rhi, iters=inner)
+        if "plane" in classes:
+            units, parity, tol = bonds["plane"]
+            x, pst = project_planes(x, units, parity, tol=float(tol[0]), iters=iters)
+            changed = pst["units_changed"] if changed is None else changed
+        for c in scalar:
+            i, j = bonds[c][0], bonds[c][1]
             if i.size == 0:
                 continue
             ii = torch.as_tensor(i, device=x.device)
@@ -318,6 +470,8 @@ def project(x, bonds, classes=ORDER_CN, iters=1):
             x[:, ii] = x[:, ii] + corr
             x[:, jj] = x[:, jj] - corr
     stats = {"max_disp": float((x - x0).abs().max())}
+    if changed is not None:
+        stats["units_changed"] = changed
     return x, stats
 
 
@@ -326,8 +480,8 @@ def config_from_env():
     mode = os.environ.get("BOLTZ_BOND_PROJECT", "").strip().lower()
     if mode in ("", "0", "off", "none"):
         return None
-    if mode not in ("cn", "bb", "plane"):
-        raise ValueError(f"BOLTZ_BOND_PROJECT must be cn, bb, plane or off, got {mode!r}")
+    if mode not in ("cn", "bb", "plane", "resid"):
+        raise ValueError(f"BOLTZ_BOND_PROJECT must be cn, bb, plane, resid or off, got {mode!r}")
     sig = os.environ.get("BOLTZ_BOND_SIGMA_MAX")
     if sig is None:
         raise ValueError(
@@ -336,7 +490,9 @@ def config_from_env():
         )
     return {
         "mode": mode,
-        "classes": {"cn": ORDER_CN, "bb": ORDER_BB, "plane": ("plane",)}[mode],
-        "iters": 1 if mode == "cn" else int(os.environ.get("BOLTZ_BOND_ITERS", "4" if mode == "plane" else "10")),
+        "classes": {"cn": ORDER_CN, "bb": ORDER_BB, "plane": ("plane",),
+                    "resid": ("resid", "plane", "cn")}[mode],
+        "iters": 1 if mode == "cn" else int(os.environ.get(
+            "BOLTZ_BOND_ITERS", {"plane": "4", "resid": "4"}.get(mode, "10"))),
         "sigma_max": float(sig),
     }
