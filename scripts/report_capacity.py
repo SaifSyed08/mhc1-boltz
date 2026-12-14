@@ -36,7 +36,15 @@ def main() -> int:
                     help="how many final steps to average for the end-state ratio")
     a = ap.parse_args()
 
-    dirs = sorted(d for d in glob.glob(os.path.join(a.runs, "*")) if os.path.isdir(d))
+    # Selftest runs write a trainlog.json too (one step, every gate), so globbing naively
+    # would list them beside the real arms as one-step entries and the table would read as
+    # though every arm had trained for one step.
+    dirs = sorted(d for d in glob.glob(os.path.join(a.runs, "*"))
+                  if os.path.isdir(d) and not os.path.basename(d).startswith("selftest"))
+    skipped = sorted(os.path.basename(d) for d in glob.glob(os.path.join(a.runs, "selftest*"))
+                     if os.path.isdir(d))
+    if skipped:
+        print(f"[skip] {len(skipped)} selftest run(s) excluded: {', '.join(skipped)}\n")
     rows = []
     for d in dirs:
         j = load(d)
