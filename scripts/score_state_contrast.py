@@ -175,7 +175,16 @@ FIT_MAX = 1.0
 # behaviour), True = keep only samples whose BOTH members pass the covalent-bond
 # gate.
 _GATE = [False]
-MIN_COVER = 0.95           # from check_pair_coupling.py; 4no5/4no3 fails at 0.913
+# NOTE, not a guard (audit blocker 10, 2026-12-14). Shared-atom coverage is checked by
+# scripts/check_pair_coupling.py, which computes |shared| / min(|A|,|B|) over ATOM keys and
+# flags anything under 0.95; 4no5/4no3 fails there at 0.913. This file never computed or
+# read that quantity, so a constant named MIN_COVER sitting beside MIN_GROOVE and FIT_MAX --
+# both of which ARE enforced below -- read as a third enforced threshold and was not one.
+# It is recorded as a cross-reference rather than reinstated as a guard, because enforcing a
+# coverage computed in THIS file's key space (residue positions) would be a different and
+# weaker check wearing the same name: that space gives 1.000 for every pair, including ones
+# check_pair_coupling rejects. Run check_pair_coupling.py for the real check.
+COVER_CHECKED_BY = "scripts/check_pair_coupling.py"   # threshold 0.95 lives there
 
 
 def peptide_map(r: Rec) -> dict[int, int]:
