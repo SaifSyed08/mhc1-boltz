@@ -143,7 +143,10 @@ def build_bonds(asym_id, residue_index, names, real, classes=ORDER_CN, context="
 # bond lengths, angles, planarity and omega TOGETHER, in one exact step per unit.
 #
 # A unit whose fit RMSD is below `tol` is left bit-identical, so natural variation in valid
-# structures (crystal peptide units sit at ~0.05-0.08 A) is preserved and so is the w=0 path.
+# structures is preserved. MEASURED (7 records, 59 crystal units): fit RMSD median 0.040, p90 0.072,
+# max 0.145 A; unguided samples median 0.062, p90 0.111; w=2 guided p90 0.277. Default tol 0.08 A
+# touches ~8% of crystal-like units; tol 0.12 leaves residual omega error up to ~8 deg because units
+# that sit just under tol freeze (checked on a twisted toy chain).
 # Consecutive units share a CA, so units are processed in two parities and iterated.
 # Ideal geometry: Engh & Huber (C-N 1.329, C=O 1.231, CA-C 1.525, N-CA 1.458 A;
 # CA-C-N 116.2, O-C-N 123.7, C-N-CA 121.7 deg), trans.
@@ -219,7 +222,7 @@ def _fit_template(P):
     return fitted.to(P.dtype), rmsd.to(P.dtype)
 
 
-def project_planes(x, units, parity, tol=0.12, iters=4):
+def project_planes(x, units, parity, tol=0.08, iters=4):
     """Project peptide units of x (S, N, 3) onto the ideal planar-trans unit; returns (x_new, stats)."""
     import torch
 
@@ -268,7 +271,7 @@ def bonds_from_feats(feats, classes=ORDER_CN, batch_index=0, context=""):
             asym, resi, names, real,
             max_residues=int(os.environ.get("BOLTZ_BOND_PLANE_MAXRES", "30")), context=context,
         )
-        out["plane"] = (units, parity, np.asarray([float(os.environ.get("BOLTZ_BOND_PLANE_TOL", "0.12"))]))
+        out["plane"] = (units, parity, np.asarray([float(os.environ.get("BOLTZ_BOND_PLANE_TOL", "0.08"))]))
     return out
 
 

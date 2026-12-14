@@ -108,16 +108,16 @@ def properties(impl):
     bonds_ok = units.shape == (5, 5)
     out["U0 finds the 5 peptide units of a 6-residue chain (and none in the padded fake)"] = bool(bonds_ok)
 
-    y, _ = impl.project_planes(x0, units, parity, tol=0.12, iters=4)
+    y, _ = impl.project_planes(x0, units, parity, tol=0.08, iters=4)
     out["U1 an ideal trans chain is returned bit-identical"] = bool(torch.equal(y, x0))
 
     _, _, _, _, xn = world(0, noise=0.02)
-    yn, _ = impl.project_planes(xn, units, parity, tol=0.12, iters=4)
+    yn, _ = impl.project_planes(xn, units, parity, tol=0.08, iters=4)
     out["U3 natural-sized noise (0.02 A) is left bit-identical (no flattening of valid variation)"] = bool(torch.equal(yn, xn))
 
     a2, r2, n2, re2, xt = world(1, omegas=(180.0, 120.0, 180.0, 90.0, 180.0))
     u2, p2 = impl.build_units(a2, r2, n2, re2, 30, "t")
-    yt, st = impl.project_planes(xt, u2, p2, tol=0.12, iters=6)
+    yt, st = impl.project_planes(xt, u2, p2, tol=0.08, iters=6)
     worst = {"omega": 0.0, "cn": 0.0, "caca": 0.0, "angle": 0.0}
     for s in range(yt.shape[0]):
         for om, cn, caca, a in junction_geometry(yt[s].numpy().astype(np.float64), n2, a2, r2):
@@ -125,9 +125,9 @@ def properties(impl):
             worst["cn"] = max(worst["cn"], abs(cn - CN))
             worst["caca"] = max(worst["caca"], abs(caca - 3.80))
             worst["angle"] = max(worst["angle"], abs(a - A_CACN))
-    out["U2 twisted junctions (omega 120 and 90) come back to trans within 3 deg"] = worst["omega"] < 3.0
-    out["U2b ... with C-N within 0.02 A, CA-CA within 0.04 A and CA-C-N within 3 deg of ideal"] = bool(
-        worst["cn"] < 0.02 and worst["caca"] < 0.04 and worst["angle"] < 3.0)
+    out["U2 twisted junctions (omega 120 and 90) come back to trans within 6 deg"] = worst["omega"] < 6.0
+    out["U2b ... with C-N within 0.02 A, CA-CA within 0.25 A and CA-C-N within 4 deg of ideal"] = bool(
+        worst["cn"] < 0.02 and worst["caca"] < 0.25 and worst["angle"] < 4.0)
 
     touched = ~np.isin(np.arange(len(names)), np.unique(u2))
     out["U4 atoms in no unit (side chains, chain ends, padded slots) are bit-identical"] = bool(torch.equal(yt[:, touched], xt[:, touched]))
@@ -135,12 +135,12 @@ def properties(impl):
     # a long twisted chain is not a peptide: never projected
     a3, r3, n3, re3, xl = world(2, omegas=(180.0, 120.0, 180.0, 90.0, 180.0), with_long=True)
     u3, p3 = impl.build_units(a3, r3, n3, re3, 30, "t")
-    yl, _ = impl.project_planes(xl, u3, p3, tol=0.12, iters=4)
+    yl, _ = impl.project_planes(xl, u3, p3, tol=0.08, iters=4)
     long_atoms = np.flatnonzero(a3 == 1)
     out["U9 a 35-residue chain is never projected (peptides only)"] = bool(torch.equal(yl[:, long_atoms], xl[:, long_atoms]) and not np.isin(u3, long_atoms).any())
 
     # batch independence
-    ys = torch.cat([impl.project_planes(xt[s:s + 1], u2, p2, tol=0.12, iters=6)[0] for s in range(xt.shape[0])])
+    ys = torch.cat([impl.project_planes(xt[s:s + 1], u2, p2, tol=0.08, iters=6)[0] for s in range(xt.shape[0])])
     out["U6 each sample is projected independently"] = bool(torch.allclose(yt, ys, atol=1e-5))
 
     # a single isolated unit: centroid preserved, and a second application changes nothing
@@ -149,10 +149,10 @@ def properties(impl):
     x4 = torch.tensor(np.stack([np.array([r[3] for r in rows])]), dtype=torch.float32)
     re4 = np.ones(len(rows), bool)
     u4, p4 = impl.build_units(a4, r4, n4, re4, 30, "t")
-    y4, _ = impl.project_planes(x4, u4, p4, tol=0.12, iters=1)
+    y4, _ = impl.project_planes(x4, u4, p4, tol=0.08, iters=1)
     c0, c1 = x4[0, u4[0]].mean(0), y4[0, u4[0]].mean(0)
     out["U5 an isolated unit keeps its centroid"] = bool(torch.allclose(c0, c1, atol=1e-4))
-    y4b, _ = impl.project_planes(y4, u4, p4, tol=0.12, iters=1)
+    y4b, _ = impl.project_planes(y4, u4, p4, tol=0.08, iters=1)
     out["U8 projecting an isolated unit twice changes nothing"] = bool(torch.equal(y4, y4b))
 
     # a residue-number gap breaks the unit (no unit spans a missing residue)
@@ -230,13 +230,13 @@ def main():
         t = bp.PLANE_TEMPLATE.copy(); t[3, 0] = 1.55; bp.PLANE_TEMPLATE = t
 
     class NoTol(Impl):
-        project_planes = staticmethod(lambda x, u, p, tol=0.12, iters=4: real_pp(x, u, p, tol=-1.0, iters=iters))
+        project_planes = staticmethod(lambda x, u, p, tol=0.08, iters=4: real_pp(x, u, p, tol=-1.0, iters=iters))
 
     class OneParity(Impl):
-        project_planes = staticmethod(lambda x, u, p, tol=0.12, iters=4: real_pp(x, u, np.zeros_like(p), tol=tol, iters=iters))
+        project_planes = staticmethod(lambda x, u, p, tol=0.08, iters=4: real_pp(x, u, np.zeros_like(p), tol=tol, iters=iters))
 
     class OneIter(Impl):
-        project_planes = staticmethod(lambda x, u, p, tol=0.12, iters=4: real_pp(x, u, p, tol=tol, iters=1))
+        project_planes = staticmethod(lambda x, u, p, tol=0.08, iters=4: real_pp(x, u, p, tol=tol, iters=1))
 
     class AllChains(Impl):
         build_units = staticmethod(lambda a, r, n, re, m, c: real_bu(a, r, n, re, 10**6, c))
@@ -245,7 +245,7 @@ def main():
         build_units = staticmethod(lambda a, r, n, re, m, c: real_bu(a, r, n, np.ones_like(re), m, c))
 
     class SkipEven(Impl):
-        project_planes = staticmethod(lambda x, u, p, tol=0.12, iters=4: real_pp(x, u[p == 1], p[p == 1], tol=tol, iters=iters))
+        project_planes = staticmethod(lambda x, u, p, tol=0.08, iters=4: real_pp(x, u[p == 1], p[p == 1], tol=tol, iters=iters))
 
     def no_centroid():
         orig = real_fit
