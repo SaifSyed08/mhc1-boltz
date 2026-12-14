@@ -134,6 +134,116 @@ def build_bonds(asym_id, residue_index, names, real, classes=ORDER_CN, context="
     return out
 
 
+# ---------------------------------------------------------------------------------------------
+# RIGID PEPTIDE PLANE. Added after the C-N projection passed the validity gate while amplified
+# guidance still twisted the peptide plane (omega < 150 deg in 58% of samples, CA-CA out of range
+# in 87%): bond LENGTHS were held and the planarity and trans geometry were not. A peptide unit
+# {CA(i), C(i), O(i), N(i+1), CA(i+1)} is planar and trans with fixed internal geometry, so its
+# five atoms are projected onto the ideal unit by a least-squares rigid fit (Kabsch). That fixes
+# bond lengths, angles, planarity and omega TOGETHER, in one exact step per unit.
+#
+# A unit whose fit RMSD is below `tol` is left bit-identical, so natural variation in valid
+# structures (crystal peptide units sit at ~0.05-0.08 A) is preserved and so is the w=0 path.
+# Consecutive units share a CA, so units are processed in two parities and iterated.
+# Ideal geometry: Engh & Huber (C-N 1.329, C=O 1.231, CA-C 1.525, N-CA 1.458 A;
+# CA-C-N 116.2, O-C-N 123.7, C-N-CA 121.7 deg), trans.
+# ---------------------------------------------------------------------------------------------
+def _plane_template():
+    cn, co, cac, nca = 1.329, 1.231, 1.525, 1.458
+    a_cacn, a_ocn, a_cnca = np.radians(116.2), np.radians(123.7), np.radians(121.7)
+    C = np.zeros(3)
+    N = np.array([cn, 0.0, 0.0])
+    CA_i = cac * np.array([np.cos(a_cacn), np.sin(a_cacn), 0.0])
+    O = co * np.array([np.cos(a_ocn), -np.sin(a_ocn), 0.0])
+    d = np.radians(180.0 + 121.7)          # N->C points at 180 deg; trans puts CA(i+1) on the other side
+    CA_n = N + nca * np.array([np.cos(d), np.sin(d), 0.0])
+    return np.stack([CA_i, C, O, N, CA_n])  # order: CA(i), C(i), O(i), N(i+1), CA(i+1)
+
+
+PLANE_TEMPLATE = _plane_template()
+PLANE_ATOMS = ("CA", "C", "O", "N", "CA")      # the second CA and N belong to residue i+1
+
+
+def build_units(asym_id, residue_index, names, real, max_residues=30, context=""):
+    """(U, 5) atom indices of peptide units, and (U,) parity of the unit's first residue.
+
+    Only chains with at most `max_residues` residues are used (peptides): the receptor is never
+    projected, which keeps the cost and the blast radius small. Refuses when no unit exists.
+    """
+    asym = np.asarray(asym_id, dtype=np.int64)
+    resi = np.asarray(residue_index, dtype=np.int64)
+    names = np.asarray(names, dtype=object)
+    real = np.asarray(real, dtype=bool)
+    where, per_chain = {}, {}
+    for a in np.flatnonzero(real):
+        if names[a] == "":
+            continue
+        key = (int(asym[a]), int(resi[a]), str(names[a]))
+        if key in where:
+            raise ValueError(f"{context}: two real atoms share identity {key}; refusing")
+        where[key] = int(a)
+        per_chain.setdefault(int(asym[a]), set()).add(int(resi[a]))
+    units, parity = [], []
+    for ch, rs in per_chain.items():
+        if len(rs) > max_residues:
+            continue
+        for r in sorted(rs):
+            ids = [where.get((ch, r, "CA")), where.get((ch, r, "C")), where.get((ch, r, "O")),
+                   where.get((ch, r + 1, "N")), where.get((ch, r + 1, "CA"))]
+            if any(i is None for i in ids):
+                continue
+            units.append(ids)
+            parity.append(r % 2)
+    if not units:
+        raise ValueError(f"{context}: found no peptide unit in a chain of <= {max_residues} residues; refusing")
+    return np.asarray(units, dtype=np.int64), np.asarray(parity, dtype=np.int64)
+
+
+def _fit_template(P):
+    """Least-squares rigid placement of the ideal unit onto P (B, 5, 3); returns (fitted, rmsd)."""
+    import torch
+
+    T = torch.as_tensor(PLANE_TEMPLATE, dtype=torch.float64, device=P.device)
+    Tc = T - T.mean(0, keepdim=True)
+    Pd = P.double()
+    cP = Pd.mean(1, keepdim=True)
+    Pc = Pd - cP
+    H = torch.einsum("ka,bkc->bac", Tc, Pc)
+    U, _S, Vh = torch.linalg.svd(H)
+    d = torch.sign(torch.linalg.det(Vh.transpose(1, 2) @ U.transpose(1, 2)))
+    d = torch.where(d == 0, torch.ones_like(d), d)
+    D = torch.diag_embed(torch.stack([torch.ones_like(d), torch.ones_like(d), d], dim=-1))
+    R = Vh.transpose(1, 2) @ D @ U.transpose(1, 2)
+    fitted = torch.einsum("bij,kj->bki", R, Tc) + cP
+    rmsd = ((fitted - Pd) ** 2).sum(-1).mean(-1).sqrt()
+    return fitted.to(P.dtype), rmsd.to(P.dtype)
+
+
+def project_planes(x, units, parity, tol=0.12, iters=4):
+    """Project peptide units of x (S, N, 3) onto the ideal planar-trans unit; returns (x_new, stats)."""
+    import torch
+
+    x0 = x
+    x = x.clone()
+    S = x.shape[0]
+    first_changed = None
+    for it in range(int(iters)):
+        for par in (0, 1):
+            sel = np.flatnonzero(parity == par)
+            if sel.size == 0:
+                continue
+            idx = torch.as_tensor(units[sel], device=x.device)          # (u, 5)
+            P = x[:, idx]                                               # (S, u, 5, 3)
+            fitted, rmsd = _fit_template(P.reshape(-1, 5, 3))
+            fitted = fitted.reshape(P.shape)
+            rmsd = rmsd.reshape(S, -1)
+            move = (rmsd > tol)[..., None, None]
+            x[:, idx] = torch.where(move, fitted, P)
+            if first_changed is None:
+                first_changed = float(move.float().mean())
+    return x, {"max_disp": float((x - x0).abs().max()), "units_changed": first_changed or 0.0}
+
+
 def bonds_from_feats(feats, classes=ORDER_CN, batch_index=0, context=""):
     """Bond index arrays for one record from a Boltz feature dict."""
     import torch  # local: the pure functions above must import without it
@@ -148,12 +258,23 @@ def bonds_from_feats(feats, classes=ORDER_CN, batch_index=0, context=""):
     if chars.ndim == 3:
         chars = chars.argmax(axis=-1)
     real = _np(feats["atom_pad_mask"][batch_index]).astype(bool).ravel()
-    return build_bonds(asym, resi, decode_names(chars), real, classes, context)
+    names = decode_names(chars)
+    pair_classes = tuple(dict.fromkeys(("cn",) + tuple(c for c in classes if c != "plane")))
+    out = build_bonds(asym, resi, names, real, pair_classes, context)
+    if "plane" in classes:
+        # stored as a tuple whose first element is the (U, 5) index array, so that anything that
+        # prints `v[0].size` for every entry keeps working
+        units, parity = build_units(
+            asym, resi, names, real,
+            max_residues=int(os.environ.get("BOLTZ_BOND_PLANE_MAXRES", "30")), context=context,
+        )
+        out["plane"] = (units, parity, np.asarray([float(os.environ.get("BOLTZ_BOND_PLANE_TOL", "0.12"))]))
+    return out
 
 
 def lengths(x, bonds):
     """{class: (S, n_bonds) distances} for x of shape (S, N, 3)."""
-    return {c: (x[:, j] - x[:, i]).norm(dim=-1) for c, (i, j) in bonds.items()}
+    return {c: (x[:, j] - x[:, i]).norm(dim=-1) for c, (i, j) in bonds.items() if c != "plane"}
 
 
 def violations(x, bonds, gate=(1.20, 1.45), cls="cn"):
@@ -173,6 +294,12 @@ def project(x, bonds, classes=ORDER_CN, iters=1):
 
     x0 = x
     x = x.clone()
+    if "plane" in classes:
+        units, parity, tol = bonds["plane"]
+        x, pst = project_planes(x, units, parity, tol=float(tol[0]), iters=iters)
+        classes = tuple(c for c in classes if c != "plane")
+        if not classes:
+            return x, {"max_disp": float((x - x0).abs().max()), "units_changed": pst["units_changed"]}
     for _ in range(int(iters)):
         for c in classes:
             i, j = bonds[c]
@@ -196,8 +323,8 @@ def config_from_env():
     mode = os.environ.get("BOLTZ_BOND_PROJECT", "").strip().lower()
     if mode in ("", "0", "off", "none"):
         return None
-    if mode not in ("cn", "bb"):
-        raise ValueError(f"BOLTZ_BOND_PROJECT must be cn, bb or off, got {mode!r}")
+    if mode not in ("cn", "bb", "plane"):
+        raise ValueError(f"BOLTZ_BOND_PROJECT must be cn, bb, plane or off, got {mode!r}")
     sig = os.environ.get("BOLTZ_BOND_SIGMA_MAX")
     if sig is None:
         raise ValueError(
@@ -206,7 +333,7 @@ def config_from_env():
         )
     return {
         "mode": mode,
-        "classes": ORDER_CN if mode == "cn" else ORDER_BB,
-        "iters": 1 if mode == "cn" else int(os.environ.get("BOLTZ_BOND_ITERS", "10")),
+        "classes": {"cn": ORDER_CN, "bb": ORDER_BB, "plane": ("plane",)}[mode],
+        "iters": 1 if mode == "cn" else int(os.environ.get("BOLTZ_BOND_ITERS", "4" if mode == "plane" else "10")),
         "sigma_max": float(sig),
     }
