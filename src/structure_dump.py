@@ -81,6 +81,28 @@ class StructureDump(Callback):
             self._ids = record_ids(trainer)
             self._dirs = self._dirs or _target_dirs(trainer)
 
+    def on_validation_batch_start(self, trainer, pl_module, batch, batch_idx,
+                                  dataloader_idx=0):
+        """Publish which record is about to be validated, as `pl_module._record_id`.
+
+        The record id is not visible inside Boltz1.forward, and contrast guidance
+        has to know which record it is looking at to find that record's partner.
+        Computed exactly as the dump below computes it (same ids list, same
+        position formula), so the id used to pick a partner is the id the output
+        is filed under. Set to None, never left stale, when it cannot be worked
+        out: a guided run treats None as an error rather than guessing.
+        """
+        try:
+            if self._ids is None:
+                self._ids = record_ids(trainer)
+            bsz = int(batch["asym_id"].shape[0])
+            pos = batch_idx * bsz
+            pl_module._record_id = (
+                self._ids[pos] if self._ids and bsz == 1 and pos < len(self._ids) else None
+            )
+        except Exception:  # never let telemetry break a run
+            pl_module._record_id = None
+
     def on_validation_batch_end(self, trainer, pl_module, outputs, batch, batch_idx,
                                 dataloader_idx=0):
         # Runs BEFORE PeptideRMSD clears the stash only if registered first;

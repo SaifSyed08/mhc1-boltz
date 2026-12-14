@@ -61,25 +61,49 @@ def upgrade_chains(chains):
     return out, True
 
 
-def reorder_connections(conn):
-    """Put `connections` fields in v1.0.0 order.
+def reorder_connections(conn, chains, residues, *, n_atoms=None):
+    """Return a v1 Connection table and whether its schema or values changed.
 
-    `load_input` does `structure["connections"].astype(Connection)`, and numpy
-    casts structured arrays **by position, not by name**. The archive stores
-    (atom_1, atom_2, res_1, res_2, chain_1, chain_2) while v1.0.0's Connection is
-    (chain_1, chain_2, res_1, res_2, atom_1, atom_2) -- the exact reverse -- so
-    that cast silently loads atom indices into the chain fields. Writing the
-    fields in v1.0.0 order makes the positional cast a correct no-op.
+    NumPy casts structured arrays positionally. Some archive members declare
+    atom-first fields but contain chain-first values. Older processed files
+    copied those values by name, so even a v1 dtype can carry inverted IDs.
+    Check both interpretations against the whole unmasked structure. Never
+    guess per row, infer from coordinates, or silently fill missing fields.
     """
-    names = list(conn.dtype.names or ())
-    want = [f[0] for f in CONNECTION_V1]
-    if names == want:
-        return conn, False
-    out = np.zeros(len(conn), dtype=CONNECTION_V1)
-    for n in want:
-        if n in names:
-            out[n] = conn[n]
-    return out, True
+    dtype = np.dtype(CONNECTION_V1)
+    if conn.ndim != 1 or set(conn.dtype.names or ()) != set(dtype.names):
+        raise ValueError("expected a 1-D table with the six Connection fields")
+    named = np.empty(conn.shape, dtype=dtype)
+    for field in dtype.names:
+        col = conn[field]
+        if (col.ndim != 1 or col.dtype.kind not in "iu" or
+                (col.size and (int(col.min()) < 0 or int(col.max()) > np.iinfo(np.int32).max))):
+            raise ValueError(f"invalid nonnegative int32 index in {field}")
+        named[field] = col
+
+    def valid(rows):
+        for c1, c2, r1, r2, a1, a2 in rows.tolist():
+            for c, r, a in ((c1, r1, a1), (c2, r2, a2)):
+                if c >= len(chains) or r >= len(residues) or (n_atoms is not None and a >= n_atoms):
+                    return False
+                chain, res = chains[c], residues[r]
+                if not 0 <= r - int(chain["res_idx"]) < int(chain["res_num"]):
+                    return False
+                if not 0 <= a - int(res["atom_idx"]) < int(res["atom_num"]):
+                    return False
+        return True
+
+    swapped = named.copy()
+    for end in ("1", "2"):
+        swapped["chain_" + end] = named["atom_" + end]
+        swapped["atom_" + end] = named["chain_" + end]
+    if valid(named):
+        if not np.array_equal(named, swapped) and valid(swapped):
+            raise ValueError("ambiguous connection mapping: both interpretations fit")
+        return named, conn.dtype != dtype
+    if valid(swapped):
+        return swapped, True
+    raise ValueError("invalid or mixed connection mapping: check atom/residue/chain membership")
 
 
 def iter_records(path, chunk=8 << 20):
@@ -196,7 +220,15 @@ def main():
         payload = {k: z[k] for k in z.files}
         payload["mask"] = mask
         payload["chains"], added_cyc = upgrade_chains(z["chains"])
-        payload["connections"], fixed_conn = reorder_connections(z["connections"])
+        raw_conn = payload["connections"]
+        try:
+            payload["connections"], fixed_conn = reorder_connections(
+                raw_conn, chains, payload["residues"], n_atoms=len(payload["atoms"]))
+        except ValueError as exc:
+            raise ValueError(f"{rid}: {exc}") from exc
+        stats["connections_values_swapped"] += int(any(
+            not np.array_equal(raw_conn[k], payload["connections"][k])
+            for k, _ in CONNECTION_V1))
         stats["chains_field_added"] += int(added_cyc)
         stats["connections_reordered"] += int(fixed_conn)
         np.savez_compressed(OUT / "structures" / ("%s.npz" % rid), **payload)

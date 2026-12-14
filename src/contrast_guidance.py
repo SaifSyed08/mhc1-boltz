@@ -218,13 +218,13 @@ class StepLog:
         self.every = max(1, int(every))
         self.steps, self.sigma, self.den_b, self.den_a = [], [], [], []
 
-    def add(self, step_idx, sigma, den_b, den_a_shared_in_b_order):
+    def add(self, step_idx, sigma, den_b, den_a):
         if step_idx % self.every != 0:
             return
         self.steps.append(int(step_idx))
         self.sigma.append(float(sigma))
         self.den_b.append(den_b.detach().cpu().numpy().astype(np.float16))
-        self.den_a.append(den_a_shared_in_b_order.detach().cpu().numpy().astype(np.float16))
+        self.den_a.append(den_a.detach().cpu().numpy().astype(np.float16))
 
     def write(self, path, idx_b, idx_a):
         np.savez_compressed(

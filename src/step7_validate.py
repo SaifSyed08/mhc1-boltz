@@ -20,6 +20,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "boltz-src" / "src"))
 sys.path.insert(0, str(ROOT / "src"))
 from boltz.data.const import chain_types, prot_token_to_letter  # noqa: E402
+from step6_write import reorder_connections  # noqa: E402
 
 D = ROOT / "data"
 R = ROOT / "reports"
@@ -86,6 +87,18 @@ def main():
         keep = set(info["keep_chain_idx"])
         z = np.load(path)
         chains, residues, atoms = z["chains"], z["residues"], z["atoms"]
+        # Successful tokenization does not imply valid connections. A bad
+        # atom ID can silently become a self-loop on an unrelated token.
+        checks["V13_total"] += 1
+        try:
+            _, changed = reorder_connections(z["connections"], chains, residues,
+                                             n_atoms=len(atoms))
+            if changed:
+                raise ValueError("processed connections still need normalization")
+        except (KeyError, ValueError) as exc:
+            fails["V13_bad_connections"].append({"pdb_id": pid, "error": str(exc)})
+        else:
+            checks["V13_pass"] += 1
         mask = z["mask"].astype(bool)
         present = atoms["is_present"].astype(bool)
         ens = z["ensemble"]
@@ -303,6 +316,7 @@ def main():
         "V10": "no (allele, peptide) leakage across splits",
         "V11": "Boltz loads / tokenizes / crops the file",
         "V12": "referenced MSA files present on disk",
+        "V13": "v1 connections and endpoint ownership",
     }
     for k, label in names.items():
         t, p = checks.get("%s_total" % k, 0), checks.get("%s_pass" % k, 0)
