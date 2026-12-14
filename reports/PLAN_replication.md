@@ -40,8 +40,9 @@ necessary-not-sufficient screen; the feature-level atom keys decide.)
 ## 3. Order
 1. two extra seeds on the winning arm + its w=0 reference, same 5 records;
 2. 3fqt/3fqu added as a second family (needs its partner features cached);
-3. ~~4no0/4no2 re-featurisation~~ **CANCELLED 2026-12-14: 4NO0 is an MHC-peptide-LILRB1
-   complex and 4NO2 is not, so its displacement is confounded with receptor binding and no input
-   preparation can fix it. See ERRATUM_4no0_is_a_receptor_complex.md.**
-No tuning of band widths, sigma window or w between these steps: each is a replication, and a
-parameter changed mid-way turns it back into a search.
+3. 4no0/4no2: **REINSTATED 2026-12-14** as a separately reported sensitivity analysis.
+   The cancellation reasoned from a confound that Mohammed et al. explicitly address
+   (LILRB1 was a crystallisation chaperone binding outside the peptide-binding platform;
+   [DOI 10.18632/oncotarget.16952](https://doi.org/10.18632/oncotarget.16952)). The
+   input-composition mismatch is real and is why the pair is reported on its own line
+   rather than pooled. See RESULT_4no_sensitivity_analysis.md.

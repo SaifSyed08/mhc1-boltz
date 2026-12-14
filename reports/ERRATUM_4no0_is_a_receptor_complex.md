@@ -1,3 +1,24 @@
+# CORRECTED 2026-12-14, SAME DAY: the conclusion below is WRONG. 4no0/4no2 is reinstated.
+
+**This erratum retired the pair for a confound that the primary paper explicitly addresses, which
+I had not read. Mohammed et al. report that LILRB1 was used as a CRYSTALLISATION CHAPERONE --
+they could not crystallise the HLA-A2--RQA_Vnp complex conventionally -- that its binding site
+involves the alpha3 domain and beta2m rather than the alpha1-alpha2 peptide-binding platform, and
+that the peptides are identical in conformation whether or not it is bound. According to PubMed,
+Mohammed et al., [DOI 10.18632/oncotarget.16952](https://doi.org/10.18632/oncotarget.16952).**
+
+**The pair is reinstated as a SEPARATELY REPORTED SENSITIVITY ANALYSIS with an explicit
+receptor-mismatch caveat: see `RESULT_4no_sensitivity_analysis.md`. It is not folded back into
+the headline set, because an input-composition mismatch between the two members is real even
+when the conformational confound is not.**
+
+**The standing rule this produced: check the original experimental paper before excluding a
+biologically unusual record. The chain-composition evidence below is accurate and is retained;
+only the inference drawn from it was wrong. Note that the same failure nearly ran the other way
+-- the pair was first INCLUDED without reading the paper either.**
+
+---
+
 # ERRATUM: 4no0/4no2 is not a phosphorylation pair. Retire it, do not repair it.
 Found 2026-12-14 while scoping the re-featurisation that PLAN_replication.md step 3 called for.
 
