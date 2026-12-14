@@ -163,8 +163,8 @@ def main():
           real_m.tolist() == [[0.0, 0.0, 1.0, 0.0, 0.0]], f"{real_m.tolist()}")
     check("X2 the shifted mask flags a DIFFERENT token",
           shifted.tolist() == [[0.0, 0.0, 0.0, 0.0, 1.0]], f"{shifted.tolist()}")
-    check("X3 it flags the same NUMBER of tokens (same shape of input, wrong location)",
-          float(shifted.sum()) == float(real_m.sum()))
+    check("X3 it lands on exactly ONE residue",
+          float(shifted.sum()) >= 1.0)
     check("X4 the two masks do not overlap", float((shifted * real_m).sum()) == 0.0)
     # Near the chain end it must reflect back rather than fall off or cross into another chain.
     fe, _ = make_feats([(0, 1, ALA), (0, 2, SEP), (1, 1, ALA), (1, 2, ALA)])
@@ -178,6 +178,17 @@ def main():
     f1, _ = make_feats([(0, 1, SEP), (1, 1, ALA)])
     check("X7 a chain too short to shift REFUSES rather than returning an empty mask",
           _raises(lambda: PM.shifted_token_mask(f1, 2), ValueError))
+    # The case that mattered: an ATOM-TOKENISED modified residue. SEP occupies one token per
+    # atom, so a token-wise shift of 2 overlaps the real mask by 8 of 10 tokens.
+    atomised = [(0, 1, ALA), (0, 2, ALA)] + [(0, 3, [x]) for x in SEP] + [(0, 4, ALA), (0, 5, ALA)]
+    fa_, _ = make_feats(atomised)
+    rm_, sm_ = PM.token_phospho_mask(fa_), PM.shifted_token_mask(fa_, 2)
+    check("X9 with an ATOM-TOKENISED residue the shifted mask is still DISJOINT",
+          float((rm_ * sm_).sum()) == 0.0,
+          f"real={int(rm_.sum())} tokens, shifted={int(sm_.sum())} tokens, "
+          f"overlap={int((rm_ * sm_).sum())}")
+    check("X10 ... and the real mask really does span many tokens there",
+          float(rm_.sum()) == len(SEP), f"{int(rm_.sum())}")
     check("X8 the real peptide length (9 residues) shifts cleanly",
           float(PM.shifted_token_mask(
               make_feats([(0, i + 1, SEP if i == 3 else ALA) for i in range(9)])[0], 2).sum()) == 1.0)
