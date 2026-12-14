@@ -186,6 +186,11 @@ def main() -> int:
     torch.manual_seed(a.seed)
     np.random.seed(a.seed % (2 ** 31))
     dev = "cuda" if torch.cuda.is_available() else "cpu"
+    use_mask, use_diff = ARM_SPEC[a.arm]
+    print(f"[arm] {a.arm}: phospho mask {'ON' if use_mask else 'off'}, "
+          f"differential loss {'ON' if use_diff else 'off'}"
+          + ("  (target differential PERMUTED -- specificity control)"
+             if a.arm == "sham" else ""), flush=True)
     print(f"[setup] arm={a.arm} pair={ra}/{rb} steps={a.steps} lr={a.lr} sigma={a.sigma} "
           f"seed={a.seed} device={dev}", flush=True)
 
@@ -308,9 +313,6 @@ def main() -> int:
     # ---- the step-0 inertness gate ------------------------------------------------
     # Only meaningful once the conditioning layers are attached; until then it is vacuous
     # and says so, rather than printing a reassuring pass.
-    use_mask, use_diff = ARM_SPEC[a.arm]
-    print(f"[arm] {a.arm}: phospho mask {'ON' if use_mask else 'off'}, "
-          f"differential loss {'ON' if use_diff else 'off'}", flush=True)
     if use_mask:
         PM.attach_phospho_conditioning(model, z_dim=a.z_dim)
         n_new = sum(p.numel() for p in model.phospho_conditioning.parameters())
