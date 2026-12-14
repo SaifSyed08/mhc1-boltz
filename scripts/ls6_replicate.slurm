@@ -9,18 +9,15 @@
 # reports each seed SEPARATELY. Pooling the seeds would hide exactly the thing being tested.
 #
 # TWO DESIGN CHANGES FROM THE PILOTS, both answering the adversarial audit:
-#  1. THE SPLIT CARRIES ALL NINE RECORDS (5 phosphorylated + their 4 unmodified partners), so the
-#     partners are generated in the same run, at the same seed. The pilots symlinked partners from
-#     `typing_off`, which was produced at seed 20261208; a new seed there would have silently
-#     compared a new B ensemble against an old A ensemble and broken the matched noise that the
-#     whole statistic rests on.
-#  2. THE PROJECTION IS APPLIED TO BOTH STATES. In the pilots only B was projected, so the
-#     chemical-validity gate selected pairs almost entirely on A's unprojected failures (audit
-#     finding 5: w=0 projected arms kept only 29-30 of 50 pairs while their own B records were 96%
-#     intact). With both states treated alike the gate is symmetric and the measured difference is
-#     not contaminated by one side having been post-processed.
-# Because of (2) the arms here are NOT comparable to ref5_*; each seed carries its own w=0 arm,
-# which is the only reference used.
+#  1. THE PARTNERS ARE REGENERATED AT EACH SEED. The pilots symlinked partners from `typing_off`,
+#     produced at seed 20261208; reusing them at a new seed would compare a new B ensemble against
+#     an old A ensemble and silently break the matched noise the whole statistic rests on. So each
+#     seed runs a partner arm (4 unmodified records) before its guided arms.
+#  2. THE PARTNER ARM IS UNPROJECTED, exactly as in the pilot being replicated. Projecting both
+#     states would be a better design (the audit showed the validity gate selects almost entirely
+#     on the partner's unprojected failures) -- but changing it here would make this a new
+#     experiment rather than a replication. It is filed as its own follow-up instead.
+# Each seed also carries its own w=0 guided arm, so no number here depends on the original seed.
 #
 # USAGE (every variable is required; there are no defaults, because a default seed or strength is
 # exactly the kind of silent input this project has been bitten by):
@@ -44,7 +41,7 @@ source "$REPO/scripts/ls6_env.sh"
 source "$REPO/.venv-ls6/bin/activate"
 FEATS="$WORK/ct_feats"
 PAIRS="7cir:7ciq,7dyn:7ciq,4nnx:4nny,7s7f:7s7e,7s8a:7s8f"
-IDFILE=data/processed/phosbench_bp9.txt
+IDFILE=data/processed/phosbench_bp5.txt
 
 for v in REP_W REP_MODE REP_SEEDS REP_TAG; do
     [ -n "${!v:-}" ] || { echo "!! $v must be set (--export=ALL,$v=...)"; exit 1; }
@@ -66,6 +63,14 @@ python3 -I scripts/check_ref_conformer.py "$FEATS" runs/eval_val99/ref5_w0 "7cir
 rc=0
 ARMS=""
 for SEED in $REP_SEEDS; do
+    # --- partners first, unprojected, at THIS seed -------------------------------------------
+    parm="${REP_TAG}_s${SEED}_partners"; pd="runs/eval_val99/$parm"
+    [ -e "$pd" ] && mv "$pd" "${pd}_stale_$(date +%s)"
+    echo; echo "######## arm=$parm  seed=$SEED  partners, unprojected, unguided  $(date +%H:%M:%S)"
+    BOLTZ_KEYED_NOISE=1 BOLTZ_BOND_PROJECT=off     EVAL_CONFIG=../configs/mhc1_eval_phosbench_bp4a_s50.yaml     EVAL_CKPTS="$parm:data/assets/boltz1_conf.ckpt"     STRUCTURE_DUMP_IDS=all BOLTZ_SEED="$SEED"     BOLTZ_DROP_LEAVING_ATOMS="${BOLTZ_DROP_LEAVING_ATOMS:-0}"         bash scripts/ls6_eval_val99.slurm || { echo "!! $parm failed"; rc=1; }
+    np=$(ls "$pd/structures" 2>/dev/null | wc -l)
+    [ "$np" -eq 4 ] || { echo "!! $parm: $np record dirs, expected 4"; rc=1; }
+
     for W in 0 "$REP_W"; do
         arm="${REP_TAG}_s${SEED}_w${W}"
         [ "$W" = "0" ] && arm="${REP_TAG}_s${SEED}_w0"
@@ -75,20 +80,22 @@ for SEED in $REP_SEEDS; do
         BOLTZ_KEYED_NOISE=1 \
         BOLTZ_BOND_PROJECT="$REP_MODE" BOLTZ_BOND_SIGMA_MAX=30 \
         BOLTZ_CONTRAST_PAIRS="$PAIRS" BOLTZ_CONTRAST_W="$W" BOLTZ_CONTRAST_FEATS="$FEATS" \
-        EVAL_CONFIG=../configs/mhc1_eval_phosbench_bp9_s50.yaml \
+        EVAL_CONFIG=../configs/mhc1_eval_phosbench_bp5_s50.yaml \
         EVAL_CKPTS="$arm:data/assets/boltz1_conf.ckpt" \
         STRUCTURE_DUMP_IDS=all BOLTZ_SEED="$SEED" \
         BOLTZ_DROP_LEAVING_ATOMS="${BOLTZ_DROP_LEAVING_ATOMS:-0}" \
             bash scripts/ls6_eval_val99.slurm || { echo "!! $arm failed"; rc=1; }
         n=$(ls "$d/structures" 2>/dev/null | wc -l)
-        [ "$n" -eq 9 ] || { echo "!! $arm: $n record dirs, expected 9 (partners must run in-arm)"; rc=1; }
+        [ "$n" -eq 5 ] || { echo "!! $arm: $n record dirs, expected 5"; rc=1; }
+        # partners from THIS seed's partner arm, never from typing_off
+        for r in 7ciq 4nny 7s7e 7s8f; do ln -sfn "$REPO/$pd/structures/$r" "$d/structures/$r"; done
         ARMS="$ARMS $arm"
     done
 done
 # the projection must have run on EVERY record of every arm, partners included
 tot=$(grep -c "^\[bondproj\] mode=$REP_MODE" logs/replic.${SLURM_JOB_ID:-x}.out 2>/dev/null || true)
 nseeds=$(echo $REP_SEEDS | wc -w)
-need=$(( nseeds * 2 * 9 ))
+need=$(( nseeds * 2 * 5 ))
 [ "$tot" -ge "$need" ] || { echo "!! only $tot [bondproj] mode=$REP_MODE banners, expected >= $need"; rc=1; }
 nx=$(grep -c "remove_rigid=True\|carry=True" logs/replic.${SLURM_JOB_ID:-x}.out 2>/dev/null || true)
 [ "$nx" -eq 0 ] || { echo "!! $nx arms ran with rigid/carry extras; none should"; rc=1; }
