@@ -202,14 +202,28 @@ class PairResult:
                  "fit_a", "fit_b", "kept")
 
 
-def score_pair(arm: str, a: str, b: str) -> PairResult:
+def score_pair(arm: str, a: str, b: str, arm_a=None, arm_b=None,
+               pred_a=None, pred_b=None) -> PairResult:
+    """Score one pair.
+
+    `arm_a` / `arm_b` let the two members come from DIFFERENT run directories
+    (default: both from `arm`), and `pred_a` / `pred_b` replace a member's
+    coordinates with an (S, N, 3) array in that member's dump atom order. Both
+    exist so the contrast-guidance pilot can score INTERMEDIATE denoised
+    predictions through exactly this code -- same frame, same groove atoms, same
+    statistic -- instead of a second implementation that could disagree with it.
+    """
     res = PairResult()
     res.a, res.b = a, b
     res.regime, res.d_xtal_lit = REGIME.get((a, b), ("unknown", float("nan")))
     res.ok, res.why = False, ""
 
     try:
-        ra, rb = Rec(a, arm), Rec(b, arm)
+        ra, rb = Rec(a, arm_a or arm), Rec(b, arm_b or arm)
+        if pred_a is not None:
+            ra.pred = np.asarray(pred_a, dtype=np.float64)
+        if pred_b is not None:
+            rb.pred = np.asarray(pred_b, dtype=np.float64)
     except FileNotFoundError as exc:
         res.why = f"missing dump: {exc}"
         return res
