@@ -147,6 +147,15 @@ elif [ -f patches/boltz-src-with-bondproj.expected.diff ] && \
     # Added because amplified contrast guidance broke peptide bonds (intact samples
     # 36% -> 6%) and Boltz's own potentials do not enforce this bond.
     _declared="training-path + parent_typing + basin-init + drop-leaving + keyed-noise + atom-typing + contrast + bondproj"
+elif [ -f patches/boltz-src-with-carry.expected.diff ] && \
+     [ "$_bsrc" = "$(grep -v '^index ' patches/boltz-src-with-carry.expected.diff || true)" ]; then
+    # NINTH DECLARED STATE: the bondproj state plus RIGID-MOTION REMOVAL and PHOSPHATE CARRY
+    # for contrast guidance (patches/contrast_carry_patch.py), armed by
+    # BOLTZ_CONTRAST_REMOVE_RIGID=1 / BOLTZ_CONTRAST_CARRY=1 (unset = off, inert).
+    # Added after measuring (i) 87% of |D_B - D_A|^2 is rigid motion at sigma >= 30 and
+    # (ii) guidance moves OG a median 0.49 A (p90 1.8 A) while leaving the unshared phosphate
+    # atoms where they were, which stretches the O-P bond by w times that.
+    _declared="training-path + parent_typing + basin-init + drop-leaving + keyed-noise + atom-typing + contrast + bondproj + carry"
 fi
 if [ -z "$_declared" ]; then
     echo "!! boltz-src matches no declared patch state. Sync with:"

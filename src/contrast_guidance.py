@@ -126,12 +126,81 @@ def partner_input(x_b, idx_b, idx_a, n_a: int):
     return out
 
 
-def contrast_delta(den_b, den_a, idx_b, idx_a, remove_mean: bool = True):
-    """D_B - D_A on shared atoms, shape (M, n_shared, 3)."""
-    d = den_b[:, _as_index(idx_b, den_b)] - den_a[:, _as_index(idx_a, den_a)]
+def _kabsch_fit(a, b):
+    """Rigidly (rotation + translation) fit `a` onto `b`, both (M, n, 3); returns the fitted `a`.
+
+    Batched over M, double precision internally, proper rotations only (det = +1). Works on
+    numpy arrays and torch tensors.
+    """
+    if _is_torch(a):
+        import torch
+
+        ca, cb = a.mean(dim=1, keepdim=True), b.mean(dim=1, keepdim=True)
+        ac, bc = (a - ca).double(), (b - cb).double()
+        U, _S, Vh = torch.linalg.svd(ac.transpose(1, 2) @ bc)
+        d = torch.sign(torch.linalg.det(Vh.transpose(1, 2) @ U.transpose(1, 2)))
+        d = torch.where(d == 0, torch.ones_like(d), d)
+        D = torch.diag_embed(torch.stack([torch.ones_like(d), torch.ones_like(d), d], dim=-1))
+        R = Vh.transpose(1, 2) @ D @ U.transpose(1, 2)
+        return (ac @ R.transpose(1, 2) + cb.double()).to(a.dtype)
+    ca, cb = a.mean(axis=1, keepdims=True), b.mean(axis=1, keepdims=True)
+    ac, bc = (a - ca).astype(np.float64), (b - cb).astype(np.float64)
+    U, _S, Vh = np.linalg.svd(np.swapaxes(ac, 1, 2) @ bc)
+    d = np.sign(np.linalg.det(np.swapaxes(Vh, 1, 2) @ np.swapaxes(U, 1, 2)))
+    d = np.where(d == 0, 1.0, d)
+    D = np.zeros((a.shape[0], 3, 3))
+    D[:, 0, 0] = D[:, 1, 1] = 1.0
+    D[:, 2, 2] = d
+    R = np.swapaxes(Vh, 1, 2) @ D @ np.swapaxes(U, 1, 2)
+    return (ac @ np.swapaxes(R, 1, 2) + cb).astype(a.dtype)
+
+
+def contrast_delta(den_b, den_a, idx_b, idx_a, remove_mean: bool = True, remove_rigid: bool = False):
+    """D_B - D_A on shared atoms, shape (M, n_shared, 3).
+
+    remove_mean   subtract the mean translation (the original behaviour).
+    remove_rigid  subtract the best rigid motion (rotation + translation): the delta is
+                  D_B - fit(D_A -> D_B). Added after measuring that at sigma >= 30 about 87%
+                  of |D_B - D_A|^2 is rigid motion (~1 degree), which the groove-aligned
+                  scorer removes but amplified guidance would otherwise apply.
+    """
+    b = den_b[:, _as_index(idx_b, den_b)]
+    a = den_a[:, _as_index(idx_a, den_a)]
+    if remove_rigid:
+        return b - _kabsch_fit(a, b)
+    d = b - a
     if remove_mean:
         d = d - _mean_atoms(d)
     return d
+
+
+def carry_map(ref_pos, space_uid, real, idx_b):
+    """For every REAL atom of B that has no partner counterpart (the phosphate), the shared
+    atom it is attached to: returns (unshared_idx, parent_pos), where parent_pos indexes into
+    the order of `idx_b`.
+
+    The parent is the nearest SHARED atom, by distance in the REFERENCE conformer
+    (`ref_pos`, which is noise-free), among atoms of the same residue (`ref_space_uid`). SEP's
+    P is bonded to OG, and its three oxygens are bonded to P, so all four resolve to OG: the
+    phosphate moves with the atom it hangs off, instead of being left behind. Refuses when an
+    unshared atom has no shared atom in its residue, rather than guessing.
+    """
+    ref_pos = np.asarray(ref_pos, dtype=np.float64)
+    space_uid = np.asarray(space_uid).astype(np.int64)
+    real = np.asarray(real, dtype=bool)
+    idx_b = np.asarray(idx_b, dtype=np.int64)
+    shared = np.zeros(real.shape[0], dtype=bool)
+    shared[idx_b] = True
+    pos_of = {int(a): k for k, a in enumerate(idx_b)}
+    un = np.flatnonzero(real & ~shared)
+    parents = []
+    for u in un:
+        cand = idx_b[space_uid[idx_b] == space_uid[u]]
+        if cand.size == 0:
+            raise ValueError(f"carry_map: unshared atom {int(u)} has no shared atom in its residue")
+        j = cand[np.linalg.norm(ref_pos[cand] - ref_pos[u], axis=1).argmin()]
+        parents.append(pos_of[int(j)])
+    return un.astype(np.int64), np.asarray(parents, dtype=np.int64)
 
 
 def window_weight(sigma: float, w: float, sigma_min: float, sigma_max: float) -> float:
@@ -139,7 +208,8 @@ def window_weight(sigma: float, w: float, sigma_min: float, sigma_max: float) ->
     return float(w) if (sigma_min <= sigma <= sigma_max) else 0.0
 
 
-def guide(x_noisy_b, den_b, denoise_a, idx_b, idx_a, n_a, w, remove_mean=True):
+def guide(x_noisy_b, den_b, denoise_a, idx_b, idx_a, n_a, w, remove_mean=True,
+          remove_rigid=False, carry=None):
     """One guidance step. Returns (guided_den_b, delta).
 
     `denoise_a(x_a)` must evaluate the PARTNER's denoiser at the noise level the
@@ -151,12 +221,20 @@ def guide(x_noisy_b, den_b, denoise_a, idx_b, idx_a, n_a, w, remove_mean=True):
     """
     x_a = partner_input(x_noisy_b, idx_b, idx_a, n_a)
     den_a = denoise_a(x_a)
-    delta = contrast_delta(den_b, den_a, idx_b, idx_a, remove_mean=remove_mean)
+    delta = contrast_delta(den_b, den_a, idx_b, idx_a, remove_mean=remove_mean,
+                           remove_rigid=remove_rigid)
     if w == 0:
         return den_b, delta
     out = _copy(den_b)
     ib = _as_index(idx_b, out)
     out[:, ib] = out[:, ib] + w * delta
+    if carry is not None:
+        # atoms with no partner counterpart (the phosphate) move WITH the shared atom they hang
+        # off, by that atom's delta, so the covalent bond to it is not stretched by w * delta.
+        u_idx, parent_pos = carry
+        iu = _as_index(u_idx, out)
+        ip = _as_index(parent_pos, out)
+        out[:, iu] = out[:, iu] + w * delta[:, ip]
     return out, delta
 
 
@@ -236,3 +314,31 @@ class StepLog:
             idx_b=np.asarray(idx_b),
             idx_a=np.asarray(idx_a),
         )
+
+
+def extras_from_env(feats, idx_b, batch_index: int = 0) -> dict:
+    """Optional behaviours, each off unless named:
+
+        BOLTZ_CONTRAST_REMOVE_RIGID=1   remove rotation as well as translation from the delta
+        BOLTZ_CONTRAST_CARRY=1          move unshared (phosphate) atoms with their parent atom
+
+    Returns {"rigid": bool, "carry": None | (unshared_idx, parent_pos)}. The carry map is
+    derived from THIS record's own features on every call.
+    """
+    rigid = os.environ.get("BOLTZ_CONTRAST_REMOVE_RIGID", "").strip() in ("1", "true", "on")
+    want_carry = os.environ.get("BOLTZ_CONTRAST_CARRY", "").strip() in ("1", "true", "on")
+    carry = None
+    if want_carry:
+        def _np(x):
+            return x.detach().cpu().numpy() if hasattr(x, "detach") else np.asarray(x)
+
+        carry = carry_map(
+            _np(feats["ref_pos"][batch_index]),
+            _np(feats["ref_space_uid"][batch_index]),
+            _np(feats["atom_pad_mask"][batch_index]).astype(bool).ravel(),
+            _np(idx_b),
+        )
+    if rigid or want_carry:
+        n = 0 if carry is None else int(carry[0].size)
+        print(f"[contrast] extras: remove_rigid={rigid} carry={want_carry} (unshared atoms carried: {n})", flush=True)
+    return {"rigid": rigid, "carry": carry}
