@@ -351,7 +351,16 @@ def main() -> int:
         # it. Clearing the cache alone would NOT give a new draw (tests S5-S7).
         coup = PT.Coupling(sigma=step_sigma(step), salt=a.seed * 1000003 + step)
         torch.manual_seed(a.seed * 1000003 + step)
-        # one augmentation for BOTH members (trap 2), or none at all
+        # AUGMENTATION IS OFF, and that is a deliberate divergence from the config, which
+        # sets coordinate_augmentation: true. Upstream applies a fresh random rotation and
+        # translation inside every forward; two calls would then put the two members in two
+        # different frames, and a rigid difference between frames is indistinguishable from
+        # a large conformational one (trap 2). The alternative -- one shared augmentation per
+        # step -- is supported by Coupling and is the right choice for a longer run, since
+        # augmentation is also a regulariser. For a CAPACITY test, off is the honest setting:
+        # the question is whether the loss can fit this family at all, so removing a
+        # regulariser biases toward the optimistic answer, and an optimistic answer that still
+        # fails is a stronger negative result.
         coup.augmentation = None
 
         for tag, feats in (("NP", fa), ("P", fb)):
