@@ -21,7 +21,7 @@ STEPS="${CAP_STEPS:-200}"
 LR="${CAP_LR:-1e-5}"
 SIGMA="${CAP_SIGMA:-sampled}"
 SEED="${CAP_SEED:-20261214}"
-ARMS="${CAP_ARMS:-zeroshot ordinary diff both sham}"
+ARMS="${CAP_ARMS:-zeroshot ft mask diff both sham}"
 
 echo "######## capacity test  pair=$PAIR steps=$STEPS lr=$LR sigma=$SIGMA seed=$SEED"
 echo "######## arms: $ARMS"

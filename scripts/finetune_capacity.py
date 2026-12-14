@@ -455,16 +455,38 @@ def main() -> int:
         else:
             gn = torch.tensor(float("nan"))
 
-        _, _, ratio, cos = DL.differential_ratio(d_p[pep], d_np[pep], xb[pep], xa[pep])
+        # ---- ENDPOINTS -------------------------------------------------------------
+        # PRIMARY: full-vector displacement error and per-state RMSD.
+        # SECONDARY: the differential ratio.
+        # The ratio is a ONE-AXIS summary, and a large ratio in the WRONG DIRECTION is worse
+        # than no motion at all -- which is exactly how the guidance track produced 8-18%
+        # "recovery" on 7ciq/7cir while its full-vector error was WORSE than predicting zero
+        # motion (RESULT_displacement_vector_error.md). So the quantity that exposed that
+        # failure is the one that decides this test, and the zero-motion baseline is printed
+        # on every row rather than being something to look up afterwards.
+        rms = lambda v: float(torch.sqrt((v ** 2).sum() / v.shape[0]))
+        d_pred = d_p[pep_t] - d_np[pep_t]
+        d_true = xb[pep_t] - xa[pep_t]
+        disp_err = rms(d_pred - d_true)          # PRIMARY 1
+        zero_motion = rms(d_true)                # the baseline it must beat
+        rmsd_a = rms(d_np[pep_t] - xa[pep_t])    # PRIMARY 2a: unmodified state
+        rmsd_b = rms(d_p[pep_t] - xb[pep_t])     # PRIMARY 2b: phosphorylated state
+        _, _, ratio, cos = DL.differential_ratio(d_p[pep_t], d_np[pep_t], xb[pep_t], xa[pep_t])
         row = dict(step=step, sigma=round(coup.sigma, 4), loss=float(loss),
                    l_struct=float(l_struct), l_struct_mse=float(l_struct_simple),
-                   l_diff=float(l_diff), ratio=float(ratio), cos=float(cos),
+                   l_diff=float(l_diff),
+                   disp_err=disp_err, zero_motion=zero_motion,
+                   beats_zero=bool(disp_err < zero_motion),
+                   rmsd_a=rmsd_a, rmsd_b=rmsd_b,
+                   ratio=float(ratio), cos=float(cos),
                    grad_norm=float(gn), secs=round(time.time() - t0, 1))
         log.append(row)
         if step % 10 == 0 or step == n_steps - 1 or a.selftest:
-            print(f"[step {step:4d}] sig={row['sigma']:.3f} loss={row['loss']:.4f} "
-                  f"struct={row['l_struct']:.4f} "
-                  f"diff={row['l_diff']:.4f} ratio={row['ratio']:.3f} cos={row['cos']:+.3f} "
+            print(f"[step {step:4d}] sig={row['sigma']:6.3f} loss={row['loss']:.4f} | "
+                  f"PRIMARY disp_err={disp_err:.3f} (zero={zero_motion:.3f} "
+                  f"{'BEATS' if row['beats_zero'] else 'WORSE'}) "
+                  f"rmsdA={rmsd_a:.3f} rmsdB={rmsd_b:.3f} | "
+                  f"ratio={row['ratio']:.3f} cos={row['cos']:+.3f} "
                   f"|g|={row['grad_norm']:.2f} {row['secs']}s", flush=True)
 
     with open(os.path.join(a.out, "trainlog.json"), "w") as fh:
