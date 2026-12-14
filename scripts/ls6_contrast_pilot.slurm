@@ -57,6 +57,13 @@ test -f "$REPO/runs/eval_val99/typing_off/structures/7ciq/coords.npz" || {
 
 # ---- stage 1: dump features ------------------------------------------------
 echo; echo "######## stage 1: feature dump  $(date +%H:%M:%S)"
+# The shared eval driver SKIPS an arm whose run directory exists ("already done"), which
+# would leave $FEATS empty after the rm below. Move any stale run dirs aside first so the
+# dump pass always actually runs. (Cost us job 3676126: skip + rm = zero feature files.)
+for arm in ct_dump ct_pilot; do
+    d="$REPO/runs/eval_val99/$arm"
+    [ -e "$d" ] && mv "$d" "${d}_stale_$(date +%s)"
+done
 rm -rf "$FEATS"; mkdir -p "$FEATS"
 BOLTZ_KEYED_NOISE=1 \
 BOLTZ_CONTRAST_DUMPFEATS="$FEATS" BOLTZ_CONTRAST_DUMP_IDS=all \
