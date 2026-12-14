@@ -295,10 +295,13 @@ def main() -> int:
               f"proxy here does NOT imply a good sampled ensemble.", flush=True)
 
     opt = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=a.lr)
-    keys_a = {k: i for i, k in enumerate(common)}
-
     def keys_fn_for(idx_map):
         return lambda feats: idx_map
+
+    # Hoisted out of the step loop: atom_identity decodes 3200 atom names in Python, and
+    # recomputing it twice per step cost 400 identical passes over a 200-step run.
+    IDENT = {"NP": atom_identity(fa)[1], "P": atom_identity(fb)[1]}
+    w = torch.tensor(pep.astype(np.float64), device=dev)
 
     log = []
     # The zeroshot arm MEASURES but does not STEP. Logging nothing would make it unable to
@@ -319,21 +322,23 @@ def main() -> int:
         # one augmentation for BOTH members (trap 2), or none at all
         coup.augmentation = None
 
-        outs = {}
-        for tag, feats, idx in (("NP", fa, idx_a), ("P", fb, idx_b)):
-            ident = atom_identity(feats)[1]
-            with PT.coupled(AtomDiffusion, coup, tag, keys_fn_for(ident)):
-                o = model(feats=feats, recycling_steps=0, multiplicity_diffusion_train=1,
-                          diffusion_samples=1)
-            outs[tag] = o
+        for tag, feats in (("NP", fa), ("P", fb)):
+            with PT.coupled(AtomDiffusion, coup, tag, keys_fn_for(IDENT[tag])):
+                model(feats=feats, recycling_steps=0, multiplicity_diffusion_train=1,
+                      diffusion_samples=1)
         coup.assert_both_members_ran()
 
-        d_np = coup.calls[0][1]["denoised_atom_coords"][0][idx_a]
-        d_p_raw = coup.calls[1][1]["denoised_atom_coords"][0][idx_b]
-        # Carry B's prediction into A's frame with the SAME receptor fit used on the
-        # crystals. A fixed rigid transform is differentiable, so the gradient is unaffected.
-        d_p = DL._apply_fit(d_p_raw[t_rec].detach(), xa[t_rec], d_p_raw)
-        w = torch.tensor(pep.astype(np.float64), device=dev)
+        # BOTH predictions are superposed on crystal A's groove, by their OWN groove atoms.
+        # This is what the scorers do (score_phosbench.py: kabsch(pred[G], ref)), and doing it
+        # to one member only -- as a first version of this loop did, aligning P and leaving
+        # NP raw -- makes the differential partly a frame difference between the two members'
+        # predictions rather than a conformational one. The rotation is computed from
+        # detached coordinates so it enters as a constant: the gradient flows through the
+        # coordinates being rotated, not through the rotation itself.
+        raw_np = coup.calls[0][1]["denoised_atom_coords"][0][idx_a]
+        raw_p = coup.calls[1][1]["denoised_atom_coords"][0][idx_b]
+        d_np = DL._apply_fit(raw_np[t_rec].detach(), xa[t_rec], raw_np)
+        d_p = DL._apply_fit(raw_p[t_rec].detach(), xa[t_rec], raw_p)
 
         # BOLTZ'S OWN STRUCTURE LOSS, not a hand-rolled MSE. The `ordinary` arm is the one
         # that can kill this whole idea, so it has to be a FAIR representative of ordinary
