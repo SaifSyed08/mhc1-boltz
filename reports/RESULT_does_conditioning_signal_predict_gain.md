@@ -1,3 +1,10 @@
+> **SUPERSEDED 2026-12-14.** This report tested |dpred|, the UNSIGNED total divergence. The
+> amplification hypothesis concerns the SIGNED projection onto the experimental displacement.
+> Tested on the right quantity it is SUPPORTED, and the conclusion below that double
+> phosphorylation "cannot be the explanation" is WRONG: 7dyn has better directional agreement
+> and signal-to-noise than 7cir at every seed. See RESULT_guidance_is_an_amplifier.md. What
+> survives here is only that 7cir's UNSIGNED divergence is larger, i.e. off-axis.
+
 # Does the unguided conditioning signal predict guidance success? No.
 Re-analysis of existing arms (jobs 3677869, 3678154); no new compute. Configuration frozen.
 
