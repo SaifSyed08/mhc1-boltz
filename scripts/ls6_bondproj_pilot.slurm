@@ -61,6 +61,10 @@
 
 set -uo pipefail
 REPO="$WORK/mhc1-boltz"; cd "$REPO"
+# The new tests import torch. A bare `python3` on the compute node has none (job 3676666 died
+# here), so activate the same environment the eval driver uses before any test runs.
+source "$REPO/scripts/ls6_env.sh"
+source "$REPO/.venv-ls6/bin/activate"
 FEATS="$WORK/ct_feats"
 PAIRS="7cir:7ciq,7dyn:7ciq,4nnx:4nny,7s7f:7s7e,7s8a:7s8f"
 BIDS="7cir 7dyn 4nnx 7s7f 7s8a"
