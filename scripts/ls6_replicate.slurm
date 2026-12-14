@@ -1,0 +1,111 @@
+#!/bin/bash
+# ======================================================================
+# REPLICATION: the same arm at new keyed-noise seeds, both states treated alike.
+#
+# WHAT THIS IS FOR. Every guidance number in this project comes from ONE keyed-noise seed
+# (20261208). A seed fixes the whole 50-sample ensemble of BOTH members of every pair, so it is
+# not a nuisance parameter that averages out -- it is a single draw, and the honest test of a
+# result is whether it reappears at other draws. This script repeats one arm at further seeds and
+# reports each seed SEPARATELY. Pooling the seeds would hide exactly the thing being tested.
+#
+# TWO DESIGN CHANGES FROM THE PILOTS, both answering the adversarial audit:
+#  1. THE SPLIT CARRIES ALL NINE RECORDS (5 phosphorylated + their 4 unmodified partners), so the
+#     partners are generated in the same run, at the same seed. The pilots symlinked partners from
+#     `typing_off`, which was produced at seed 20261208; a new seed there would have silently
+#     compared a new B ensemble against an old A ensemble and broken the matched noise that the
+#     whole statistic rests on.
+#  2. THE PROJECTION IS APPLIED TO BOTH STATES. In the pilots only B was projected, so the
+#     chemical-validity gate selected pairs almost entirely on A's unprojected failures (audit
+#     finding 5: w=0 projected arms kept only 29-30 of 50 pairs while their own B records were 96%
+#     intact). With both states treated alike the gate is symmetric and the measured difference is
+#     not contaminated by one side having been post-processed.
+# Because of (2) the arms here are NOT comparable to ref5_*; each seed carries its own w=0 arm,
+# which is the only reference used.
+#
+# USAGE (every variable is required; there are no defaults, because a default seed or strength is
+# exactly the kind of silent input this project has been bitten by):
+#   sbatch --export=ALL,REP_W=2,REP_MODE=resid,REP_SEEDS="20261215 20261216",REP_TAG=rep_resid_w2 \
+#          scripts/ls6_replicate.slurm
+# ======================================================================
+#SBATCH -J mhc1-replic
+#SBATCH -o logs/replic.%j.out
+#SBATCH -e logs/replic.%j.err
+#SBATCH -p gpu-a100
+#SBATCH -N 1
+#SBATCH -n 1
+#SBATCH -t 08:00:00
+#SBATCH -A MCB26003
+#SBATCH --mail-type=END,FAIL
+#SBATCH --mail-user=saif.s@utexas.edu
+
+set -uo pipefail
+REPO="$WORK/mhc1-boltz"; cd "$REPO"
+source "$REPO/scripts/ls6_env.sh"
+source "$REPO/.venv-ls6/bin/activate"
+FEATS="$WORK/ct_feats"
+PAIRS="7cir:7ciq,7dyn:7ciq,4nnx:4nny,7s7f:7s7e,7s8a:7s8f"
+IDFILE=data/processed/phosbench_bp9.txt
+
+for v in REP_W REP_MODE REP_SEEDS REP_TAG; do
+    [ -n "${!v:-}" ] || { echo "!! $v must be set (--export=ALL,$v=...)"; exit 1; }
+done
+echo "replication $(date)  job ${SLURM_JOB_ID:-none}  host $(hostname)"
+echo "  w=$REP_W  mode=$REP_MODE  seeds=$REP_SEEDS  tag=$REP_TAG"
+
+python3 -I scripts/check_chem_validity.py --self-test || { echo "!! gate self-test failed"; exit 1; }
+for t in keyed_noise contrast_guidance bond_projection peptide_plane residue_projection contrast_rigid_carry; do
+    python3 -I tests/test_$t.py | tail -1 | grep -q "every mutant was caught" \
+        || { echo "!! tests/test_$t.py fails"; exit 1; }
+done
+grep -q "_ct_context" boltz-src/src/boltz/model/model.py || { echo "!! contrast patch not applied"; exit 1; }
+grep -q "_bond_module" boltz-src/src/boltz/model/modules/diffusion.py || { echo "!! bond projection patch not applied"; exit 1; }
+[ "$(ls $FEATS/*.pt 2>/dev/null | wc -l)" -eq 21 ] || { echo "!! need 21 feature files in $FEATS"; exit 1; }
+python3 -I scripts/check_ref_conformer.py "$FEATS" runs/eval_val99/ref5_w0 "7cir,7dyn,4nnx,7s7f,7s8a" 0.10 0.22 \
+    || { echo "!! reference-conformer pre-flight failed"; exit 1; }
+
+rc=0
+ARMS=""
+for SEED in $REP_SEEDS; do
+    for W in 0 "$REP_W"; do
+        arm="${REP_TAG}_s${SEED}_w${W}"
+        [ "$W" = "0" ] && arm="${REP_TAG}_s${SEED}_w0"
+        d="runs/eval_val99/$arm"
+        [ -e "$d" ] && mv "$d" "${d}_stale_$(date +%s)"
+        echo; echo "######## arm=$arm  seed=$SEED  w=$W  project=$REP_MODE  $(date +%H:%M:%S)"
+        BOLTZ_KEYED_NOISE=1 \
+        BOLTZ_BOND_PROJECT="$REP_MODE" BOLTZ_BOND_SIGMA_MAX=30 \
+        BOLTZ_CONTRAST_PAIRS="$PAIRS" BOLTZ_CONTRAST_W="$W" BOLTZ_CONTRAST_FEATS="$FEATS" \
+        EVAL_CONFIG=../configs/mhc1_eval_phosbench_bp9_s50.yaml \
+        EVAL_CKPTS="$arm:data/assets/boltz1_conf.ckpt" \
+        STRUCTURE_DUMP_IDS=all BOLTZ_SEED="$SEED" \
+        BOLTZ_DROP_LEAVING_ATOMS="${BOLTZ_DROP_LEAVING_ATOMS:-0}" \
+            bash scripts/ls6_eval_val99.slurm || { echo "!! $arm failed"; rc=1; }
+        n=$(ls "$d/structures" 2>/dev/null | wc -l)
+        [ "$n" -eq 9 ] || { echo "!! $arm: $n record dirs, expected 9 (partners must run in-arm)"; rc=1; }
+        ARMS="$ARMS $arm"
+    done
+done
+# the projection must have run on EVERY record of every arm, partners included
+tot=$(grep -c "^\[bondproj\] mode=$REP_MODE" logs/replic.${SLURM_JOB_ID:-x}.out 2>/dev/null || echo 0)
+nseeds=$(echo $REP_SEEDS | wc -w)
+need=$(( nseeds * 2 * 9 ))
+[ "$tot" -ge "$need" ] || { echo "!! only $tot [bondproj] mode=$REP_MODE banners, expected >= $need"; rc=1; }
+nx=$(grep -c "remove_rigid=True\|carry=True" logs/replic.${SLURM_JOB_ID:-x}.out 2>/dev/null || echo 0)
+[ "$nx" -eq 0 ] || { echo "!! $nx arms ran with rigid/carry extras; none should"; rc=1; }
+
+echo; echo "######## SCORING, EACH SEED ON ITS OWN. Never pool seeds: agreement across them is the claim."
+for arm in $ARMS; do
+    echo; echo "================ $arm  UNGATED (primary; the gate is symmetric here but still selective)"
+    python3 -I scripts/score_state_contrast.py "runs/eval_val99/$arm" 2>&1 | sed -n '/^RESPONSIVE/,/^PER-POSITION/p'
+    echo "---------------- $arm  GATED"
+    python3 -I scripts/score_state_contrast.py "runs/eval_val99/$arm" --chem-gate 2>&1 | sed -n '/^RESPONSIVE/,/^PER-POSITION/p'
+    echo "---------------- $arm  CHEMISTRY (band checks: PASS BY CONSTRUCTION in a projected arm)"
+    python3 -I scripts/check_chem_validity.py --dumps "runs/eval_val99/$arm" --ids "$IDFILE" --max-show 0 2>/dev/null | grep -A1 "intact  worst" | tail -1
+    python3 -I scripts/check_residue_bonds.py 7cir,7dyn,4nnx "runs/eval_val99/$arm" 2>&1 | tail -1
+    echo "---------------- $arm  INDEPENDENT: geometry, torsions, accuracy"
+    python3 -I scripts/check_backbone_geometry.py 7cir,7dyn,4nnx "runs/eval_val99/$arm" 2>&1 | tail -1
+    python3 -I scripts/check_sidechain_torsions.py 7cir,7dyn,4nnx "runs/eval_val99/$arm" 2>&1 | tail -1
+    python3 -I scripts/score_state_rmsd.py "runs/eval_val99/$arm" --ids "$IDFILE" 2>&1 | sed -n '2,11p'
+done
+echo; echo "######## done rc=$rc  $(date)"
+exit "$rc"
