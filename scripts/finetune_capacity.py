@@ -335,7 +335,16 @@ def main() -> int:
         d_p = DL._apply_fit(d_p_raw[t_rec].detach(), xa[t_rec], d_p_raw)
         w = torch.tensor(pep.astype(np.float64), device=dev)
 
-        l_struct = ((d_np - xa) ** 2).mean() + ((d_p - xb) ** 2).mean()
+        # BOLTZ'S OWN STRUCTURE LOSS, not a hand-rolled MSE. The `ordinary` arm is the one
+        # that can kill this whole idea, so it has to be a FAIR representative of ordinary
+        # fine-tuning: upstream's loss carries per-atom-type weighting, a resolved-atom mask
+        # and a smooth-lDDT term that a plain mean-squared error does not, and beating a
+        # weaker loss than the real one would prove nothing. compute_loss reads exactly the
+        # keys the coupling already produces.
+        l_struct = sum(
+            model.structure_module.compute_loss(feats, coup.calls[i][1], multiplicity=1)["loss"]
+            for i, feats in ((0, fa), (1, fb)))
+        l_struct_simple = ((d_np - xa) ** 2).mean() + ((d_p - xb) ** 2).mean()
         sg = coup.sigma
         l_diff = DL.differential_loss(d_p, d_np, xb, xa, sigma_p=sg, sigma_np=sg, weights=w)
         if a.arm == "ordinary":
@@ -377,7 +386,7 @@ def main() -> int:
 
         _, _, ratio, cos = DL.differential_ratio(d_p[pep], d_np[pep], xb[pep], xa[pep])
         row = dict(step=step, sigma=round(coup.sigma, 4), loss=float(loss),
-                   l_struct=float(l_struct),
+                   l_struct=float(l_struct), l_struct_mse=float(l_struct_simple),
                    l_diff=float(l_diff), ratio=float(ratio), cos=float(cos),
                    grad_norm=float(gn), secs=round(time.time() - t0, 1))
         log.append(row)
