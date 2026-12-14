@@ -27,6 +27,11 @@ import score_state_contrast as S  # noqa: E402
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("arms", nargs="+", help="arm directories differing only in seed")
+    ap.add_argument("--metric", choices=("proj", "recovered"), default="proj",
+                    help="which column to spread. `proj` is the mean projection in A, "
+                         "`recovered` is proj/rms_xtal. A pass bar belongs to ONE of them; "
+                         "applying a proj bar to a recovery number silently compares "
+                         "different quantities, which is a mistake already made once.")
     ap.add_argument("--bar", type=float, default=None,
                     help="optional pass bar on recovery, applied per seed AND to the mean")
     a = ap.parse_args()
@@ -40,16 +45,17 @@ def main() -> int:
                 continue
             if not getattr(r, "ok", False):
                 continue
-            rec = float(r.proj.mean()) / r.rms_xtal
+            scale = r.rms_xtal if a.metric == "recovered" else 1.0
+            rec = float(r.proj.mean()) / scale
             n = len(r.proj)
-            se_within = (float(r.proj.std(ddof=1)) / math.sqrt(n)) / r.rms_xtal if n > 1 else float("nan")
+            se_within = (float(r.proj.std(ddof=1)) / math.sqrt(n)) / scale if n > 1 else float("nan")
             per.setdefault((pa, pb), []).append((os.path.basename(arm), rec, se_within))
 
     if not per:
         print("!! no pair scored in any of the given arms")
         return 1
 
-    print("BETWEEN-SEED SPREAD OF `recovered`  (the seed is the inferential unit)")
+    print(f"BETWEEN-SEED SPREAD OF `{a.metric}`  (the seed is the inferential unit)")
     print("%-13s%6s%34s%9s%9s%9s%9s" %
           ("pair", "seeds", "per-seed recovery", "mean", "SD", "SE", "SE/se_w"))
     rc = 0
