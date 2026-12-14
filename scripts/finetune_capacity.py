@@ -145,6 +145,10 @@ def main() -> int:
                          "configuration -- see the note in the step loop")
     ap.add_argument("--feats", default=os.environ.get("WORK", "") + "/ct_feats")
     ap.add_argument("--ckpt", default="data/assets/boltz1_conf.ckpt")
+    ap.add_argument("--config", default="configs/mhc1_eval_phosbench_sw2_s50.yaml",
+                    help="the hydra config whose `model:` node defines construction; MUST be "
+                         "the one the comparison arms used, or the five sampler parameters "
+                         "diverge silently")
     ap.add_argument("--out", required=True)
     ap.add_argument("--zeroshot-reps", type=int, default=20,
                     help="forward passes for the zeroshot (null) arm; no optimiser steps")
@@ -252,7 +256,35 @@ def main() -> int:
         die(f"cannot import boltz ({type(e).__name__}: {e}); this script runs on LS6 only")
     if not os.path.exists(a.ckpt):
         die(f"no checkpoint at {a.ckpt}")
-    model = Boltz1.load_from_checkpoint(a.ckpt, map_location=dev, strict=False)
+    # CONSTRUCT THE MODEL THE WAY THE EVAL ARMS DO, from the same hydra config.
+    # Hand-rolling the constructor args was wrong twice over: load_from_checkpoint needs
+    # pairformer_args, msa_module_args, diffusion_process_args, steering_args and ema, none
+    # of which an earlier version passed; and the `boltz predict` CLI and this hydra path
+    # DISAGREE ON FIVE SAMPLER PARAMETERS (rho, gamma_0, gamma_min, noise_scale,
+    # step_scale -- boltz-src/src/boltz/main.py:780). The project has already recorded that
+    # matching step_scale alone is the trap, "because it looks like a fix". Every arm this
+    # test is compared against came from the hydra path with EVAL_CONFIG, so the trained
+    # checkpoint has to come from the same construction or the ensemble comparison is
+    # meaningless. train.py:161 is the pattern copied here.
+    try:
+        import hydra
+        import omegaconf
+    except Exception as e:
+        die(f"hydra/omegaconf unavailable ({e}); needed to build the model the way the "
+            f"eval arms are built")
+    if not os.path.exists(a.config):
+        die(f"no hydra config at {a.config}; it defines the model construction that every "
+            f"arm this test compares against used")
+    raw = omegaconf.OmegaConf.load(a.config)
+    if "model" not in raw:
+        die(f"{a.config} has no `model:` node")
+    skeleton = hydra.utils.instantiate(raw.model)
+    print(f"[setup] model built from {a.config} "
+          f"(diffusion_process_args: "
+          f"{dict(raw.model.get('diffusion_process_args', {}))})", flush=True)
+    model = type(skeleton).load_from_checkpoint(
+        a.ckpt, map_location="cpu", strict=False, **(skeleton.hparams))
+    del skeleton
     model.to(dev)
     model.train()
 
@@ -413,8 +445,16 @@ def main() -> int:
               "pipeline.", flush=True)
         return 0
     if n_steps:
-        torch.save({"state_dict": model.state_dict(), "arm": a.arm, "pair": [ra, rb]},
-                   os.path.join(a.out, "final.ckpt"))
+        # Save a FULL Lightning checkpoint, not a bare state_dict: the eval path loads with
+        # `type(m).load_from_checkpoint(..., **hparams)` and needs the checkpoint's own
+        # structure. Start from the pretrained file and swap the weights, so hyper_parameters
+        # and everything else carry over and the arm can be evaluated with
+        # EVAL_CKPTS="<arm>:<path>" through exactly the pipeline that produced the baselines.
+        base = torch.load(a.ckpt, map_location="cpu", weights_only=False)
+        base["state_dict"] = {k: v.cpu() for k, v in model.state_dict().items()}
+        base["mhc1_capacity_test"] = dict(arm=a.arm, pair=[ra, rb], steps=n_steps,
+                                          lr=a.lr, seed=a.seed, config=a.config)
+        torch.save(base, os.path.join(a.out, "final.ckpt"))
         print(f"[done] wrote {a.out}/final.ckpt", flush=True)
     return 0
 
