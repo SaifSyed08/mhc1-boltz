@@ -166,3 +166,28 @@ seeds per arm** or the comparison is not interpretable.
 5. Implement `phospho_mask` + the three zero-init layers with the step-0 bit-identity
    test and a mutant (mask ignored, mask applied to the wrong residues) before any
    training job.
+
+## 8. Addendum 2026-12-13: what the S1 table looks like once filtered
+
+Filter: one phosphosite on each side, both members <= 2.5 A, the two members are
+different PDB entries. 2,677 -> **882 pairs, 50 proteins**.
+
+| | |
+|---|---|
+| both pre-cutoff (train) | 584 |
+| mixed | 251 |
+| **both post-cutoff** | **47, from only 5 proteins** |
+| residues | Y 337, T 293, S 240 |
+| concentration | top proteins hold 170 (P24941), 164 (P01112), 102 (P11309), 59 (P06276) pairs |
+
+Consequences, which change the plan:
+1. **Effective n is about 50, not 882.** Four proteins supply ~500 of the pairs.
+   Without per-protein weighting the fine-tune learns CDK2 and KRAS. Sample
+   one-best-pair-per-protein (38 train, 26 mixed, 5 post) or weight by 1/count.
+2. **The external post-cutoff test is five proteins.** That can detect a large effect
+   and nothing subtle. The MHC post-cutoff pairs (5 families) are the other held-out
+   set; together they are still small. Leave-one-protein-out cross-validation on the
+   train class is the only way to get a usable error bar, at real compute cost.
+3. These are kinases and a GTPase: a **different physical regime** from a nonamer in a
+   groove. Transfer to MHC is an assumption this design cannot validate except on the
+   MHC post-cutoff pairs themselves.
