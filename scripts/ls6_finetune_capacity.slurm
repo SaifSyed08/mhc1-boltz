@@ -42,7 +42,8 @@ for arm in $ARMS; do
   echo "######## arm=$arm  pair=$PAIR  seed=$SEED  $(date +%H:%M:%S)"
   out="runs/captest/${arm}_$(echo "$PAIR" | tr ',' '-')_s${SEED}"
   python3 -I scripts/finetune_capacity.py --arm "$arm" --pair "$PAIR" --steps "$STEPS" \
-    --lr "$LR" --sigma "$SIGMA" --seed "$SEED" --out "$out" 2>&1
+    --lr "$LR" --sigma "$SIGMA" --seed "$SEED" --out "$out" \
+    --zeroshot-reps "${CAP_ZS_REPS:-20}" 2>&1
   a=$?
   [ $a -eq 0 ] || { echo "!! arm $arm exited $a"; rc=1; }
   [ -s "$out/trainlog.json" ] || { echo "!! arm $arm wrote no trainlog.json"; rc=1; }
@@ -54,7 +55,9 @@ for arm in $ARMS; do
   out="runs/captest/${arm}_$(echo "$PAIR" | tr ',' '-')_s${SEED}"
   n=$(python3 -c "import json,sys;print(len(json.load(open('$out/trainlog.json'))['log']))" 2>/dev/null || echo -1)
   if [ "$arm" = "zeroshot" ]; then
-    [ "$n" -eq 0 ] || { echo "!! zeroshot arm logged $n steps, expected 0"; rc=1; }
+    # The null arm MEASURES without stepping, so it must log reps -- logging zero would
+    # mean the report cannot print the null beside the trained arms.
+    [ "$n" -eq "${CAP_ZS_REPS:-20}" ] || { echo "!! zeroshot arm logged $n reps, expected ${CAP_ZS_REPS:-20}"; rc=1; }
   else
     [ "$n" -eq "$STEPS" ] || { echo "!! arm $arm logged $n steps, expected $STEPS"; rc=1; }
   fi

@@ -143,6 +143,8 @@ def main() -> int:
     ap.add_argument("--feats", default=os.environ.get("WORK", "") + "/ct_feats")
     ap.add_argument("--ckpt", default="data/assets/boltz1_conf.ckpt")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--zeroshot-reps", type=int, default=20,
+                    help="forward passes for the zeroshot (null) arm; no optimiser steps")
     ap.add_argument("--selftest", action="store_true",
                     help="run every gate and ONE step, then stop; no training, no checkpoint")
     a = ap.parse_args()
@@ -233,8 +235,10 @@ def main() -> int:
             f"be meaningless")
 
     if a.arm == "zeroshot":
-        print("[arm] zeroshot: no training; this arm exists to print the NULL value of "
-              "every criterion in the same table as the trained arms.", flush=True)
+        print(f"[arm] zeroshot: {a.zeroshot_reps} forward passes, NO optimiser steps. "
+              f"This arm exists to print the NULL value of every criterion in the same "
+              f"table as the trained arms, with a spread rather than a single number.",
+              flush=True)
 
     # ---- model -------------------------------------------------------------------
     sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "boltz-src", "src"))
@@ -271,10 +275,20 @@ def main() -> int:
         return lambda feats: idx_map
 
     log = []
-    n_steps = 1 if a.selftest else (0 if a.arm == "zeroshot" else a.steps)
+    # The zeroshot arm MEASURES but does not STEP. Logging nothing would make it unable to
+    # supply the null value the report is required to print beside every trained arm, which
+    # is the whole reason the arm exists. It runs --zeroshot-reps forward passes at different
+    # noise draws so the null carries a spread rather than a single number.
+    n_steps = 1 if a.selftest else (a.zeroshot_reps if a.arm == "zeroshot" else a.steps)
+    take_step = not (a.arm == "zeroshot")
     for step in range(n_steps):
         t0 = time.time()
+        # A fresh coupling per step, so each step is a different noise draw. The two MEMBERS
+        # still share that draw; it is across steps that it must vary, or 20 zeroshot reps
+        # would be 20 identical copies and the "spread" would be zero by construction.
         coup = PT.Coupling(sigma=a.sigma)
+        coup.noise_by_key = {}
+        torch.manual_seed(a.seed * 1000003 + step)
         # one augmentation for BOTH members (trap 2), or none at all
         coup.augmentation = None
 
@@ -326,10 +340,13 @@ def main() -> int:
         else:
             loss = l_struct
 
-        opt.zero_grad(set_to_none=True)
-        loss.backward()
-        gn = torch.nn.utils.clip_grad_norm_(model.parameters(), 10.0)
-        opt.step()
+        if take_step:
+            opt.zero_grad(set_to_none=True)
+            loss.backward()
+            gn = torch.nn.utils.clip_grad_norm_(model.parameters(), 10.0)
+            opt.step()
+        else:
+            gn = torch.tensor(float("nan"))
 
         _, _, ratio, cos = DL.differential_ratio(d_p[pep], d_np[pep], xb[pep], xa[pep])
         row = dict(step=step, loss=float(loss), l_struct=float(l_struct),
