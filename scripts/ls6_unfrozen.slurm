@@ -134,6 +134,19 @@ elif [ -f patches/boltz-src-with-contrast.expected.diff ] && \
     # BOLTZ_CONTRAST_PAIRS without BOLTZ_CONTRAST_W raises rather than defaulting
     # the strength, because an unstated w would make an arm's name a lie.
     _declared="training-path + parent_typing + basin-init + drop-leaving + keyed-noise + atom-typing + contrast"
+elif [ -f patches/boltz-src-with-bondproj.expected.diff ] && \
+     [ "$_bsrc" = "$(grep -v '^index ' patches/boltz-src-with-bondproj.expected.diff || true)" ]; then
+    # EIGHTH DECLARED STATE: the contrast state plus EXPLICIT COVALENT-BOND PROJECTION.
+    # patches/bond_projection_patch.py, armed by BOLTZ_BOND_PROJECT=cn|bb (unset = off),
+    # which also requires BOLTZ_BOND_SIGMA_MAX: the window is a decision, not a default.
+    #
+    # Projects the denoised prediction onto flat-bottom bands for the inter-residue
+    # C(i)-N(i+1) bond (and, in bb mode, N-CA and CA-C), at every step with sigma <=
+    # BOLTZ_BOND_SIGMA_MAX, after guidance and before the update. A bond inside its band
+    # is untouched bit-for-bit, so the state is inert when the variable is unset.
+    # Added because amplified contrast guidance broke peptide bonds (intact samples
+    # 36% -> 6%) and Boltz's own potentials do not enforce this bond.
+    _declared="training-path + parent_typing + basin-init + drop-leaving + keyed-noise + atom-typing + contrast + bondproj"
 fi
 if [ -z "$_declared" ]; then
     echo "!! boltz-src matches no declared patch state. Sync with:"
