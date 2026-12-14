@@ -65,3 +65,42 @@ flags are generic bands, validated only against 7 crystals; controls move more u
 Constrain what amplification actually breaks: a rigid peptide plane (CA(i), C(i), O(i), N(i+1),
 CA(i+1) with fixed 1-2 and 1-3 distances, which enforces trans omega, the angles and CA-CA at
 once), then re-test whether the gain survives. Split rigid vs carry in parallel.
+
+## ERRATA from the adversarial audit (read-only agent; numbers reproduced from the arms)
+1. **"Intact" is weaker than it sounded.** The gate checks only C(i)-N(i+1) and O-P. At the modified
+   residue, N-CA is out of 1.30-1.65 A in 189/250 p2cn samples (ref5_w0: 57), CA-C in 166 (19),
+   CA-CB in 155 (39). 113 of p2cn's 210 "intact" samples have a P-O, CB-OG or CA-CB bond out of
+   generous bands (ref5_w0: 11 of 85). p2bb fixes N-CA and CA-C (0) but not CA-CB (164). So the
+   84% intact figure for p2cn does not mean the residue is chemically sound. Criterion (1) passed
+   largely by construction (projection pins C-N inside the gate).
+2. **Gated tables are asymmetric.** A (unmodified partner) is unprojected, and the gate needs both
+   members valid, so selection is driven by A's own C-N failures (p0cn keeps 29-30/50 while its B
+   is 96% intact). Gated and ungated p2cn agree (0.422 vs 0.424); the "gain over projection alone"
+   (+0.28, +0.11) mixes in a ~0.09 gating shift on 7dyn. Treat the ungated comparison as primary.
+3. **O-P was understated.** Without carry, w=2 O-P above 1.75 A is 2-28% per site (6% in the
+   table I quoted was one site), up to 32% in p2cn. "Phosphate left behind is not borne out" is
+   partly wrong: a mild effect exists, strongest on 7s7f. Carry: 42-58% outside (78% at 7dyn's
+   second SEP); max 36.9 A stands.
+4. **Geometry table denominators.** The typing_off row (1/88/23/74) is 250 samples over 5 records;
+   on the 150-sample records 7cir/7dyn/4nnx it is 2/97/34/77. Angle and clash flags are saturated
+   (88-100% in every arm incl. unguided) and do not discriminate; only omega and CA-CA do. The
+   script silently skips unreadable samples and counts a missing peptide chain as zero flags.
+   Calibration used 5 crystals with usable units, not 7 as stated.
+5. **Likely cause of the carry blow-up (inferred, not run):** carry adds w*delta[OG] to P/O1P-O3P
+   every step, but OG is re-anchored each step by the model while the carried atoms have no
+   restoring term, so they random-walk (|delta_OG| ~0.8 A per step over many steps; upper bound
+   ~42 A vs observed max 36.9). Rigid removal alone is unlikely to cause it (Kabsch verified).
+   The rigid-only vs carry-only arms in the running pilot test this.
+6. **High-sigma window conclusion is weaker than stated.** At sigma >= 30, 95-99% of |D_B-D_A|^2 is
+   removed by a rigid fit (my "87%" used an undefined definition); the groove-aligned scorer is
+   blind to that part, so "the window gives no gain" does not show the signal is undone later. The
+   complementary window (sigma <= 30 only) was never run.
+7. **Guards:** banner-count checks are inflated by 3-rank padding (4nnx evaluated twice) and could
+   mask one missing record; the "before" count in the bondproj log is measured after earlier
+   projections and says nothing about the raw model. Every B record was confirmed guided in all arms.
+8. **Test suite hole:** the carry toy uses idx_b = arange, so position == atom index; a mutant that
+   returns atom index instead of idx_b position is caught by nothing (real code is correct, checked
+   on cached feats). No test composes multiple steps, so a runaway like (5) is invisible to it.
+Checked and sound (audit): matched noise (A-k vs B-k groove RMSD 0.05-0.19 vs 0.27-0.34 at offset),
+sign convention, shared-atom/carry_map/bond index correctness on real features, per-call context,
+Kabsch, w=0 bit-identity, numeric claims in both reports.
