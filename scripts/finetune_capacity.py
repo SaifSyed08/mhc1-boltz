@@ -312,8 +312,9 @@ def main() -> int:
         # A fresh coupling per step, so each step is a different noise draw. The two MEMBERS
         # still share that draw; it is across steps that it must vary, or 20 zeroshot reps
         # would be 20 identical copies and the "spread" would be zero by construction.
-        coup = PT.Coupling(sigma=step_sigma(step))
-        coup.noise_by_key = {}
+        # salt varies the noise draw across steps; the two MEMBERS of this step still share
+        # it. Clearing the cache alone would NOT give a new draw (tests S5-S7).
+        coup = PT.Coupling(sigma=step_sigma(step), salt=a.seed * 1000003 + step)
         torch.manual_seed(a.seed * 1000003 + step)
         # one augmentation for BOTH members (trap 2), or none at all
         coup.augmentation = None

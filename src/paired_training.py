@@ -31,6 +31,7 @@ class Coupling:
     """Shared randomness for one paired step. Built once, consumed by both members."""
 
     sigma: float
+    salt: int = 0                                      # per-STEP salt; see noise_for
     noise_by_key: dict = field(default_factory=dict)   # atom key -> (3,) noise
     augmentation: torch.Tensor | None = None           # one (4, 4) transform, or None
     calls: list = field(default_factory=list)          # member tag -> captured outputs
@@ -46,7 +47,14 @@ class Coupling:
         for k in keys:
             k = int(k)
             if k not in self.noise_by_key:
-                g = torch.Generator(device="cpu").manual_seed(k & 0x7FFFFFFFFFFFFFFF)
+                # The seed mixes the atom key with this coupling's SALT. Without the salt,
+                # the draw is a pure function of the atom key, so a fresh Coupling per step
+                # -- even with the cache cleared -- reproduces the SAME noise every step, and
+                # a 200-step run trains on one noise realisation repeated 200 times. The
+                # salt is what makes the draw vary ACROSS steps while staying identical
+                # BETWEEN the two members of one step, which is the whole point.
+                seed = (k * 0x9E3779B97F4A7C15 + self.salt * 0xBF58476D1CE4E5B9)
+                g = torch.Generator(device="cpu").manual_seed(seed & 0x7FFFFFFFFFFFFFFF)
                 self.noise_by_key[k] = torch.randn(3, generator=g, dtype=torch.float64)
             rows.append(self.noise_by_key[k])
         return torch.stack(rows).to(device=device, dtype=dtype)

@@ -87,6 +87,22 @@ def main():
     check("S4 noise follows the atom KEY, not its position in the tensor",
           all(torch.equal(n_b[i], n_a[kn.index(shuffled[i])]) for i in range(6)))
 
+    # The draw must vary ACROSS steps. Without a per-step salt it is a pure function of the
+    # atom key, so every step of a 200-step run sees identical noise -- and because the two
+    # members still agree within a step, S1 passes and nothing else notices.
+    c_s1 = PT.Coupling(sigma=1.0, salt=1)
+    c_s2 = PT.Coupling(sigma=1.0, salt=2)
+    n1 = c_s1.noise_for(kn, "cpu", torch.float64)
+    n2 = c_s2.noise_for(kn, "cpu", torch.float64)
+    check("S5 a different salt gives a different draw (steps are not identical copies)",
+          not torch.allclose(n1, n2), f"max|diff| = {float((n1 - n2).abs().max()):.3f}")
+    check("S6 the SAME salt reproduces the draw exactly (runs are reproducible)",
+          torch.equal(n1, PT.Coupling(sigma=1.0, salt=1).noise_for(kn, "cpu", torch.float64)))
+    check("S7 clearing the cache WITHOUT changing the salt does NOT give a new draw",
+          torch.equal(n1, PT.Coupling(sigma=1.0, salt=1, noise_by_key={})
+                      .noise_for(kn, "cpu", torch.float64)),
+          "which is why the salt, not the cache, is what varies a step")
+
     print("\nREFUSALS")
     c3 = PT.Coupling(sigma=1.0)
     c3.record_sigma(1.0)
