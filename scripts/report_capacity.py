@@ -73,6 +73,10 @@ def main() -> int:
         print(f"[skip] {len(skipped)} selftest run(s) excluded\n")
 
     rows = [r for r in (summarise(d, a.window) for d in dirs) if r is not None]
+    # Factorial order, not alphabetical: the table is read as a 2x2 and "both, diff, ft,
+    # mask, sham, zeroshot" hides the structure it exists to show.
+    ORDER = ["zeroshot", "ft", "mask", "diff", "both", "sham"]
+    rows.sort(key=lambda r: (ORDER.index(r["arm"]) if r["arm"] in ORDER else 99, r["name"]))
     if not rows:
         print("!! no arms found")
         return 1
@@ -108,23 +112,46 @@ def main() -> int:
         if hi in by and lo in by and by[hi].get(key) is not None and by[lo].get(key) is not None:
             return by[hi][key] - by[lo][key]
         return None
+
+    def noise(hi, lo):
+        """SE of the difference of the two end-state means, from their own spread."""
+        try:
+            a_, b_ = by[hi], by[lo]
+            va = (a_["disp_sd"] ** 2) / a_["w"]
+            vb = (b_["disp_sd"] ** 2) / b_["w"]
+            return math.sqrt(va + vb)
+        except Exception:
+            return float("nan")
+
+    def real(hi, lo, k=2.0):
+        """Is the contrast bigger than k SEs of itself? -0.010 A is not an effect just
+        because it is negative; an earlier version of this script called it one."""
+        dv, se = delta(hi, lo), noise(hi, lo)
+        if dv is None or se != se or se == 0:
+            return None
+        return dv < -k * se
     pairs = [("mask", "ft", "the MASK alone"), ("diff", "ft", "the LOSS alone"),
              ("both", "mask", "the loss, given the mask"),
              ("both", "diff", "the mask, given the loss"),
              ("both", "ft", "both together"), ("sham", "both", "specificity (should be WORSE)")]
+    print("  %-26s %-11s %-11s %s" % ("contrast", "delta", "2*SE", "what it isolates"))
     for hi, lo, what in pairs:
-        dv = delta(hi, lo)
-        print("  %-26s %-14s %s" % (f"{hi} - {lo}", f(dv), what)
-              if dv is not None else "  %-26s %-14s %s  [arm missing]" % (f"{hi} - {lo}", "--", what))
+        dv, se = delta(hi, lo), noise(hi, lo)
+        if dv is None:
+            print("  %-26s %-11s %-11s %s  [arm missing]" % (f"{hi} - {lo}", "--", "--", what))
+            continue
+        verdict = "" if abs(dv) > 2 * se else "   (within noise)"
+        print("  %-26s %-11s %-11s %s%s" % (f"{hi} - {lo}", f(dv), f(2 * se), what, verdict))
 
     dm, dd, db = delta("mask", "ft"), delta("diff", "ft"), delta("both", "ft")
+    rm, rd = real("mask", "ft"), real("diff", "ft")
     print()
-    if dm is not None and dd is not None:
-        if dd < -1e-6 and dm > -1e-6:
-            print("  -> the LOSS does the work; the mask contributes nothing on its own.")
-        elif dm < -1e-6 and dd > -1e-6:
-            print("  -> the MASK does the work; the paired loss contributes nothing on its own.")
-        elif dm > -1e-6 and dd > -1e-6:
+    if rm is not None and rd is not None:
+        if rd and not rm:
+            print("  -> the LOSS does the work; the mask contributes nothing beyond noise.")
+        elif rm and not rd:
+            print("  -> the MASK does the work; the paired loss contributes nothing beyond noise.")
+        elif not rm and not rd:
             print("  -> NEITHER factor improves the primary endpoint over ordinary fine-tuning.")
             print("     On the pre-registration that is the reportable negative result: the")
             print("     architecture does not represent this rearrangement from this input.")
@@ -132,8 +159,8 @@ def main() -> int:
             print("  -> both factors help individually; check whether `both` exceeds their sum.")
     if db is not None and dm is not None and dd is not None:
         print(f"  additivity: both-ft = {f(db)} vs (mask-ft)+(diff-ft) = {f(dm + dd)}")
-    ds = delta("sham", "both")
-    if ds is not None and ds <= 1e-6:
+    ds, rs = delta("sham", "both"), real("both", "sham")
+    if ds is not None and not rs:
         print("  !! SHAM IS NO WORSE THAN BOTH: the gain is not specific to the real target")
         print("     differential. This is the arm that catches that, and it fired.")
     print("\nNEXT: only arms that beat zero-motion on disp_err are worth a sampled evaluation")
