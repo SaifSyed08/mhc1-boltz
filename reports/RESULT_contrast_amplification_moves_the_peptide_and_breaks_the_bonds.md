@@ -54,3 +54,34 @@ The pilot put the signal at sigma > ~100 and ~0 below sigma 1. If guidance is ap
 HIGH sigma, the low-sigma steps are free to re-impose bond geometry. `scripts/ls6_contrast_window.slurm`
 guides only where sigma >= 30, at w = 2, 4, 8. Success requires the post-cutoff gain to survive
 AND intact samples to stay near the w=0 level (~36%).
+
+---
+# Follow-up: high-sigma window (job 3676377, guidance only where sigma >= 30; w = 2, 4, 8)
+
+**Verdict: NEGATIVE against the success criteria fixed beforehand. The window keeps the
+chemistry and loses the gain.**
+
+| | w=0 (ref) | window w=2 | w=4 | w=8 |
+|---|---|---|---|---|
+| 7ciq/7cir recovered | 0.07 | 0.07 | 0.09 | 0.08 |
+| 7ciq/7dyn recovered | 0.09 | 0.07 | 0.09 | 0.05 |
+| 4nny/4nnx recovered | 0.53 | 0.52 | 0.51 | 0.51 |
+| intact samples /400 | 142 | 131 | 120 | 144 |
+| |dpred| resp/ctrl (ungated) | 2.41 | 2.17 | 2.03 | 1.94 |
+
+* (a) post-cutoff gain survives: **FAIL**. Nothing moves relative to w=0, including the train pair.
+* (b) intact samples near 36%: **PASS** (30-36%).
+* (c) control ratio >= 2.0: **PASS at w=2,4, FAIL at w=8**.
+
+Reading: the gain from amplification is produced at sigma < 30, which is also where the bonds
+break. Guidance applied at high sigma is undone by the later steps, which pull the structure
+back to the model's own distribution. The pilot's high-sigma difference is real but not
+retained, so it cannot be turned into a structure by steering the early steps. I did not add
+a mid-sigma band after seeing this: the pre-stated rule was "anything else is a negative", and
+a band search would be tuning on the answer.
+
+**Where this leaves training-free amplification:** a real post-cutoff state signal exists
+(first evidence for families Boltz-1 never saw), it is dose-dependent, and every way of
+turning it into a sample trades it for covalent damage. The model has the information but
+not a representation that keeps geometry while using it. That is the case for teaching it:
+the paired fine-tune in `PLAN_finetune_track.md`.
