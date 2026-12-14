@@ -55,7 +55,8 @@ ARM_SPEC = {
     "mask":     (True,  False),   # isolates the MASK     (vs ft)
     "diff":     (False, True),    # isolates the LOSS     (vs ft)
     "both":     (True,  True),    # interaction           (vs mask and vs diff)
-    "sham":     (True,  True),    # specificity: permuted target differential
+    "sham":     (True,  True),    # specificity of the LOSS: permuted target differential
+    "maskshift": (True, False),   # specificity of the MASK: flag moved two residues
 }
 ARMS = tuple(ARM_SPEC)
 
@@ -189,8 +190,10 @@ def main() -> int:
     use_mask, use_diff = ARM_SPEC[a.arm]
     print(f"[arm] {a.arm}: phospho mask {'ON' if use_mask else 'off'}, "
           f"differential loss {'ON' if use_diff else 'off'}"
-          + ("  (target differential PERMUTED -- specificity control)"
-             if a.arm == "sham" else ""), flush=True)
+          + ("  (target differential PERMUTED -- loss specificity control)"
+             if a.arm == "sham" else
+             "  (mask SHIFTED two residues -- mask specificity control)"
+             if a.arm == "maskshift" else ""), flush=True)
     print(f"[setup] arm={a.arm} pair={ra}/{rb} steps={a.steps} lr={a.lr} sigma={a.sigma} "
           f"seed={a.seed} device={dev}", flush=True)
 
@@ -314,7 +317,12 @@ def main() -> int:
     # Only meaningful once the conditioning layers are attached; until then it is vacuous
     # and says so, rather than printing a reassuring pass.
     if use_mask:
-        PM.attach_phospho_conditioning(model, z_dim=a.z_dim)
+        # The maskshift arm is the mask's own specificity control: the flag is moved two
+        # residues along the peptide, so the model receives a per-token input of the same
+        # shape pointing at the WRONG residue. Without it, a gain from `mask` cannot be told
+        # apart from a gain from handing the model any extra per-token feature at all.
+        mf = ((lambda f: PM.shifted_token_mask(f, 2)) if a.arm == "maskshift" else None)
+        PM.attach_phospho_conditioning(model, z_dim=a.z_dim, mask_fn=mf)
         n_new = sum(p.numel() for p in model.phospho_conditioning.parameters())
         print(f"[arm] attached PhosphoConditioning: {n_new} new parameters, all zero",
               flush=True)

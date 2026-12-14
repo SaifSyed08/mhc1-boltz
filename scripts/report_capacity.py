@@ -32,7 +32,8 @@ import math
 import os
 
 FACTORS = {"zeroshot": (False, False), "ft": (False, False), "mask": (True, False),
-           "diff": (False, True), "both": (True, True), "sham": (True, True)}
+           "diff": (False, True), "both": (True, True), "sham": (True, True),
+           "maskshift": (True, False)}
 
 
 def summarise(d, window):
@@ -75,7 +76,7 @@ def main() -> int:
     rows = [r for r in (summarise(d, a.window) for d in dirs) if r is not None]
     # Factorial order, not alphabetical: the table is read as a 2x2 and "both, diff, ft,
     # mask, sham, zeroshot" hides the structure it exists to show.
-    ORDER = ["zeroshot", "ft", "mask", "diff", "both", "sham"]
+    ORDER = ["zeroshot", "ft", "mask", "maskshift", "diff", "both", "sham"]
     rows.sort(key=lambda r: (ORDER.index(r["arm"]) if r["arm"] in ORDER else 99, r["name"]))
     if not rows:
         print("!! no arms found")
@@ -133,7 +134,9 @@ def main() -> int:
     pairs = [("mask", "ft", "the MASK alone"), ("diff", "ft", "the LOSS alone"),
              ("both", "mask", "the loss, given the mask"),
              ("both", "diff", "the mask, given the loss"),
-             ("both", "ft", "both together"), ("sham", "both", "specificity (should be WORSE)")]
+             ("both", "ft", "both together"),
+             ("maskshift", "mask", "MASK specificity (shifted should be WORSE)"),
+             ("sham", "both", "LOSS specificity (permuted should be WORSE)")]
     print("  %-26s %-11s %-11s %s" % ("contrast", "delta", "2*SE", "what it isolates"))
     for hi, lo, what in pairs:
         dv, se = delta(hi, lo), noise(hi, lo)
@@ -159,6 +162,11 @@ def main() -> int:
             print("  -> both factors help individually; check whether `both` exceeds their sum.")
     if db is not None and dm is not None and dd is not None:
         print(f"  additivity: both-ft = {f(db)} vs (mask-ft)+(diff-ft) = {f(dm + dd)}")
+    dms, rms_ = delta("maskshift", "mask"), real("mask", "maskshift")
+    if dms is not None and not rms_:
+        print("  !! SHIFTED MASK IS NO WORSE THAN THE REAL ONE: whatever the mask buys is not")
+        print("     specific to the modified residue -- it is the benefit of any extra")
+        print("     per-token input. Phospho-Tune's own control, and it fired.")
     ds, rs = delta("sham", "both"), real("both", "sham")
     if ds is not None and not rs:
         print("  !! SHAM IS NO WORSE THAN BOTH: the gain is not specific to the real target")

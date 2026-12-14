@@ -203,3 +203,53 @@ def attach_phospho_conditioning(model, s_dim=None, z_dim=None, mask_fn=None):
     model.phospho_conditioning = cond
     cond._hooks = (h1, h2)
     return cond
+
+
+def shifted_token_mask(feats, shift: int = 2):
+    """The mask moved along the peptide by `shift` tokens: Phospho-Tune's own control.
+
+    Phospho-Tune showed its mask was doing something SPECIFIC by moving it two residues and
+    watching the model modify the wrong serine. The same control applies here and is the
+    mask's counterpart to the permuted-target `sham` arm: without it, a gain from the mask
+    cannot be distinguished from a gain from handing the model ANY extra per-token input.
+
+    The shift is within the modified residue's own chain, so the flag still lands on the
+    peptide rather than on the receptor or on padding -- a mask shifted onto a different
+    chain would be a weaker control, because the model could tell it apart by chain alone.
+    """
+    m = token_phospho_mask(feats)
+    out = torch.zeros_like(m)
+    a2t = feats["atom_to_token"]
+    tok = a2t.argmax(dim=-1) if a2t.dim() == 3 else a2t
+    pad = feats["token_pad_mask"].bool() if "token_pad_mask" in feats else None
+    for b in range(m.shape[0]):
+        idx = (m[b] > 0).nonzero(as_tuple=True)[0]
+        if idx.numel() == 0:
+            continue
+        asym = feats["asym_id"][b]
+        for i in idx.tolist():
+            def ok(j):
+                if j < 0 or j >= m.shape[1]:
+                    return False
+                if int(asym[j]) != int(asym[i]):
+                    return False
+                if pad is not None and not bool(pad[b, j]):
+                    return False
+                return j != i
+            # Try +shift, then -shift, then progressively shorter shifts. Returning an EMPTY
+            # mask would make the whole control vacuous -- the arm would be identical to
+            # plain fine-tuning while still appearing to run -- so a chain too short to
+            # shift at all RAISES instead of quietly flagging nothing.
+            cand = [i + shift, i - shift]
+            for d in range(shift - 1, 0, -1):
+                cand += [i + d, i - d]
+            j = next((c for c in cand if ok(c)), None)
+            if j is None:
+                raise ValueError(
+                    f"shifted_token_mask: no valid position to shift the flag at token {i} "
+                    f"within its own chain (chain has too few tokens). An empty shifted mask "
+                    f"would make the maskshift arm identical to the no-mask arm, so this is "
+                    f"refused rather than returned."
+                )
+            out[b, j] = 1.0
+    return out

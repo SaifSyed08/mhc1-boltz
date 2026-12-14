@@ -155,6 +155,33 @@ def main():
           abs(float(mod2.w_s.weight.grad.sum()) - 8 * float(tm.sum())) < 1e-5,
           f"{float(mod2.w_s.weight.grad.sum())}")
 
+    print("\nSHIFTED MASK (the mask's own specificity control)")
+    fs, _ = make_feats([(0, 1, ALA), (0, 2, ALA), (0, 3, SEP), (0, 4, ALA), (0, 5, ALA)])
+    real_m = PM.token_phospho_mask(fs)
+    shifted = PM.shifted_token_mask(fs, 2)
+    check("X1 the real mask flags exactly the modified residue's token",
+          real_m.tolist() == [[0.0, 0.0, 1.0, 0.0, 0.0]], f"{real_m.tolist()}")
+    check("X2 the shifted mask flags a DIFFERENT token",
+          shifted.tolist() == [[0.0, 0.0, 0.0, 0.0, 1.0]], f"{shifted.tolist()}")
+    check("X3 it flags the same NUMBER of tokens (same shape of input, wrong location)",
+          float(shifted.sum()) == float(real_m.sum()))
+    check("X4 the two masks do not overlap", float((shifted * real_m).sum()) == 0.0)
+    # Near the chain end it must reflect back rather than fall off or cross into another chain.
+    fe, _ = make_feats([(0, 1, ALA), (0, 2, SEP), (1, 1, ALA), (1, 2, ALA)])
+    se = PM.shifted_token_mask(fe, 2)
+    check("X5 at a chain end it falls back to the nearest valid position in the same chain",
+          se.tolist() == [[1.0, 0.0, 0.0, 0.0]], f"{se.tolist()}")
+    check("X6 ... and never lands on another chain",
+          float(se[0, 2]) == 0.0 and float(se[0, 3]) == 0.0)
+    # A chain with the flag as its ONLY token cannot be shifted at all; returning an empty
+    # mask there would make the maskshift arm identical to the no-mask arm.
+    f1, _ = make_feats([(0, 1, SEP), (1, 1, ALA)])
+    check("X7 a chain too short to shift REFUSES rather than returning an empty mask",
+          _raises(lambda: PM.shifted_token_mask(f1, 2), ValueError))
+    check("X8 the real peptide length (9 residues) shifts cleanly",
+          float(PM.shifted_token_mask(
+              make_feats([(0, i + 1, SEP if i == 3 else ALA) for i in range(9)])[0], 2).sum()) == 1.0)
+
     print("\nMUTANTS -- each must be CAUGHT")
     orig = PM.PHOSPHATE_O
     try:
@@ -207,6 +234,14 @@ def main():
         return 1
     print("all properties hold, assert_inert has teeth, and every mutant was caught")
     return 0
+
+
+def _raises(fn, exc):
+    try:
+        fn()
+        return False
+    except exc:
+        return True
 
 
 def _ok(fn):

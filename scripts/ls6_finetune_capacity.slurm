@@ -21,7 +21,7 @@ STEPS="${CAP_STEPS:-200}"
 LR="${CAP_LR:-1e-5}"
 SIGMA="${CAP_SIGMA:-sampled}"
 SEED="${CAP_SEED:-20261214}"
-ARMS="${CAP_ARMS:-zeroshot ft mask diff both sham}"
+ARMS="${CAP_ARMS:-zeroshot ft mask diff both sham maskshift}"
 
 # WALLTIME AND MEMORY, both estimated rather than measured, so both are generous.
 # Each step runs TWO full forward passes and keeps BOTH graphs alive, because the paired
