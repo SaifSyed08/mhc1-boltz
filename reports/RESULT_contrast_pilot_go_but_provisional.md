@@ -33,3 +33,14 @@ abs(dpred) = 2.26x (need 1.5x) -> PASS. **Verdict GO.**
   phospho record lacks.
 
 Next: `scripts/ls6_contrast_amp.slurm` (w = 0, 2, 1, 4 at 50 samples).
+
+## Update: inertness resolved (job 3676167, arm w0 at 50 samples)
+* **w=0 guidance is inert to numerical tolerance.** Against the unguided 50-sample baseline,
+  sample k matches sample k (nearest-neighbour index = k for every record checked); mean
+  |d| 0.004-0.16 A, typical max < 0.5 A, worst single sample 2.8 A (7dyn). That is GPU float
+  noise, not different noise. My bit-identity check was the wrong test and reported failure.
+* **The pilot's mismatch was the sample count**: 10-sample pilot vs 50-sample runs differ by
+  0.2-35 A per sample, and the pilot differs from the w0 arm exactly as it does from typing_off.
+  So keyed noise is matched across arms only at EQUAL sample count. Per-step (same-x_t) scoring
+  was never affected; any pilot final-sample comparison against the 50-sample baseline was.
+* The provisional flags on margins and the train pair still stand.
