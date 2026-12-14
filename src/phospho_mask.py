@@ -152,3 +152,54 @@ class PhosphoConditioning(nn.Module):
                 f"max|dz| = {dz:.3e}. The model must start bit-identical to stock Boltz-1, "
                 f"so any step-0 difference is a bug and not a result."
             )
+
+
+def attach_phospho_conditioning(model, s_dim=None, z_dim=None, mask_fn=None):
+    """Inject the mask into a live Boltz1 without touching tokenisation. Returns the module.
+
+    WHERE IT HOOKS, AND WHY THERE. Boltz1.forward computes
+        s_inputs = self.input_embedder(feats)
+        z_init   = z_init_1(s_inputs)_i + z_init_2(s_inputs)_j + self.rel_pos(feats) + ...
+    so adding W_s(m) to `input_embedder`'s OUTPUT reaches the single representation and,
+    through z_init_1/z_init_2, the pair representation as well; adding the row/column terms
+    to `rel_pos`'s output reaches the pair representation directly. Together that is
+    Phospho-Tune's three layers, with no token added, removed or retyped.
+
+    WHY FORWARD HOOKS AND NOT ATTRIBUTE REPLACEMENT. Replacing `model.input_embedder` with a
+    plain function removes that submodule from the module tree, and its parameters silently
+    drop out of `model.parameters()` -- so the input embedder would stop being trained while
+    everything still ran. A forward hook leaves the tree intact.
+    """
+    if mask_fn is None:
+        mask_fn = token_phospho_mask
+    if s_dim is None:
+        s_dim = model.s_init.in_features
+    if z_dim is None:
+        z_dim = model.rel_pos.out_features if hasattr(model.rel_pos, "out_features") else None
+    if z_dim is None:
+        raise ValueError("attach_phospho_conditioning: could not infer z_dim; pass it")
+
+    cond = PhosphoConditioning(s_dim, z_dim)
+    dev = next(model.parameters()).device
+    cond.to(dev)
+
+    def s_hook(module, inputs, output):
+        feats = inputs[0]
+        m = mask_fn(feats).to(device=output.device, dtype=output.dtype)
+        return output + cond.w_s(m.unsqueeze(-1))
+
+    def z_hook(module, inputs, output):
+        feats = inputs[0]
+        m = mask_fn(feats).to(device=output.device, dtype=output.dtype).unsqueeze(-1)
+        out = output + cond.w_zi(m)[:, :, None, :] + cond.w_zj(m)[:, None, :, :]
+        if cond.pair_product:
+            out = out + cond.w_zij(m[:, :, None, :] * m[:, None, :, :])
+        return out
+
+    h1 = model.input_embedder.register_forward_hook(s_hook)
+    h2 = model.rel_pos.register_forward_hook(z_hook)
+    # Registering as a submodule puts its parameters into model.parameters(), so the
+    # optimiser trains them, and leaves the step-0 inertness gate able to find it.
+    model.phospho_conditioning = cond
+    cond._hooks = (h1, h2)
+    return cond

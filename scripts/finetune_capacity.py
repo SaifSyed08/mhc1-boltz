@@ -42,7 +42,22 @@ from keyed_noise import canonicalize_chain_ids  # noqa: E402
 
 ALLOWED_PAIRS = {("4nny", "4nnx"), ("3fqt", "3fqu")}
 FORBIDDEN = {"7ciq", "7cir", "7dyn", "7rzd", "7rzj", "7s8f", "7s8a", "7s7e", "7s7f"}
-ARMS = ("zeroshot", "ordinary", "diff", "both", "sham")
+
+# A 2x2 IN THE TWO FACTORS, so the mask and the paired loss are separable. An earlier
+# version varied only the loss -- `both` meant structure+L_diff, not mask+L_diff -- and
+# PhosphoConditioning was never attached to the model at all, so no arm varied the mask and
+# its contribution was not estimable from any contrast.
+#   factor A = phospho mask   (off / on)
+#   factor B = differential loss (off / on)
+ARM_SPEC = {
+    "zeroshot": (False, False),   # null: no steps at all, measures only
+    "ft":       (False, False),   # ordinary fine-tuning: the arm that can kill the idea
+    "mask":     (True,  False),   # isolates the MASK     (vs ft)
+    "diff":     (False, True),    # isolates the LOSS     (vs ft)
+    "both":     (True,  True),    # interaction           (vs mask and vs diff)
+    "sham":     (True,  True),    # specificity: permuted target differential
+}
+ARMS = tuple(ARM_SPEC)
 
 
 def die(msg: str) -> "NoReturn":
@@ -150,6 +165,8 @@ def main() -> int:
                          "the one the comparison arms used, or the five sampler parameters "
                          "diverge silently")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--z-dim", type=int, default=None,
+                    help="pair-representation width for the mask layers; inferred if omitted")
     ap.add_argument("--zeroshot-reps", type=int, default=20,
                     help="forward passes for the zeroshot (null) arm; no optimiser steps")
     ap.add_argument("--selftest", action="store_true",
@@ -291,6 +308,15 @@ def main() -> int:
     # ---- the step-0 inertness gate ------------------------------------------------
     # Only meaningful once the conditioning layers are attached; until then it is vacuous
     # and says so, rather than printing a reassuring pass.
+    use_mask, use_diff = ARM_SPEC[a.arm]
+    print(f"[arm] {a.arm}: phospho mask {'ON' if use_mask else 'off'}, "
+          f"differential loss {'ON' if use_diff else 'off'}", flush=True)
+    if use_mask:
+        PM.attach_phospho_conditioning(model, z_dim=a.z_dim)
+        n_new = sum(p.numel() for p in model.phospho_conditioning.parameters())
+        print(f"[arm] attached PhosphoConditioning: {n_new} new parameters, all zero",
+              flush=True)
+
     cond = getattr(model, "phospho_conditioning", None)
     if cond is None:
         print("[gate] no PhosphoConditioning attached to this checkpoint: the step-0 "
@@ -393,13 +419,7 @@ def main() -> int:
         l_struct_simple = ((d_np - xa) ** 2).mean() + ((d_p - xb) ** 2).mean()
         sg = coup.sigma
         l_diff = DL.differential_loss(d_p, d_np, xb, xa, sigma_p=sg, sigma_np=sg, weights=w)
-        if a.arm == "ordinary":
-            loss = l_struct
-        elif a.arm == "diff":
-            loss = l_diff
-        elif a.arm == "both":
-            loss = l_struct + l_diff
-        elif a.arm == "sham":
+        if a.arm == "sham":
             # SPECIFICITY CONTROL. The target differential is PERMUTED across peptide atoms:
             # same set of displacement vectors, same magnitudes, assigned to the wrong atoms.
             # If `diff` and `sham` improve the ratio equally, the gain is from spending
@@ -417,8 +437,13 @@ def main() -> int:
                 a.seed + step), device="cpu").to(dev)
             xb_sham = xb.clone()
             xb_sham[pep_t] = xa[pep_t] + (xb[pep_t] - xa[pep_t])[perm]
-            loss = DL.differential_loss(d_p, d_np, xb_sham, xa, sigma_p=sg,
-                                        sigma_np=sg, weights=w)
+            loss = l_struct + DL.differential_loss(d_p, d_np, xb_sham, xa, sigma_p=sg,
+                                                   sigma_np=sg, weights=w)
+        elif use_diff:
+            # structure loss is ALWAYS present: a differential-only objective is free to
+            # wreck both structures as long as their difference is right, and a run that
+            # does that answers a question nobody asked.
+            loss = l_struct + l_diff
         else:
             loss = l_struct
 
