@@ -273,3 +273,35 @@ answerable before any of section 7's data work begins.
    analytically, plus the shared-atom and groove-frame alignment it depends on.
 3. **The capacity test above.** One short job.
 4. Only if it passes: section 7's data work, leave-protein-out splits, generalisation.
+
+## D. Addendum 2026-12-14: two traps in Boltz's own training path
+
+Read from `boltz-src/src/boltz/model/modules/diffusion.py:1048` (`AtomDiffusion.forward`) and
+`model.py:527` (`training_step`) before writing anything against them.
+
+**Trap 1: `AtomDiffusion.forward` samples its own sigma and its own noise.**
+`sigmas = self.noise_distribution(...)` then `noise = torch.randn_like(atom_coords)`. A paired
+step that just calls `forward` twice gets two different noise levels and two unrelated noise
+draws, so the difference of the two predictions would be dominated by that, not by the
+conditioning. `L_diff` REFUSES unequal sigmas, which catches half of it; the other half
+(same sigma, different noise) is silent. **The paired step therefore calls
+`preconditioned_network_forward` directly** with coordinates this project noised itself, and
+reuses `src/keyed_noise.py` so the SHARED atoms receive bit-identical noise keyed on atom
+identity while the four phosphate atoms, which exist in only one member, get their own.
+This is the same discipline the guidance work needed, and the machinery already exists and is
+tested.
+
+**Trap 2: `center_random_augmentation` rotates and translates the true coordinates before
+noising.** Called once per `forward`, with its own randomness. Two members would be augmented
+into two different frames, and their coordinate difference would be a random rigid motion plus
+the conditioning effect -- with the random part far larger. Nothing in the loss can detect
+this, because a rigid difference looks exactly like a large conformational one. **The paired
+step must apply ONE augmentation to both members, or none.** `L_diff`'s frame arguments align
+the two TRUTHS on shared receptor atoms, which absorbs a rigid difference between crystals;
+they do not absorb a rigid difference between two augmentations of the same prediction, and
+they are not meant to.
+
+Both traps share a shape: a function that silently supplies its own randomness is safe when
+called once and wrong when called twice on things meant to be compared. The guidance work hit
+the same shape with per-sample noise; this is its second instance, so it belongs in the run
+hygiene ledger rather than only here.
