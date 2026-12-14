@@ -97,6 +97,15 @@ tot=$(grep -c "^\[bondproj\] mode=$REP_MODE" logs/replic.${SLURM_JOB_ID:-x}.out 
 nseeds=$(echo $REP_SEEDS | wc -w)
 need=$(( nseeds * 2 * 5 ))
 [ "$tot" -ge "$need" ] || { echo "!! only $tot [bondproj] mode=$REP_MODE banners, expected >= $need"; rc=1; }
+# Blocker 12 (audit 2026-12-14): the count above is of CONFIGURATION banners, printed
+# before any step runs -- a sigma window that never opened, or an empty bond set, passed
+# it. Assert EXECUTION too: the patch prints "projected %d steps" at the end of each
+# record, so require at least one such line and refuse any that projected zero steps.
+ran=$(grep -c "projected [1-9][0-9]* steps" logs/replic.${SLURM_JOB_ID:-x}.out 2>/dev/null || true)
+zero=$(grep -c "projected 0 steps" logs/replic.${SLURM_JOB_ID:-x}.out 2>/dev/null || true)
+[ "${ran:-0}" -ge 1 ] || { echo "!! no record reports 'projected N steps' with N>0: the projection was configured but never ran"; rc=1; }
+[ "${zero:-0}" -eq 0 ] || { echo "!! $zero record(s) report 'projected 0 steps'"; rc=1; }
+
 nx=$(grep -c "remove_rigid=True\|carry=True" logs/replic.${SLURM_JOB_ID:-x}.out 2>/dev/null || true)
 [ "$nx" -eq 0 ] || { echo "!! $nx arms ran with rigid/carry extras; none should"; rc=1; }
 

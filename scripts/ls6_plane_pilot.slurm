@@ -103,6 +103,15 @@ for spec in $ARMS; do
 done
 tot=$(grep -c "^\[bondproj\] mode=" logs/ppilot.${SLURM_JOB_ID:-x}.out 2>/dev/null || true)
 [ "$tot" -ge 25 ] || { echo "!! only $tot [bondproj] banners for 5 projected arms x 5 records: projection did not run everywhere"; rc=1; }
+# Blocker 12 (audit 2026-12-14): the count above is of CONFIGURATION banners, printed
+# before any step runs -- a sigma window that never opened, or an empty bond set, passed
+# it. Assert EXECUTION too: the patch prints "projected %d steps" at the end of each
+# record, so require at least one such line and refuse any that projected zero steps.
+ran=$(grep -c "projected [1-9][0-9]* steps" logs/ppilot.${SLURM_JOB_ID:-x}.out 2>/dev/null || true)
+zero=$(grep -c "projected 0 steps" logs/ppilot.${SLURM_JOB_ID:-x}.out 2>/dev/null || true)
+[ "${ran:-0}" -ge 1 ] || { echo "!! no record reports 'projected N steps' with N>0: the projection was configured but never ran"; rc=1; }
+[ "${zero:-0}" -eq 0 ] || { echo "!! $zero record(s) report 'projected 0 steps'"; rc=1; }
+
 nr=$(grep -c "^\[contrast\] extras: remove_rigid=True" logs/ppilot.${SLURM_JOB_ID:-x}.out 2>/dev/null || true)
 [ "$nr" -ge 5 ] || { echo "!! only $nr remove_rigid banners (need 5)"; rc=1; }
 nx=$(grep -c "carry=True" logs/ppilot.${SLURM_JOB_ID:-x}.out 2>/dev/null || true)

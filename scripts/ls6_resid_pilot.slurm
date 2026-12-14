@@ -122,6 +122,15 @@ tot=$(grep -c "^\[bondproj\] mode=" logs/rpilot.${SLURM_JOB_ID:-x}.out 2>/dev/nu
 nx=$(grep -c "remove_rigid=True\|carry=True" logs/rpilot.${SLURM_JOB_ID:-x}.out 2>/dev/null || true)
 [ "$nx" -eq 0 ] || { echo "!! $nx arms ran with rigid/carry extras; no arm here should"; rc=1; }
 grep -q "mode=resid" logs/rpilot.${SLURM_JOB_ID:-x}.out || { echo "!! no [bondproj] mode=resid banner: the new mode never ran"; rc=1; }
+# Blocker 12 (audit 2026-12-14): the count above is of CONFIGURATION banners, printed
+# before any step runs -- a sigma window that never opened, or an empty bond set, passed
+# it. Assert EXECUTION too: the patch prints "projected %d steps" at the end of each
+# record, so require at least one such line and refuse any that projected zero steps.
+ran=$(grep -c "projected [1-9][0-9]* steps" logs/rpilot.${SLURM_JOB_ID:-x}.out 2>/dev/null || true)
+zero=$(grep -c "projected 0 steps" logs/rpilot.${SLURM_JOB_ID:-x}.out 2>/dev/null || true)
+[ "${ran:-0}" -ge 1 ] || { echo "!! no record reports 'projected N steps' with N>0: the projection was configured but never ran"; rc=1; }
+[ "${zero:-0}" -eq 0 ] || { echo "!! $zero record(s) report 'projected 0 steps'"; rc=1; }
+
 
 echo; echo "######## SCORING. References are the UNPROJECTED 50-sample arms on the same records."
 for arm in ref5_w0 ref5_w2 ref5_w4 bp_p2pl bp_r0 bp_r2 bp_r4; do

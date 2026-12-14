@@ -210,6 +210,7 @@ def sign_p(n_pos: int, n: int) -> float:
 
 class PairResult:
     __slots__ = ("a", "b", "regime", "d_xtal_lit", "ok", "why", "rms_xtal", "n_pos_ca",
+                 "short", "why_short",
                  "n_samp", "proj", "rms_dpred", "decoupled", "within", "per_res",
                  "fit_a", "fit_b", "kept")
 
@@ -229,6 +230,7 @@ def score_pair(arm: str, a: str, b: str, arm_a=None, arm_b=None,
     res.a, res.b = a, b
     res.regime, res.d_xtal_lit = REGIME.get((a, b), ("unknown", float("nan")))
     res.ok, res.why = False, ""
+    res.short, res.why_short = False, ""
 
     try:
         ra, rb = Rec(a, arm_a or arm), Rec(b, arm_b or arm)
@@ -283,8 +285,18 @@ def score_pair(arm: str, a: str, b: str, arm_a=None, arm_b=None,
     sq = math.sqrt(len(shared_p))
 
     # ---- predictions into the same frame ------------------------------------
-    n = min(len(ra.pred), len(rb.pred))
+    # Blocker 8 (audit 2026-12-14): this was a silent min() with no check that the two
+    # members have equal sample counts. A partner arm that produced 20 of 50 samples
+    # yielded a 20-sample paired statistic printed as "20/20" in `kept`, with an SE that
+    # looks tighter than it is. score_phosbench.py refuses to pool across unequal counts;
+    # this scorer did not even notice. Now it says so, loudly, in the row itself.
+    na, nb = len(ra.pred), len(rb.pred)
+    n = min(na, nb)
     res.n_samp = n
+    res.short = (na != nb)
+    if res.short:
+        res.why_short = f"UNEQUAL SAMPLES {a}={na} {b}={nb}, paired over {n}"
+
     if n < 2:
         res.why = f"only {n} samples"
         return res
@@ -439,6 +451,7 @@ def report(arm: str, results: list[PairResult]) -> None:
         # the mean, is what coupling buys.
         dsd = float(r.decoupled.std(ddof=1)) if len(r.decoupled) > 1 else float("nan")
         varred = dsd / sd if sd and np.isfinite(sd) and sd > 1e-9 else float("nan")
+        warn = f"  !! {r.why_short}" if getattr(r, "short", False) else ""
         return (f"{r.a}/{r.b:<7} {r.regime:<11} {r.rms_xtal:>8.3f} {r.n_pos_ca:>4} "
                 f"{m:>10.3f} {se:>6.3f} {npos:>3}/{n:<2} "
                 f"{sign_p(npos, n):>8.4f} {m / r.rms_xtal:>10.3f} "
@@ -447,7 +460,7 @@ def report(arm: str, results: list[PairResult]) -> None:
                 f"{len(r.kept)}/{r.n_samp:<3} "
                 f"{seen_in_training(r.a, r.b):>6} "
                 f"{float(r.proj.max()) / r.rms_xtal:>7.3f} "
-                f"{float(r.proj.min()) / r.rms_xtal:>7.3f}")
+                f"{float(r.proj.min()) / r.rms_xtal:>7.3f}" + warn)
 
     hot = [r for r in results if r.ok and r.regime in ("responsive", "marginal")]
     cold = [r for r in results if r.ok and r.regime in ("control", "borderline")]

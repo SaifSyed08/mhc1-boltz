@@ -80,6 +80,15 @@ done
 nseeds=$(echo $SEEDS | wc -w)
 tot=$(grep -c "^\[bondproj\] mode=resid" logs/sweep.${SLURM_JOB_ID:-x}.out 2>/dev/null || true)
 [ "$tot" -ge $(( nseeds * 2 * 2 )) ] || { echo "!! only $tot resid banners for $nseeds seeds x 2 arms x 2 records"; rc=1; }
+# Blocker 12 (audit 2026-12-14): the count above is of CONFIGURATION banners, printed
+# before any step runs -- a sigma window that never opened, or an empty bond set, passed
+# it. Assert EXECUTION too: the patch prints "projected %d steps" at the end of each
+# record, so require at least one such line and refuse any that projected zero steps.
+ran=$(grep -c "projected [1-9][0-9]* steps" logs/sweep.${SLURM_JOB_ID:-x}.out 2>/dev/null || true)
+zero=$(grep -c "projected 0 steps" logs/sweep.${SLURM_JOB_ID:-x}.out 2>/dev/null || true)
+[ "${ran:-0}" -ge 1 ] || { echo "!! no record reports 'projected N steps' with N>0: the projection was configured but never ran"; rc=1; }
+[ "${zero:-0}" -eq 0 ] || { echo "!! $zero record(s) report 'projected 0 steps'"; rc=1; }
+
 
 echo; echo "######## SCORING, EACH SEED ON ITS OWN. Specificity is NOT computable here (no controls)."
 for arm in $ARMS; do
