@@ -1,3 +1,9 @@
+> **SUSPENDED 2026-12-14, before running.** The oracle interpolation shows the guidance step is
+> orthogonal to the correction 7ciq/7cir needs (cos 0.005 to -0.169 on the ensemble mean), so no
+> scalar schedule -- taper included -- can recover more than ~3% of its error. Tuning a schedule
+> would be fitting a parameter against a defect it cannot reach.
+> See RESULT_oracle_interpolation_and_rigid_split.md.
+
 # Pre-registration: tapering guidance off at low sigma
 
 Written 2026-12-14, BEFORE the two-seed replication (job 3678154) reported and before any taper
