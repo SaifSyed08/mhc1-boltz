@@ -138,8 +138,11 @@ def main() -> int:
     ap.add_argument("--steps", type=int, default=200)
     ap.add_argument("--lr", type=float, default=1e-5)
     ap.add_argument("--seed", type=int, default=20261214)
-    ap.add_argument("--sigma", type=float, default=1.0,
-                    help="fixed noise level for the paired step; both members share it")
+    ap.add_argument("--sigma", default="sampled",
+                    help="'sampled' (default) draws a noise level per step from the model's "
+                         "own noise_distribution, as upstream training does; a float pins it "
+                         "to one level, which is a DIAGNOSTIC and not a valid training "
+                         "configuration -- see the note in the step loop")
     ap.add_argument("--feats", default=os.environ.get("WORK", "") + "/ct_feats")
     ap.add_argument("--ckpt", default="data/assets/boltz1_conf.ckpt")
     ap.add_argument("--out", required=True)
@@ -268,6 +271,29 @@ def main() -> int:
         print("[gate] step-0 inertness: PASS (the module is a no-op at initialisation)",
               flush=True)
 
+    # NOISE LEVEL PER STEP. Upstream training draws sigma from a log-normal spanning the
+    # whole sampling range; pinning it to one level would teach the model to denoise at that
+    # level and leave the rest of the trajectory untrained -- and the proxy ratio, measured
+    # at the SAME pinned level, would look excellent while the sampled ensemble was ruined.
+    # That is the shape of error this project has caught repeatedly, so the default samples.
+    if str(a.sigma) == "sampled":
+        def step_sigma(step):
+            torch.manual_seed(a.seed * 7919 + step)
+            return float(model.structure_module.noise_distribution(1)[0])
+        print("[setup] sigma: SAMPLED per step from the model's own noise_distribution "
+              "(both members of a step share the draw)", flush=True)
+        probe = [step_sigma(i) for i in range(200)]
+        print(f"[setup]   over 200 steps that spans {min(probe):.3f} to {max(probe):.1f}, "
+              f"median {sorted(probe)[100]:.3f}", flush=True)
+    else:
+        pinned = float(a.sigma)
+        def step_sigma(step):
+            return pinned
+        print(f"[setup] sigma: PINNED at {pinned}. This is a DIAGNOSTIC configuration: it "
+              f"trains one noise level and leaves the rest of the sampling trajectory "
+              f"untrained, and the proxy ratio is measured at this same level, so a good "
+              f"proxy here does NOT imply a good sampled ensemble.", flush=True)
+
     opt = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=a.lr)
     keys_a = {k: i for i, k in enumerate(common)}
 
@@ -286,7 +312,7 @@ def main() -> int:
         # A fresh coupling per step, so each step is a different noise draw. The two MEMBERS
         # still share that draw; it is across steps that it must vary, or 20 zeroshot reps
         # would be 20 identical copies and the "spread" would be zero by construction.
-        coup = PT.Coupling(sigma=a.sigma)
+        coup = PT.Coupling(sigma=step_sigma(step))
         coup.noise_by_key = {}
         torch.manual_seed(a.seed * 1000003 + step)
         # one augmentation for BOTH members (trap 2), or none at all
@@ -309,8 +335,8 @@ def main() -> int:
         w = torch.tensor(pep.astype(np.float64), device=dev)
 
         l_struct = ((d_np - xa) ** 2).mean() + ((d_p - xb) ** 2).mean()
-        l_diff = DL.differential_loss(d_p, d_np, xb, xa, sigma_p=a.sigma, sigma_np=a.sigma,
-                                     weights=w)
+        sg = coup.sigma
+        l_diff = DL.differential_loss(d_p, d_np, xb, xa, sigma_p=sg, sigma_np=sg, weights=w)
         if a.arm == "ordinary":
             loss = l_struct
         elif a.arm == "diff":
@@ -335,8 +361,8 @@ def main() -> int:
                 a.seed + step), device="cpu").to(dev)
             xb_sham = xb.clone()
             xb_sham[pep_t] = xa[pep_t] + (xb[pep_t] - xa[pep_t])[perm]
-            loss = DL.differential_loss(d_p, d_np, xb_sham, xa, sigma_p=a.sigma,
-                                        sigma_np=a.sigma, weights=w)
+            loss = DL.differential_loss(d_p, d_np, xb_sham, xa, sigma_p=sg,
+                                        sigma_np=sg, weights=w)
         else:
             loss = l_struct
 
@@ -349,25 +375,27 @@ def main() -> int:
             gn = torch.tensor(float("nan"))
 
         _, _, ratio, cos = DL.differential_ratio(d_p[pep], d_np[pep], xb[pep], xa[pep])
-        row = dict(step=step, loss=float(loss), l_struct=float(l_struct),
+        row = dict(step=step, sigma=round(coup.sigma, 4), loss=float(loss),
+                   l_struct=float(l_struct),
                    l_diff=float(l_diff), ratio=float(ratio), cos=float(cos),
                    grad_norm=float(gn), secs=round(time.time() - t0, 1))
         log.append(row)
         if step % 10 == 0 or step == n_steps - 1 or a.selftest:
-            print(f"[step {step:4d}] loss={row['loss']:.4f} struct={row['l_struct']:.4f} "
+            print(f"[step {step:4d}] sig={row['sigma']:.3f} loss={row['loss']:.4f} "
+                  f"struct={row['l_struct']:.4f} "
                   f"diff={row['l_diff']:.4f} ratio={row['ratio']:.3f} cos={row['cos']:+.3f} "
                   f"|g|={row['grad_norm']:.2f} {row['secs']}s", flush=True)
 
     with open(os.path.join(a.out, "trainlog.json"), "w") as fh:
         json.dump(dict(arm=a.arm, pair=[ra, rb], steps=n_steps, lr=a.lr, sigma=a.sigma,
-                       seed=a.seed, log=log), fh, indent=1)
+                       seed=a.seed, sigma_mode=str(a.sigma), log=log), fh, indent=1)
 
     if a.selftest:
         print("[selftest] one step completed; gates ran; nothing saved. "
               "The ratio above is a NOISY proxy computed from a single denoised step at "
-              "sigma=%.2f, NOT the sampled-ensemble ratio the plan reports as the primary "
-              "endpoint. Full evaluation goes through the normal sampling pipeline."
-              % a.sigma, flush=True)
+              "that step's noise level, NOT the sampled-ensemble ratio the plan reports "
+              "as the primary endpoint. Full evaluation goes through the normal sampling "
+              "pipeline.", flush=True)
         return 0
     if n_steps:
         torch.save({"state_dict": model.state_dict(), "arm": a.arm, "pair": [ra, rb]},

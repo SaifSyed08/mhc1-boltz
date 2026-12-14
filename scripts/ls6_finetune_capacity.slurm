@@ -19,7 +19,7 @@ rc=0
 PAIR="${CAP_PAIR:-4nny,4nnx}"
 STEPS="${CAP_STEPS:-200}"
 LR="${CAP_LR:-1e-5}"
-SIGMA="${CAP_SIGMA:-1.0}"
+SIGMA="${CAP_SIGMA:-sampled}"
 SEED="${CAP_SEED:-20261214}"
 ARMS="${CAP_ARMS:-zeroshot ordinary diff both sham}"
 
