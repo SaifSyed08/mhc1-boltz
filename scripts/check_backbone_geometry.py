@@ -81,7 +81,41 @@ def flags(st):
     return out
 
 
+def read_truth(rid, arm_dir):
+    """The CRYSTAL structure of a record, in the same shape read_dump gives for a sample, using
+    the same atom set (atoms present in the dump). The calibration: a check that flags the
+    crystals cannot be read as a statement about predictions."""
+    from score_phosbench import Rec
+
+    r = Rec(rid, arm_dir)
+    ok, msg = r.order_ok()
+    if not ok:
+        raise ValueError(f"{rid}: atom order unverified ({msg})")
+    st = {}
+    for ci, c in enumerate(r.ch):
+        if not r.mask[ci] or int(c["mol_type"]) != 0:
+            continue
+        key = str(ci)
+        r0, rn = int(c["res_idx"]), int(c["res_num"])
+        for pos in range(rn):
+            res = r.res[r0 + pos]
+            a0, an = int(res["atom_idx"]), int(res["atom_num"])
+            entry = {"name": r.rn[r0 + pos]}
+            for j in range(a0, a0 + an):
+                if int(r.remap[j]) >= 0 and np.isfinite(r.src_xyz[j]).all():
+                    entry[r.an[j]] = np.asarray(r.src_xyz[j], dtype=np.float64)
+            st.setdefault(key, {})[pos + 1] = entry
+    return st
+
+
 def main():
+    if sys.argv[1] == "--truth":
+        ids, arm = sys.argv[2].split(","), sys.argv[3]
+        print("CALIBRATION: the same flags on the CRYSTAL structures (should be ~0 if the thresholds are sane)")
+        for rid in ids:
+            f = flags(read_truth(rid, arm))
+            print(f"  {rid}: omega {f['omega']}  angle {f['angle']}  caca {f['caca']}  clash {f['clash']}")
+        return
     ids = sys.argv[1].split(",")
     print(f"{'arm':<12}{'samples':>8}{'omega<150':>11}{'angles':>8}{'CA-CA':>8}{'clash':>8}{'any':>7}")
     for arm in sys.argv[2:]:
