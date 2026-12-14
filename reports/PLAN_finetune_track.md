@@ -305,3 +305,57 @@ Both traps share a shape: a function that silently supplies its own randomness i
 called once and wrong when called twice on things meant to be compared. The guidance work hit
 the same shape with per-sample noise; this is its second instance, so it belongs in the run
 hygiene ledger rather than only here.
+
+---
+
+# Addendum 2026-12-14 (second): endpoints reordered, and the mask made a real factor
+
+Two changes on Saif's instruction, both of which alter the pre-registration above. Recorded
+here rather than edited in silently.
+
+## 1. The primary endpoint is NOT the differential ratio
+| | endpoint |
+|---|---|
+| **PRIMARY** | **full-vector displacement error** of the predicted state change against the crystal state change, judged against the **zero-motion baseline**; and **per-state peptide RMSD** to each crystal |
+| **SECONDARY** | the differential ratio \|D_A-D_B\|/\|xa-xb\| and its cosine |
+
+Section A of the first addendum made the ratio primary. That was wrong for the same reason
+the guidance track failed: **the ratio is a one-axis summary, and a large ratio pointing the
+wrong way is worse than no motion at all.** Contrast guidance scored 8-18% "recovery" on
+7ciq/7cir while its full-vector error was 2.29-2.63 A against a zero-motion baseline of
+1.843 A -- worse than predicting the peptide does not move
+(`RESULT_displacement_vector_error.md`). A fine-tune optimising `L_diff` could reproduce
+that exact failure, inflating the differential in a direction that is still wrong, and the
+ratio would applaud. The displacement error cannot be satisfied that way, and per-state RMSD
+catches the other cheat: getting the DIFFERENCE right by making both structures worse.
+
+Every trainer row now prints `disp_err`, the `zero_motion` baseline and whether it beats it,
+plus `rmsd_A` and `rmsd_B`, before the ratio. **Beating zero-motion is the minimum bar**, not
+a good result.
+
+## 2. The mask is now a factor; it previously was not
+`PhosphoConditioning` existed and was tested, but **was never attached to the model**, and
+the arms varied only the loss -- `both` meant structure+`L_diff`, not mask+`L_diff`. The
+mask's contribution was therefore not estimable from any contrast in the design. Fixed: it
+is attached through forward hooks on `input_embedder` and `rel_pos` (replacing the attribute
+would drop those submodules' parameters out of `model.parameters()` while everything still
+ran), and the arms are a genuine 2x2.
+
+| arm | mask | L_diff | what it is for |
+|---|---|---|---|
+| `zeroshot` | - | - | the null, measured without any optimiser step |
+| `ft` | - | - | ordinary fine-tuning: **the arm that can kill the idea** |
+| `mask` | **y** | - | the mask alone |
+| `diff` | - | **y** | the loss alone |
+| `both` | **y** | **y** | the interaction |
+| `sham` | y | permuted | specificity |
+
+Six contrasts follow: `mask-ft` (mask alone), `diff-ft` (loss alone), `both-mask` (loss given
+mask), `both-diff` (mask given loss), `both-ft` (together, which need not equal the sum),
+`sham-both` (specificity). Each is reported beside **2x SE of its own difference**, because
+a contrast of -0.010 A is not an effect merely for being negative.
+
+## 3. Structure loss is in every trained arm
+A differential-only objective is free to wreck both structures provided their difference is
+right. `L_diff` is therefore always added to Boltz's own structure loss, never used alone,
+and per-state RMSD is a primary endpoint so that trade is visible if it happens.
