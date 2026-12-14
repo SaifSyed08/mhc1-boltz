@@ -351,14 +351,14 @@ def build_residue_pairs(ref_pos, space_uid, asym_id, residue_index, real, max_re
 def drop_pairs_in_units(ii, jj, lo, hi, is13, units, context=""):
     """Remove residue pairs whose BOTH atoms sit in one peptide unit.
 
-    WHY THIS IS NECESSARY, not cosmetic. The rigid plane places CA(i), C(i), O(i), N(i+1), CA(i+1)
-    on an ideal template (Engh & Huber), which fixes N-CA, CA-C, C-O and the 1-3 CA...O. The
-    residue bands would hold those same distances at the REFERENCE CONFORMER's values instead. When
-    the two targets differ the stages fight: each undoes part of the other's work and the loop
-    converges slowly or not at all (measured on a toy chain: worst band violation still 0.32 A
-    after 4 rounds, 0.19 A after 20). Giving every distance exactly one owner removes the conflict,
-    and the plane is the stricter owner because it also fixes planarity and omega, which no
-    pairwise band can express.
+    WHY. The rigid plane places CA(i), C(i), O(i), N(i+1), CA(i+1) on an ideal template (Engh &
+    Huber), which fixes N-CA, CA-C, C-O and the 1-3 CA...O. The residue bands would hold those same
+    distances at the REFERENCE CONFORMER's values instead. MEASURED consequence when the two
+    targets differ (toy chain, reference backbone stretched 10%): both stages still settle, but
+    without this split the peptide bond ends at 1.312 A -- a compromise between the two targets --
+    instead of the plane's 1.329 (tests/test_residue_projection.py T7/T8). Giving every distance
+    exactly one owner removes the tug-of-war, and the plane is the right owner because it also
+    fixes planarity and omega, which no pairwise band can express.
     """
     if units is None or len(units) == 0:
         return ii, jj, lo, hi, is13

@@ -341,6 +341,27 @@ def feats_path():
             set(lens) == {"resid", "cn"} and lens["resid"].shape[-1] == bonds["resid"][0].size)
         out["T6 violations() still reads the cn class through the same bonds dict"] = int(
             bp.violations(y, bonds).max()) == 0
+
+        # A reference conformer whose BACKBONE disagrees with the rigid plane's template is the
+        # case the ownership split exists for: the plane wants N-CA at 1.458 and the conformer
+        # says 1.60. Whoever owns the distance, the loop must still settle.
+        ref2 = ref.copy()
+        for u in np.unique(uid[real]):
+            g = np.flatnonzero(real & (uid == u))
+            nm = {str(names[a]): a for a in g}
+            for a, b_, scale in (("N", "CA", 1.10), ("CA", "C", 1.10)):
+                v = ref2[nm[b_]] - ref2[nm[a]]
+                ref2[nm[b_]] = ref2[nm[a]] + v * scale
+        feats2 = dict(feats, ref_pos=torch.tensor(ref2, dtype=torch.float32)[None])
+        bonds2 = bp.bonds_from_feats(feats2, cfg["classes"], context="feats2")
+        z1, _ = bp.project(x, bonds2, cfg["classes"], cfg["iters"])
+        z2, zst = bp.project(z1, bonds2, cfg["classes"], cfg["iters"])
+        zi, zj = bonds2["cn"]
+        zl = (z1[:, zj] - z1[:, zi]).norm(dim=-1)
+        out["T7 a reference backbone disagreeing with the plane template still settles"] = bool(
+            zst["max_disp"] < 0.02 and float(zl.min()) >= 1.29 and float(zl.max()) <= 1.37)
+        out["T8 ... and C-N lands on the plane's own target, not a compromise with the bands"] = bool(
+            abs(float(zl.min()) - 1.329) < 0.005 and abs(float(zl.max()) - 1.329) < 0.005)
     finally:
         for k, v in keep.items():
             os.environ.pop(k, None)
@@ -506,7 +527,7 @@ def main():
     # combined path converge; without it the two stages fight. Only the feats path can see that.
     real_drop = bp.drop_pairs_in_units
     try:
-        bp.drop_pairs_in_units = staticmethod(lambda ii, jj, lo, hi, t, units, context="": (ii, jj, lo, hi, t))
+        bp.drop_pairs_in_units = lambda ii, jj, lo, hi, t, units, context="": (ii, jj, lo, hi, t)
         res = feats_path()
         caught = [k.split()[0] for k, ok in res.items() if not ok]
     except Exception as e:
