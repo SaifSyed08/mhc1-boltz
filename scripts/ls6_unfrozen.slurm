@@ -121,6 +121,19 @@ elif [ -f patches/boltz-src-with-atomtyping.expected.diff ] && \
     # off, so a typo cannot silently produce a baseline arm wearing a
     # treatment's name.
     _declared="training-path + parent_typing + basin-init + drop-leaving + keyed-noise + atom-typing"
+elif [ -f patches/boltz-src-with-contrast.expected.diff ] && \
+     [ "$_bsrc" = "$(grep -v '^index ' patches/boltz-src-with-contrast.expected.diff || true)" ]; then
+    # SEVENTH DECLARED STATE: keyed noise + atom-typing + CONTRAST GUIDANCE.
+    # patches/contrast_guidance_patch.py, armed by BOLTZ_CONTRAST_PAIRS (unset = off).
+    #
+    # Evaluates a phospho record's PARTNER denoiser on the SAME noisy coordinates as
+    # the record's own trajectory and adds w * (D_B - D_A) on the shared atoms, so
+    # the difference is the conditioning effect and not two diverging chains.
+    # Inert when BOLTZ_CONTRAST_PAIRS is unset, so declaring it changes no other
+    # job. REQUIRES BOLTZ_KEYED_NOISE=1 and refuses without it; refuses fk_steering.
+    # BOLTZ_CONTRAST_PAIRS without BOLTZ_CONTRAST_W raises rather than defaulting
+    # the strength, because an unstated w would make an arm's name a lie.
+    _declared="training-path + parent_typing + basin-init + drop-leaving + keyed-noise + atom-typing + contrast"
 fi
 if [ -z "$_declared" ]; then
     echo "!! boltz-src matches no declared patch state. Sync with:"
