@@ -620,8 +620,14 @@ def main() -> int:
             # --diff-scale from a measurement rather than by solving |g_total| algebraically,
             # which fails because g_struct and g_diff are vectors and their norms do not add.
             if a.diff_scale != 1.0 and step % 10 == 0:
+                # l_diff is the TRUE-target differential, computed at line 575 for every arm.
+                # On the `sham` arm the loss actually uses the PERMUTED target, so this value
+                # is a reference reading and NOT the term being optimised -- reading it as
+                # such would make a scaled sham look like a tiny-gradient arm. The optimised
+                # magnitude is `loss - l_struct`, which is printed on the [step] line.
                 print(f"[scale] step {step:4d} diff_scale={a.diff_scale:g} "
-                      f"l_struct={float(l_struct):.4f} l_diff_raw={float(l_diff):.4f}",
+                      f"l_struct={float(l_struct):.4f} l_diff_TRUEtarget={float(l_diff):.4f} "
+                      f"(arm={a.arm}; optimised term = loss - l_struct)",
                       flush=True)
             cg = None
             if cond_params:
