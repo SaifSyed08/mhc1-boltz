@@ -76,3 +76,28 @@ Job 3678731 was submitted before the audit fix to the scoring sections (blocker 
 (4 seeds x {w0, w2}), each with a full contrast table, and the 4 partner arms are reference
 arms that are not scored. Arm labels were read from the `================ <arm> UNGATED`
 headers that precede each table, not inferred from ordering.
+
+## Addendum: guidance also breaks backbone bonds, and that was hidden inside a bad denominator
+`check_residue_bonds.py` counted "no modified residue" as a bond failure. On the 7ciq/7cir
+pair that made the chemistry read **"fail any 61%"**, of which 50 points were simply 7ciq --
+the UNMODIFIED member -- correctly reporting it has no phosphosite to measure. The tool now
+reports bond failures and missing-phosphosite separately. With the denominator fixed:
+
+| arm | N-CA bond failure, 7cir (phosphorylated member) |
+|---|---|
+| bp_r0 (unguided) | **8%** of 50 samples |
+| bp_r2 (w=2) | **22%** of 50 samples |
+
+Guidance nearly triples the rate at which the peptide's N-CA backbone bond falls outside its
+allowed band. On n=50 each the standard errors are about 4 and 6 points, so the 14-point
+difference is roughly 2 SE: **suggestive, one record, one arm pair, not a measured effect over
+seeds.** It is reported because the direction agrees with the primary endpoint's decomposition
+-- guidance adds ~1.7 A of error orthogonal to the experimental displacement, and bending
+backbone bonds is one of the ways a model can move atoms in a direction the data does not ask
+for.
+
+The honest reading is: the chemistry evidence does not independently condemn guidance, but it
+does not rescue it either, and the number that previously looked like a catastrophe (61%) and
+the number that looks like a clean pass (8%) were the same measurement with different
+denominators. To make this a result rather than an observation it would need the full seed set
+scored the same way.
