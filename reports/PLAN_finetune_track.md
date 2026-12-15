@@ -359,3 +359,27 @@ a contrast of -0.010 A is not an effect merely for being negative.
 A differential-only objective is free to wreck both structures provided their difference is
 right. `L_diff` is therefore always added to Boltz's own structure loss, never used alone,
 and per-state RMSD is a primary endpoint so that trade is visible if it happens.
+
+## 4. Addendum: the mask needs its own specificity control, and shifting it is subtler than it looks
+`sham` controls the LOSS (permuted target differential) but nothing controlled the MASK.
+Phospho-Tune's own control is the one to copy: move the flag two residues and see whether the
+model modifies the wrong serine. Added as arm `maskshift`.
+
+**Shifting by two TOKENS does not do that.** Boltz tokenises a non-standard residue one token
+per ATOM, so SEP occupies ten consecutive tokens -- 376-385 in 4nnx, 377-386 in 3fqu. A
+token-wise shift of 2 gives 378-387, of which **eight still flag the real phosphoserine**: the
+control was 80% a copy of the thing it controlled for. Every synthetic test passed, because
+the test fixture gave each residue a single token; only running it against a real feature file
+showed it.
+
+The shift is now by RESIDUE, flagging every token of the target residue: 4nnx moves res 3 ->
+res 5, 3fqu res 4 -> res 6, disjoint from the real mask and inside the same chain in both. It
+does NOT preserve the token count -- the target is a standard residue with one token where SEP
+has ten -- and that is the right property to give up: a control pointing at the wrong residue
+with the wrong token count is still a control; one pointing at the right residue is not. A
+chain with no shiftable residue raises rather than returning an empty or overlapping mask,
+which would silently make the arm a duplicate of `ft` or of `mask`.
+
+### Final arm list
+`zeroshot`, `ft`, `mask`, `maskshift`, `diff`, `both`, `sham` -- a 2x2 in (mask, loss) plus the
+null and one specificity control for each factor.
