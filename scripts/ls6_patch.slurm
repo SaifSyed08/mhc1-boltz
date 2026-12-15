@@ -48,7 +48,8 @@ echo; echo "######## 2. patch conditions, one tensor at a time"
 python -I scripts/analysis/patch_trunk_to_diffusion.py \
     --pair "$PAIR" --ckpt "$CKPT" --config "$CONFIG" \
     --tensors "${PATCH_TENSORS:-each}" --samples "$SAMPLES" --out "$OUT" \
-    --n-random "${PATCH_NRANDOM:-1}"
+    --n-random "${PATCH_NRANDOM:-1}" \
+    --subsets "${PATCH_SUBSETS:-0}" --z-block "${PATCH_ZBLOCK:-diag}"
 
 echo; echo "######## 3. recovery against the true differential"
 # The truth arm must hold BOTH records: the frame and truth_B come from it.

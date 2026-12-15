@@ -187,7 +187,8 @@ def capture(model, feats, boundary):
     return boundary.captured
 
 
-def make_patch(donor, pairs, positions, tensors, scale=1.0, mode="real", rng=None):
+def make_patch(donor, pairs, positions, tensors, scale=1.0, mode="real", rng=None,
+               z_block="diag", cross_positions=None):
     """Build a patch function.
 
     donor     : captured boundary tensors from state B
@@ -198,6 +199,20 @@ def make_patch(donor, pairs, positions, tensors, scale=1.0, mode="real", rng=Non
                 'random' -> write a random direction of the SAME per-token norm as the
                             real difference, so magnitude is held fixed and only the
                             direction is destroyed
+    z_block   : for z_trunk only.
+                'diag'  -> the peptide x peptide block alone: how the patched tokens
+                           relate to EACH OTHER.
+                'cross' -> the peptide x MHC and MHC x peptide blocks alone, leaving the
+                           peptide's internal pair map untouched: how the patched tokens
+                           relate to the GROOVE.
+                'both'  -> diag and cross together.
+                The split matters because these are two different hypotheses about how the
+                phosphate reaches the coordinates. A phosphate that reorganises the peptide
+                internally and one that changes how the peptide reads the groove are not the
+                same mechanism, and the diagonal-only patch used so far could not tell them
+                apart -- it silently tested the first and left the second untested.
+    cross_positions : i_a indices forming the OTHER side of the cross block (the MHC
+                tokens). Required when z_block touches 'cross'.
     """
     a2b = dict(pairs)
     pos = sorted(set(positions))
@@ -207,6 +222,23 @@ def make_patch(donor, pairs, positions, tensors, scale=1.0, mode="real", rng=Non
                          f"has no partner by construction; pool it explicitly or drop it.")
     idx_a = torch.tensor(pos, dtype=torch.long)
     idx_b = torch.tensor([a2b[p] for p in pos], dtype=torch.long)
+
+    if z_block not in ("diag", "cross", "both"):
+        raise ValueError(f"z_block must be diag, cross or both, not {z_block!r}")
+    idx_c = idx_d = torch.tensor([], dtype=torch.long)
+    if z_block in ("cross", "both"):
+        if "z_trunk" not in tensors:
+            raise ValueError(f"z_block={z_block} only affects z_trunk, which is not in "
+                             f"{tensors}; refusing a run whose label would claim a "
+                             f"cross-block patch that never happened.")
+        if not cross_positions:
+            raise ValueError("z_block touches 'cross' but cross_positions is empty")
+        cpos = sorted(set(cross_positions) - set(pos))
+        cmiss = [c for c in cpos if c not in a2b]
+        if cmiss:
+            raise ValueError(f"cross positions without a 1:1 partner: {cmiss[:8]}")
+        idx_c = torch.tensor(cpos, dtype=torch.long)
+        idx_d = torch.tensor([a2b[c] for c in cpos], dtype=torch.long)
 
     bad = [t for t in tensors if t not in BOUNDARY_KEYS]
     if bad:
@@ -219,18 +251,37 @@ def make_patch(donor, pairs, positions, tensors, scale=1.0, mode="real", rng=Non
             cur = kw[key]
             src = donor[key]
             if key == "z_trunk":
-                # pair tensor: patch the full rows AND columns of the chosen tokens, so the
-                # patched token's relationship to every other token comes from the donor.
                 new = cur.clone()
                 ia, ib = idx_a.to(cur.device), idx_b.to(cur.device)
-                blk = src.index_select(1, ib).index_select(2, ib)
-                if mode == "random":
-                    blk = _matched_random(cur.index_select(1, ia).index_select(2, ia), blk, rng)
-                # rows/cols against the UNPATCHED remainder are left alone: patching them
-                # would import the donor's whole pair map and stop being a local test.
-                tmp = new.index_select(1, ia)
-                tmp.index_copy_(2, ia, blk)
-                new.index_copy_(1, ia, tmp)
+                if z_block in ("diag", "both"):
+                    # peptide x peptide: how the patched tokens relate to each other.
+                    blk = src.index_select(1, ib).index_select(2, ib)
+                    if mode == "random":
+                        blk = _matched_random(
+                            cur.index_select(1, ia).index_select(2, ia), blk, rng)
+                    tmp = new.index_select(1, ia)
+                    tmp.index_copy_(2, ia, blk)
+                    new.index_copy_(1, ia, tmp)
+                if z_block in ("cross", "both"):
+                    # peptide x MHC and MHC x peptide: how the patched tokens relate to the
+                    # groove. Patched symmetrically, because z is used as a pair map in both
+                    # orientations and writing only one side would be a different edit from
+                    # the one being described.
+                    jc = idx_c.to(cur.device)
+                    jd = idx_d.to(cur.device)
+                    rows = src.index_select(1, ib).index_select(2, jd)
+                    cols = src.index_select(1, jd).index_select(2, ib)
+                    if mode == "random":
+                        rows = _matched_random(
+                            cur.index_select(1, ia).index_select(2, jc), rows, rng)
+                        cols = _matched_random(
+                            cur.index_select(1, jc).index_select(2, ia), cols, rng)
+                    tmp = new.index_select(1, ia)
+                    tmp.index_copy_(2, jc, rows)
+                    new.index_copy_(1, ia, tmp)
+                    tmp2 = new.index_select(1, jc)
+                    tmp2.index_copy_(2, ia, cols)
+                    new.index_copy_(1, jc, tmp2)
                 kw[key] = new
             else:
                 new = cur.clone()
@@ -286,6 +337,15 @@ def main():
                     help="comma-separated subset of the boundary tensors to patch, or "
                          "'each' to run one patch per tensor separately")
     ap.add_argument("--dose", default="1,2,4,8,all")
+    ap.add_argument("--subsets", type=int, default=0,
+                    help="random residue subsets of each dose size, in addition to the "
+                         "ordered first-n selection. Without this, dose and residue "
+                         "IDENTITY are confounded: 'n4' has always meant the FIRST four "
+                         "peptide tokens, so a dose-response curve could equally be a map "
+                         "of which residues happen to matter.")
+    ap.add_argument("--z-block", default="diag", choices=("diag", "cross", "both"),
+                    help="for z_trunk: peptide x peptide (diag), peptide x MHC (cross), or "
+                         "both. Every z_trunk result so far is diag-only.")
     ap.add_argument("--samples", type=int, default=10)
     ap.add_argument("--n-random", type=int, default=1,
                     help="independent matched-norm random directions per dose; 1 cannot "
@@ -407,12 +467,28 @@ def main():
         # BASELINE first: no patch at all. Every effect below is measured against this,
         # and it shares the trunk capture and the noise stream with every patched arm.
         conditions.append(("baseline", None))
+        # The MHC side of the cross block: every non-peptide token with a 1:1 partner.
+        mhc_all = [i for i, _ in pairs if i not in set(pep)]
+        zb = a.z_block
+        mk = lambda sel, mode="real", rng_=None: make_patch(
+            donor, pairs, sel, ts, mode=mode, rng=rng_,
+            z_block=zb if "z_trunk" in ts else "diag",
+            cross_positions=mhc_all)
+
         for ts in tensor_sets:
             label_t = "+".join(ts)
             for nd in doses:
                 sel = pep[:nd]
-                conditions.append((f"real_{label_t}_n{nd}",
-                                   make_patch(donor, pairs, sel, ts, mode="real")))
+                conditions.append((f"real_{label_t}_n{nd}", mk(sel)))
+                # RANDOM RESIDUE SUBSETS of the same size. 'real_..._n4' is the first four
+                # peptide tokens and nothing else; if those four happen to be the ones that
+                # matter, the dose curve is really a residue map. Drawing subsets of the
+                # same size separates "how many" from "which".
+                if a.subsets and 0 < nd < len(pep):
+                    for j in range(a.subsets):
+                        ssel = sorted(rng.choice(len(pep), size=nd, replace=False).tolist())
+                        ssel = [pep[i] for i in ssel]
+                        conditions.append((f"sub{j}_{label_t}_n{nd}", mk(ssel)))
                 # SEVERAL random draws per dose, not one. With a single draw, "the real
                 # direction is special" cannot be told apart from draw-to-draw variance --
                 # and at n4 one draw gave cos +0.738 while at n8 another gave -0.572, which
@@ -420,12 +496,10 @@ def main():
                 # work nulls against 19 directions for the same reason.
                 for j in range(a.n_random):
                     conditions.append((f"rand{j}_{label_t}_n{nd}",
-                                       make_patch(donor, pairs, sel, ts, mode="random",
-                                                  rng=rng)))
+                                       mk(sel, mode="random", rng_=rng)))
             gsel = groove_positions(fa, len(pep))
             gsel = [g for g in gsel if g in a2b][:len(pep)]
-            conditions.append((f"groove_{label_t}_n{len(gsel)}",
-                               make_patch(donor, pairs, gsel, ts, mode="real")))
+            conditions.append((f"groove_{label_t}_n{len(gsel)}", mk(gsel)))
 
         print(f"\n[plan] {len(conditions)} conditions x {a.samples} samples, "
               f"replayed from ONE trunk capture on {x}")
