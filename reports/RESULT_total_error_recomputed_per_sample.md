@@ -36,10 +36,16 @@ The understatement differs by up to **4.3x between arms on the same pair** (0.04
    differential gain on that pair is resolved (-0.0872, CI excludes zero); **the total change is
    NOT resolved.** So on the one pair where the differential transferred, there is no measured
    cost to set against it. The reallocation claim holds on 7ciq/7cir and 7s7e/7s7f only.
-3. **The `ft` improvement on the trained pair cannot use its paired interval** -- coupling 0.889
-   exceeds the 0.85 threshold, because `ft`'s total is so much smaller than `zeroshot`'s that the
-   paired difference is dominated by `zeroshot`'s spread. The effect is far too large to be in
-   doubt (-0.76 against an unpaired SE near 0.04), but the stated interval is not the right one.
+3. ~~The `ft` improvement on the trained pair cannot use its paired interval.~~ **WITHDRAWN.**
+   I read coupling 0.889 as voiding the interval. It does not: `coupling` is an EFFICIENCY
+   statistic. A paired bootstrap of per-sample differences estimates mean(B) - mean(A) correctly
+   even for arms sharing no noise at all, because then var(B - A) = var(A) + var(B), which is
+   exactly the variance the resampled differences carry. Simulated with two independent arms of
+   unequal variance: **93.2% coverage at a nominal 95%, at coupling 0.982.** So `ft` on the trained
+   pair reads -0.7649, 95% CI [-0.850, -0.681], valid as stated; the high coupling only means the
+   pairing bought little precision there, because `ft`'s total is small against `zeroshot`'s
+   spread. The warning text in both scripts has been corrected -- as written it would have made me
+   discard sound intervals.
 
 ## `diff` against `ft` directly -- the comparison the table above cannot make
 Reading two CIs against a shared reference is not a test between the two arms, so this is paired
