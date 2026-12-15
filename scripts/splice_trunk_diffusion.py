@@ -110,11 +110,20 @@ def main():
         rel = (num ** 0.5) / (den ** 0.5) if den > 0 else float("nan")
         verdict = ""
         if rel < 1e-6:
-            verdict = "  <-- INERT: the donors agree here, so this bucket cannot explain anything"
-            inert.append(b)
+            if b == "heads":
+                # EXPECTED, and not a problem. distogram_module gets no gradient from the
+                # structure loss these arms train on, so it is bit-identical between any
+                # pretrained and fine-tuned pair. It also has no path to the coordinates,
+                # so an inert heads bucket cannot hide an effect the way an inert trunk or
+                # diffusion bucket would. Reported, not fatal.
+                verdict = "  <-- inert, as expected: no gradient reaches it, and it cannot move coordinates"
+            else:
+                verdict = "  <-- INERT: the donors agree here, so this bucket cannot explain anything"
+                inert.append(b)
         print(f"  {b:10s} {ndiff:5d}/{len(ks):5d} tensors differ   relative L2 = {rel:.3e}{verdict}")
     if inert and not a.allow_inert:
-        sys.exit(f"\n!! bucket(s) {inert} are numerically identical between the donors. A "
+        sys.exit(f"\n!! load-bearing bucket(s) {inert} are numerically identical between the "
+                 f"donors. A "
                  f"four-way splice over an inert bucket produces a null that says nothing "
                  f"about that bucket -- exactly the failure mode of the conditioning arms. "
                  f"Pass --allow-inert only if that is understood and intended.")
