@@ -196,6 +196,7 @@ def read_truth(rid, arm_dir):
     whether an atom exists at all. Getting that backwards would silently compare the right
     distances between the wrong atoms.
     """
+    from score_phosbench import Rec            # local, exactly as read_dump imports it
     r = Rec(rid, arm_dir)
     xyz = r.true
     if not np.isfinite(xyz).all():
@@ -222,12 +223,15 @@ def calibrate(ids, arm_dir):
     print(f"CALIBRATION: the predicate applied to the crystals themselves")
     print(f"  windows: C-N {CN_MIN}-{CN_MAX} A, phosphoester O-P {OP_MIN}-{OP_MAX} A")
     bad_total = 0
+    unread = []
     for rid in ids:
         try:
             v = violations(read_truth(rid, arm_dir))
         except Exception as e:
+            # NOT the same as a rejected crystal: unreadable says nothing about the window.
+            # Counting them together produced "the window is wrong" from a NameError.
             print(f"  {rid}: !! COULD NOT READ -- {type(e).__name__}: {e}")
-            bad_total += 1
+            unread.append(rid)
             continue
         if v:
             bad_total += len(v)
@@ -238,6 +242,10 @@ def calibrate(ids, arm_dir):
         else:
             print(f"  {rid}: clean -- the window admits this crystal")
     print()
+    if unread:
+        print(f"!! {len(unread)} CRYSTAL(S) UNREADABLE: {', '.join(unread)}. The calibration")
+        print("   did not run on them, so the window is neither vindicated nor indicted --")
+        print("   this is a broken calibration, not a result about the predicate.")
     if bad_total:
         print("!! THE PREDICATE REJECTS AT LEAST ONE CRYSTAL. Any 'intact n/N' computed with")
         print("   it is not a statement about the model. Do not quote the chemistry column")
@@ -245,7 +253,7 @@ def calibrate(ids, arm_dir):
     else:
         print("ok  every crystal passes: a model failure measured with this window is a")
         print("    statement about the model.")
-    return bad_total
+    return bad_total + len(unread)
 
 
 def main():
