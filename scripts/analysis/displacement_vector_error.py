@@ -3,9 +3,17 @@ MSE = bias^2 + variance holds exactly, and the quantity Saif's Jensen bound refe
 import sys, numpy as np
 sys.path.insert(0,"scripts")
 import score_state_contrast as S
+# Arms are selectable now: --seeds <id>[,<id>...] runs the four-seed sweep arms instead of
+# the three original ones, so the PRIMARY endpoint can be computed on new seeds without
+# editing the file (and without the edit-then-forget that leaves two versions of a number).
 ARMS={"s08":("bp_r0","bp_r2"),"s15":("rep_resid_w2_s20261215_w0","rep_resid_w2_s20261215_w2"),
       "s16":("rep_resid_w2_s20261216_w0","rep_resid_w2_s20261216_w2")}
+if "--seeds" in sys.argv:
+    ids=sys.argv[sys.argv.index("--seeds")+1].split(",")
+    ARMS={f"s{i[-2:]}":(f"sweep_s{i}_w0",f"sweep_s{i}_w2") for i in ids}
 PAIRS=[("7ciq","7cir"),("7ciq","7dyn"),("4nny","4nnx"),("7s8f","7s8a"),("7s7e","7s7f")]
+if "--pairs" in sys.argv:
+    PAIRS=[tuple(x.split(":")) for x in sys.argv[sys.argv.index("--pairs")+1].split(",")]
 def disp(arm,a,b):
     ra,rb=S.Rec(a,arm),S.Rec(b,arm)
     for r in (ra,rb):
