@@ -473,3 +473,31 @@ That is not a defect -- the structure loss is still doing work at every step, an
 present (a differential-only objective is free to wreck both structures). But if `diff` or
 `both` shows a weak effect, "too few informative steps" is a live explanation before "the
 mechanism does not work", and the cheap test is a sigma-biased sampler rather than more steps.
+
+### A caveat that must be settled BEFORE the mask factor is interpreted
+At step 10 (sigma 5.639, same noise for every arm) the losses are:
+
+    ft 0.4759    mask 0.4759    maskshift 0.4759    diff 0.8635    both 0.8634    sham 3.0308
+
+`ft`, `mask` and `maskshift` are still identical to four decimals after ten optimiser steps.
+`diff` and `both` have just separated, by 0.0001.
+
+The conditioning is zero-initialised and trained at lr=1e-5. Its gradient is non-zero -- the
+weights do move -- but over 200 steps they may only reach a magnitude too small to change the
+output measurably. **If that is what happens, `mask == ft` at the end is NOT evidence that the
+phospho mask is useless.** It is evidence that the conditioning did not leave its initialisation,
+which is a statement about the learning rate and the step count, not about the mechanism.
+
+The two readings are distinguishable, and the check is direct: the saved `final.ckpt` contains
+`phospho_conditioning.*`. **Before reporting the mask factor, load each mask arm's checkpoint
+and report the weight norms.** If they are at ~1e-3 of the surrounding layers' scale, the mask
+factor is a null BY CONSTRUCTION and the correct report is "untested at this learning rate",
+with a re-run at a higher lr for the conditioning parameters only (a separate param group) as
+the actual test. If they are substantial and the arm still matches `ft`, the mask genuinely
+does not help.
+
+Noted here before the numbers arrive, so the distinction cannot be made to fit them.
+
+Also measurable from the same lines: at sigma 5.639 the differential loss is
+0.8635 - 0.4759 = **0.3876**, against 0.0048 at sigma 0.172 -- an 80-fold difference. The
+paired objective's gradient really does live almost entirely at high sigma.
