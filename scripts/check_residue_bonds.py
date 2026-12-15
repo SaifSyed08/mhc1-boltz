@@ -55,6 +55,12 @@ def fails(st):
 def main():
     if sys.argv[1] == "--truth":
         from check_backbone_geometry import read_truth
+        # ARG 3 IS AN ARM DIRECTORY, NOT A DATA ROOT. read_truth builds a score_phosbench
+        # Rec(rid, arm_dir), which needs the dump's atom set to pick the crystal's matching
+        # atoms -- so the crystal calibration is read THROUGH an arm. Passing data/processed
+        # here fails with a FileNotFoundError for .../structures/<rid>/coords.npz, which
+        # looks like missing crystal data rather than a wrong argument.
+        #   correct:  --truth 7cir,7dyn runs/eval_val99/bp_r2
         print("CALIBRATION on the crystal structures (a sane check fails ~none):")
         for rid in sys.argv[2].split(","):
             print(f"  {rid}: fails {sorted(fails(read_truth(rid, sys.argv[3]))) or 'none'}")

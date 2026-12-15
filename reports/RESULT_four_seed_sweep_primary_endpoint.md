@@ -96,6 +96,12 @@ seeds.** It is reported because the direction agrees with the primary endpoint's
 backbone bonds is one of the ways a model can move atoms in a direction the data does not ask
 for.
 
+**The predicate is calibrated.** Run against the crystal structures themselves
+(`--truth 7cir,7dyn,4nnx runs/eval_val99/bp_r2`) it fails **nothing** on all three, so 0% is
+attainable and the 8% and 22% are real departures from crystal-quality chemistry rather than
+an over-strict band. A check that flagged the crystals could not have been read as a statement
+about predictions at all.
+
 The honest reading is: the chemistry evidence does not independently condemn guidance, but it
 does not rescue it either, and the number that previously looked like a catastrophe (61%) and
 the number that looks like a clean pass (8%) were the same measurement with different
