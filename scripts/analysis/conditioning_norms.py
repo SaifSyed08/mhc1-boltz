@@ -24,7 +24,13 @@ REF = {"w_s": "s_init.weight", "w_zi": "rel_pos.linear_layer.weight",
 
 
 def one(path):
-    sd = torch.load(path, map_location="cpu", weights_only=False)
+    # mmap: these checkpoints are ~3 GB and only ~711 of their parameters are wanted. A full
+    # load OOMs a login node (observed earlier in this project), and the heavy read is
+    # pointless when the tensors of interest are tiny.
+    try:
+        sd = torch.load(path, map_location="cpu", weights_only=False, mmap=True)
+    except Exception:
+        sd = torch.load(path, map_location="cpu", weights_only=False)
     sd = sd.get("state_dict", sd)
     cond = {k: v for k, v in sd.items() if "phospho_conditioning" in k and k.endswith("weight")}
     print(f"\n=== {path}")
