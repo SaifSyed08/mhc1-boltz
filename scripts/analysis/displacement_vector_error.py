@@ -41,7 +41,10 @@ for a,b in PAIRS:
     for sd,(a0,a2) in ARMS.items():
         try:
             dp0,d,npos=disp("runs/eval_val99/"+a0,a,b); dp2,_,_=disp("runs/eval_val99/"+a2,a,b)
-        except Exception as e: print("%-11s%-5s SKIP"%(a+"/"+b,sd)); continue
+        except Exception as e:
+            # Say WHY. A bare SKIP is the fail-open this project keeps finding: a row that
+            # silently vanishes reads as "nothing to report" rather than "could not read".
+            print("%-11s%-5s SKIP  %s: %s"%(a+"/"+b,sd,type(e).__name__,str(e)[:90])); continue
         n=min(len(dp0),len(dp2)); dp0,dp2=dp0[:n],dp2[:n]
         u=d/np.linalg.norm(d); sq=np.sqrt(npos)
         for nm,dp in (("zero",np.zeros_like(dp0)),("w0",dp0),("w2",dp2)):
