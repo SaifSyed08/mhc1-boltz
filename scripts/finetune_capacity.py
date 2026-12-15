@@ -187,6 +187,12 @@ def main() -> int:
     ap.add_argument("--pair", default="4nny,4nnx")
     ap.add_argument("--steps", type=int, default=200)
     ap.add_argument("--lr", type=float, default=1e-5)
+    ap.add_argument("--diff-scale", type=float, default=1.0,
+                    help="Multiply the differential term. Its ONLY intended use is matching "
+                         "the `sham` arm's gradient magnitude to `diff`'s: with a permuted "
+                         "target the term is ~728x larger at step 0, so sham takes much bigger "
+                         "optimiser steps and its degradation cannot be told apart from "
+                         "overshoot. Leave at 1.0 for every other arm.")
     ap.add_argument("--cond-lr", type=float, default=None,
                     help="learning rate for the phospho conditioning only; defaults to --lr. "
                          "At --lr the zero-initialised conditioning does not measurably move "
@@ -365,6 +371,18 @@ def main() -> int:
         n_new = sum(p.numel() for p in model.phospho_conditioning.parameters())
         print(f"[arm] attached PhosphoConditioning: {n_new} new parameters, all zero",
               flush=True)
+        # ACTIVATION-LEVEL size of the intervention. The weight-norm ratio reported by
+        # conditioning_norms.py compares layers that consume different inputs, so it cannot
+        # say whether the conditioning is large enough to matter. This can.
+        try:
+            sys.path.insert(0, "scripts/analysis")
+            from conditioning_activation import probe_activation
+            # probe at the arm's OWN mask: for maskshift the flagged tokens are the shifted
+            # ones, and probing the unshifted positions would measure the wrong place.
+            probe_activation(model, fb, mf or PM.token_phospho_mask,
+                             label=f"arm={a.arm} (P member)")
+        except Exception as e:
+            print(f"[act  ] !! probe failed: {type(e).__name__}: {e}", flush=True)
 
     cond = getattr(model, "phospho_conditioning", None)
     if cond is None:
@@ -579,13 +597,13 @@ def main() -> int:
                 a.seed + step), device="cpu").to(dev)
             xb_sham = xb.clone()
             xb_sham[pep_t] = xa[pep_t] + (xb[pep_t] - xa[pep_t])[perm]
-            loss = l_struct + DL.differential_loss(d_p, d_np, xb_sham, xa, sigma_p=sg,
-                                                   sigma_np=sg, weights=w)
+            loss = l_struct + a.diff_scale * DL.differential_loss(
+                d_p, d_np, xb_sham, xa, sigma_p=sg, sigma_np=sg, weights=w)
         elif use_diff:
             # structure loss is ALWAYS present: a differential-only objective is free to
             # wreck both structures as long as their difference is right, and a run that
             # does that answers a question nobody asked.
-            loss = l_struct + l_diff
+            loss = l_struct + a.diff_scale * l_diff
         else:
             loss = l_struct
 
@@ -598,6 +616,13 @@ def main() -> int:
             # distinguish "the conditioning receives no gradient" from "it receives a
             # gradient too small to shift a 2dp total". Those have different remedies:
             # the first is a broken path, the second is a learning rate. So report it.
+            # The differential term's own gradient norm, isolated: needed to SET
+            # --diff-scale from a measurement rather than by solving |g_total| algebraically,
+            # which fails because g_struct and g_diff are vectors and their norms do not add.
+            if a.diff_scale != 1.0 and step % 10 == 0:
+                print(f"[scale] step {step:4d} diff_scale={a.diff_scale:g} "
+                      f"l_struct={float(l_struct):.4f} l_diff_raw={float(l_diff):.4f}",
+                      flush=True)
             cg = None
             if cond_params:
                 gs = [p_.grad for p_ in cond_params if p_.grad is not None]

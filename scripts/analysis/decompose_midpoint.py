@@ -52,6 +52,13 @@ def components(arm, a, b):
     B = np.stack([S.kabsch(rb.pred[k][GB], ref)(rb.pred[k][PB]) for k in range(n)])
     eA = A - xa
     eB = B - xb
+    # PEPTIDE-SELF-ALIGNED error: superimpose each predicted peptide onto its OWN truth using
+    # the peptide atoms themselves. This removes rigid misplacement by construction and leaves
+    # only internal conformational distortion. tests/test_differential_loss.py::M3 establishes
+    # that fitting on the peptide destroys the displacement signal -- which is exactly why it
+    # is the right tool HERE (isolating internal shape) and the wrong one for the loss.
+    sA = np.stack([S.kabsch(A[k], xa)(A[k]) for k in range(n)]) - xa
+    sB = np.stack([S.kabsch(B[k], xb)(B[k]) for k in range(n)]) - xb
     m = (eA + eB) / 2.0
     d = (eB - eA) / 2.0
     rms = lambda v: np.sqrt((v ** 2).sum((1, 2)) / npos)
@@ -61,9 +68,34 @@ def components(arm, a, b):
     gap = float(np.abs(lhs - rhs).max())
     assert gap < 1e-6 * max(1.0, float(lhs.max())), f"decomposition identity broken by {gap:g}"
     mt = m.mean(1, keepdims=True)                      # rigid translation of the peptide
-    return dict(n=n, npos=npos, eA=rms(eA), eB=rms(eB), m=rms(m), d=rms(d),
+    # RIGID vs INTERNAL. groove^2 = rigid^2 + internal^2 only when the self-fit is a pure
+    # rigid motion of the already-groove-aligned coordinates, which it is (Kabsch). The
+    # subtraction is clipped at 0 and the clip is REPORTED, because a negative value would
+    # mean the premise failed rather than that rigid error is zero.
+    gA, gB = rms(eA), rms(eB)
+    iA, iB = rms(sA), rms(sB)
+    rawA, rawB = gA ** 2 - iA ** 2, gB ** 2 - iB ** 2
+    nclip = int((rawA < 0).sum() + (rawB < 0).sum())
+    rigA = np.sqrt(np.clip(rawA, 0, None)); rigB = np.sqrt(np.clip(rawB, 0, None))
+    # PER-RESIDUE: are the two states wrong in the SAME direction at each residue?
+    # score_state_contrast.peptide_map returns {integer position -> CA atom index}: CA ONLY,
+    # one atom per residue, keyed by position in the peptide (NOT by (chain, resnum, name)).
+    # So `sp` is already the residue list and every group has exactly one atom. An earlier
+    # version of this block indexed the key as k[1] expecting a tuple, which would have
+    # raised rather than mis-grouped -- but every "RMSD" here is therefore a CA RMSD over
+    # the peptide, not an all-atom one, and that is what the rows below mean.
+    per = []
+    for j, pos in enumerate(sp):
+        va, vb = eA[:, j], eB[:, j]                    # (n, 3) error vector at this CA
+        na = np.linalg.norm(va, axis=-1)
+        nb = np.linalg.norm(vb, axis=-1)
+        den = na * nb
+        cs = np.where(den > 1e-9, (va * vb).sum(-1) / np.maximum(den, 1e-9), np.nan)
+        per.append((pos, 1, float(na.mean()), float(nb.mean()), float(np.nanmean(cs))))
+    return dict(n=n, npos=npos, eA=gA, eB=gB, m=rms(m), d=rms(d),
                 m_trans=np.sqrt((mt ** 2).sum((1, 2)) / 1.0).ravel(),
-                m_resid=rms(m - mt), gap=gap)
+                m_resid=rms(m - mt), gap=gap,
+                intA=iA, intB=iB, rigA=rigA, rigB=rigB, nclip=nclip, per=per)
 
 def se(v):
     return float(np.std(v, ddof=1) / np.sqrt(len(v))) if len(v) > 1 else float("nan")
@@ -76,7 +108,9 @@ if __name__ == "__main__":
     if not arms:
         sys.exit("usage: --arms a,b,c [--pair 4nny:4nnx] [--root runs/eval_val99]")
     a, b = pair
-    print(f"pair {a}/{b}   |e_A|^2+|e_B|^2 = 2|m|^2+2|d|^2, one common frame\n")
+    print(f"pair {a}/{b}   |e_A|^2+|e_B|^2 = 2|m|^2+2|d|^2, one common frame")
+    print("NOTE: the peptide set is CA atoms only (one per residue), so every RMS below is a")
+    print("      CA RMS over the peptide, and per-residue == per-atom.\n")
     print("%-26s%4s%8s%8s%10s%10s%10s%10s" %
           ("arm", "n", "rmsA", "rmsB", "shared m", "diff d", "m_trans", "m_resid"))
     out = {}
@@ -90,6 +124,11 @@ if __name__ == "__main__":
         print("%-26s%4d%8.3f%8.3f%10.3f%10.3f%10.3f%10.3f" %
               (arm, c["n"], c["eA"].mean(), c["eB"].mean(), c["m"].mean(), c["d"].mean(),
                c["m_trans"].mean(), c["m_resid"].mean()))
+        print("%-26s    groove_A=%.3f internal_A=%.3f rigid_A=%.3f | groove_B=%.3f "
+              "internal_B=%.3f rigid_B=%.3f%s" %
+              ("", c["eA"].mean(), c["intA"].mean(), c["rigA"].mean(), c["eB"].mean(),
+               c["intB"].mean(), c["rigB"].mean(),
+               ("  !! %d clipped" % c["nclip"]) if c["nclip"] else ""))
         print("%-26s    %8s%8s%10s%10s%10s%10s" %
               ("  +/- 1 SE", f"{se(c['eA']):.3f}", f"{se(c['eB']):.3f}", f"{se(c['m']):.3f}",
                f"{se(c['d']):.3f}", f"{se(c['m_trans']):.3f}", f"{se(c['m_resid']):.3f}"))
@@ -104,6 +143,15 @@ if __name__ == "__main__":
                   (arm, c["m"].mean() - z["m"].mean(), c["d"].mean() - z["d"].mean(),
                    c["m_trans"].mean() - z["m_trans"].mean(),
                    c["m_resid"].mean() - z["m_resid"].mean()))
+        print("\nPER-RESIDUE (groove frame): |e| per state and the cosine between the two")
+        print("states' mean error vectors. cos ~ +1 means both states are displaced the SAME")
+        print("way at that residue -- shared misplacement. cos ~ -1 means they are pushed")
+        print("apart, which is differential error.")
+        for arm in names:
+            print(f"  {arm}")
+            print("    %5s%5s%9s%9s%9s" % ("res", "nat", "|e_A|", "|e_B|", "cos"))
+            for r, nat, na, nb, cs in out[arm]["per"]:
+                print("    %5s%5d%9.3f%9.3f%+9.3f" % (r, nat, na, nb, cs))
         print("\nREADING IT: differential down with shared UP means the pair drifted together")
         print("and the relation between the states improved -- per-state RMSD alone reads that")
         print("as both states degrading. Shared error concentrated in m_trans is the peptide")
