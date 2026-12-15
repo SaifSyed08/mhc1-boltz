@@ -383,3 +383,33 @@ which would silently make the arm a duplicate of `ft` or of `mask`.
 ### Final arm list
 `zeroshot`, `ft`, `mask`, `maskshift`, `diff`, `both`, `sham` -- a 2x2 in (mask, loss) plus the
 null and one specificity control for each factor.
+
+## 5. Addendum: the endpoint had to be measured at FIXED sigmas
+The first real selftest step printed
+
+    [step 0] sig=0.172 loss=0.7233 | PRIMARY disp_err=0.120 (zero=2.371 BEATS)
+             rmsdA=0.140 rmsdB=0.143 | ratio=0.979 cos=+0.999
+
+and every number in it is too good. The sampled ensemble's displacement error on this family
+is 0.94 A and its differential ratio 0.56-0.59; this says 0.120 A and 0.979. The cause is the
+sigma: training draws it per step from the model's own noise distribution, and this step drew
+**0.172**, where the denoiser is handed a near-noiseless structure and reproduces anything.
+
+Measuring the endpoints at the training sigma would have made the arms differ by **which
+sigmas they drew** as much as by their weights, and averaging 200 random draws does not fix
+that -- it just adds variance. The job was cancelled before any arm trained.
+
+The cross-arm endpoint is now a **fixed ladder**: sigma in (0.5, 1, 2, 4, 8, 16, 32, 64) with a
+fixed noise salt that is deliberately NOT seed-derived, run before and after training. Every
+arm and every seed sees identical inputs, so two arms' ladders differ only by their weights.
+The summary band is sigma >= 4: below ~2 A of noise every arm looks identical, so averaging the
+whole ladder would dilute a real difference toward zero.
+
+Two guards in `report_capacity.py`:
+* the `before` column must be IDENTICAL across arms (same checkpoint, same inputs). Any spread
+  is reported as a bug rather than a result. Verified to fire on a 5% perturbation.
+* if `ladder` is absent from a trainlog, the report says in full that nothing below can
+  compare arms, rather than printing the per-step table as though it could.
+
+The per-step rows remain in `log` as a training trace and `trainlog.json` now carries an
+`endpoint_note` saying so, so a later reader cannot mistake them for the comparison.

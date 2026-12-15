@@ -50,7 +50,28 @@ def summarise(d, window):
     mean = lambda k: sum(x[k] for x in tail) / len(tail)
     sd = lambda k: (math.sqrt(sum((x[k] - mean(k)) ** 2 for x in tail) / (len(tail) - 1))
                     if len(tail) > 1 else float("nan"))
+    # LADDER: the cross-arm endpoint. Measured at FIXED sigmas with FIXED noise before and
+    # after training, so two arms' ladder rows differ only by their weights. The per-step
+    # `log` rows are measured at each step's randomly drawn sigma -- the first selftest step
+    # drew sigma=0.172 and reported disp_err=0.120 A, which is a near-noiseless input, not a
+    # good model. Those rows stay below as a training trace and are labelled as one.
+    lad = j.get("ladder") or []
+    lstart = {r["sigma"]: r for r in lad if r["phase"] == "start"}
+    lend = {r["sigma"]: r for r in lad if r["phase"] == "end"}
+    common = sorted(set(lstart) & set(lend))
+    # The honest summary is the MID-TO-HIGH sigma band: that is where the structure is still
+    # being decided. Below ~2 A of noise the denoiser is handed the answer and every arm looks
+    # identical, so averaging the whole ladder would dilute any real difference toward zero.
+    band = [sg for sg in common if sg >= 4.0]
+    lmean = lambda src, k, keys: (sum(src[sg][k] for sg in keys) / len(keys)) if keys else None
     return dict(arm=j["arm"], name=os.path.basename(d), n=len(log), w=w,
+                lad_n=len(common), lad_band=band,
+                lad_disp0=lmean(lstart, "disp_err", band),
+                lad_disp=lmean(lend, "disp_err", band),
+                lad_rmsd_a=lmean(lend, "rmsd_a", band),
+                lad_rmsd_b=lmean(lend, "rmsd_b", band),
+                lad_ratio0=lmean(lstart, "ratio", band),
+                lad_ratio=lmean(lend, "ratio", band),
                 disp0=log[0].get("disp_err"), disp=mean("disp_err"), disp_sd=sd("disp_err"),
                 zero=mean("zero_motion"),
                 beats=sum(1 for x in tail if x.get("beats_zero")) / len(tail),
@@ -99,6 +120,35 @@ def main() -> int:
               (r["arm"], "y" if m else "-", "y" if d else "-",
                f(r["disp0"]), f(r["disp"]), f(r["zero"]), 100 * r["beats"],
                f(r["rmsd_a"]), f(r["rmsd_b"])))
+    # ---- THE CROSS-ARM TABLE ---------------------------------------------------------
+    have = [r for r in rows if r.get("lad_n")]
+    if not have:
+        print("\n!! NO LADDER ROWS. Every table below is measured at each step's randomly")
+        print("   drawn sigma and CANNOT be used to compare arms. Re-run with a build that")
+        print("   writes `ladder` to trainlog.json.")
+    else:
+        band = have[0]["lad_band"]
+        print(f"\nFIXED-SIGMA LADDER -- THE CROSS-ARM ENDPOINT (sigma in {band}, A)")
+        print("  Identical sigmas and identical noise for every arm, so arms differ only by")
+        print("  their weights. `before` is the pretrained model; it is the SAME model for")
+        print("  every arm, so any spread in the `before` column is a bug, not a result.")
+        print("  %-11s %3s %3s %10s %10s %8s %8s %8s %8s" %
+              ("arm", "msk", "dif", "before", "after", "change", "rmsd_A", "rmsd_B", "ratio"))
+        for r in have:
+            m, d2 = FACTORS.get(r["arm"], (False, False))
+            ch = r["lad_disp"] - r["lad_disp0"]
+            print("  %-11s %3s %3s %10.3f %10.3f %+8.3f %8.3f %8.3f %8.3f" %
+                  (r["arm"], "on" if m else "off", "on" if d2 else "off",
+                   r["lad_disp0"], r["lad_disp"], ch,
+                   r["lad_rmsd_a"], r["lad_rmsd_b"], r["lad_ratio"]))
+        spread = max(r["lad_disp0"] for r in have) - min(r["lad_disp0"] for r in have)
+        if spread > 1e-6:
+            print(f"  !! the `before` column spans {spread:.4f} A across arms; it must be 0,")
+            print("     since every arm starts from the same checkpoint on the same inputs.")
+            print("     Something is seed- or arm-dependent that should not be.")
+        else:
+            print("  ok  the `before` column is identical across arms, as it must be.")
+
     print("\n  disp_err beating `zero` is the minimum bar: a model that predicts NO state")
     print("  change at all scores exactly `zero`, and the guidance track failed this test.")
 
@@ -171,7 +221,8 @@ def main() -> int:
     if ds is not None and not rs:
         print("  !! SHAM IS NO WORSE THAN BOTH: the gain is not specific to the real target")
         print("     differential. This is the arm that catches that, and it fired.")
-    print("\nNEXT: only arms that beat zero-motion on disp_err are worth a sampled evaluation")
+    print("\nNEXT: judge arms on the LADDER table, not the per-step one. Only arms that")
+    print("improve on the ladder are worth a sampled evaluation")
     print("through the prediction pipeline (EVAL_CKPTS=\"<arm>:<out>/final.ckpt\").")
     return 0
 

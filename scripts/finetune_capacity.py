@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import json
+import json, math
 import os
 import sys
 import time
@@ -413,6 +413,57 @@ def main() -> int:
           f"(full padded axis, verified against the coordinate tensors)", flush=True)
     w = torch.tensor(pep.astype(np.float64), device=dev)
 
+    # ---- FIXED-SIGMA LADDER ----------------------------------------------------------
+    # WHY THIS EXISTS. Training samples sigma per step from the model's own noise
+    # distribution, which is correct for training and USELESS for comparing arms: the
+    # endpoints were being measured at whatever sigma that step happened to draw. The very
+    # first selftest step drew sigma=0.172 and reported disp_err=0.120 A against a 2.371 A
+    # zero-motion baseline with ratio=0.979 and cos=+0.999 -- numbers that flatly contradict
+    # the sampled ensemble's 0.94 A error and 0.56 ratio on this family. They are not a
+    # better model; they are a near-noiseless input. At sigma=0.17 the denoiser is handed the
+    # answer. Averaging that over 200 random draws would still leave arms differing by their
+    # draws as much as by their weights.
+    #
+    # So the cross-arm endpoint is measured on a FIXED ladder with FIXED noise, run before
+    # and after training. Every arm and every seed sees identical inputs; the only difference
+    # between two arms' ladders is their weights. The per-step numbers stay in the log, but
+    # they are a training trace, not a comparison.
+    LADDER = (0.5, 1.0, 2.0, 4.0, 8.0, 16.0, 32.0, 64.0)
+    LADDER_SALT = 20261214   # FIXED, deliberately not seed-derived (see above)
+
+    def ladder_eval(phase, sigmas=LADDER):
+        rows = []
+        for si, sg_ in enumerate(sigmas):
+            c = PT.Coupling(sigma=float(sg_), salt=LADDER_SALT * 1000 + si)
+            c.augmentation = None
+            torch.manual_seed(LADDER_SALT * 1000 + si)
+            with torch.no_grad():
+                for tag, feats in (("NP", fa), ("P", fb)):
+                    with PT.coupled(AtomDiffusion, c, tag, keys_fn_for(IDENT[tag])):
+                        model(feats=feats, recycling_steps=0,
+                              multiplicity_diffusion_train=1, diffusion_samples=1)
+                c.assert_both_members_ran()
+                rn = c.calls[0][1]["denoised_atom_coords"][0][idx_a]
+                rp = c.calls[1][1]["denoised_atom_coords"][0][idx_b]
+                dn = DL._apply_fit(rn[t_rec], xa[t_rec], rn)
+                dp = DL._apply_fit(rp[t_rec], xa[t_rec], rp)
+                rr = lambda v: float(torch.sqrt((v ** 2).sum() / v.shape[0]))
+                de = rr((dp[pep_t] - dn[pep_t]) - (xb[pep_t] - xa[pep_t]))
+                _, _, rt, co = DL.differential_ratio(dp[pep_t], dn[pep_t],
+                                                     xb[pep_t], xa[pep_t])
+                rows.append(dict(phase=phase, sigma=float(sg_), disp_err=de,
+                                 rmsd_a=rr(dn[pep_t] - xa[pep_t]),
+                                 rmsd_b=rr(dp[pep_t] - xb[pep_t]),
+                                 ratio=float(rt), cos=float(co)))
+            q = rows[-1]
+            print(f"[ladder {phase}] sigma={sg_:6.2f} disp_err={q['disp_err']:.3f} "
+                  f"(zero={float(torch.sqrt(((xb[pep_t]-xa[pep_t])**2).sum()/int(pep.sum()))):.3f}) "
+                  f"rmsdA={q['rmsd_a']:.3f} rmsdB={q['rmsd_b']:.3f} "
+                  f"ratio={q['ratio']:.3f} cos={q['cos']:+.3f}", flush=True)
+        return rows
+
+    ladder_rows = ladder_eval("start", LADDER[:2] if a.selftest else LADDER)
+
     log = []
     # The zeroshot arm MEASURES but does not STEP. Logging nothing would make it unable to
     # supply the null value the report is required to print beside every trained arm, which
@@ -539,11 +590,20 @@ def main() -> int:
                   f"{'BEATS' if row['beats_zero'] else 'WORSE'}) "
                   f"rmsdA={rmsd_a:.3f} rmsdB={rmsd_b:.3f} | "
                   f"ratio={row['ratio']:.3f} cos={row['cos']:+.3f} "
-                  f"|g|={row['grad_norm']:.2f} {row['secs']}s", flush=True)
+                  f"|g|={'n/a' if math.isnan(row['grad_norm']) else format(row['grad_norm'], '.2f')}"
+                  f" {row['secs']}s", flush=True)
+
+    ladder_rows += ladder_eval("end", LADDER[:2] if a.selftest else LADDER)
 
     with open(os.path.join(a.out, "trainlog.json"), "w") as fh:
         json.dump(dict(arm=a.arm, pair=[ra, rb], steps=n_steps, lr=a.lr, sigma=a.sigma,
-                       seed=a.seed, sigma_mode=str(a.sigma), log=log), fh, indent=1)
+                       seed=a.seed, sigma_mode=str(a.sigma), log=log,
+                       ladder=ladder_rows, ladder_sigmas=list(LADDER),
+                       ladder_salt=LADDER_SALT,
+                       endpoint_note=("CROSS-ARM COMPARISONS USE `ladder`, NOT `log`. The "
+                                      "per-step rows in `log` are measured at that step's "
+                                      "randomly drawn sigma and are a training trace only.")),
+                  fh, indent=1)
 
     if a.selftest:
         print("[selftest] one step completed; gates ran; nothing saved. "
