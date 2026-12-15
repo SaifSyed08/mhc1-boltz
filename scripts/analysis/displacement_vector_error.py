@@ -14,6 +14,12 @@ if "--seeds" in sys.argv:
 PAIRS=[("7ciq","7cir"),("7ciq","7dyn"),("4nny","4nnx"),("7s8f","7s8a"),("7s7e","7s7f")]
 if "--pairs" in sys.argv:
     PAIRS=[tuple(x.split(":")) for x in sys.argv[sys.argv.index("--pairs")+1].split(",")]
+if "--arm-dir" in sys.argv:
+    # A single arm that is its OWN w0 and w2: used for a fine-tuned checkpoint, which has no
+    # guided/unguided pair -- the comparison there is against the zero-motion baseline and
+    # against the other arms' directories, not within one directory.
+    d=sys.argv[sys.argv.index("--arm-dir")+1]
+    ARMS={d.rstrip("/").split("/")[-1]:(d,d)}
 def disp(arm,a,b):
     ra,rb=S.Rec(a,arm),S.Rec(b,arm)
     for r in (ra,rb):
