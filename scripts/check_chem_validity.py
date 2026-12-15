@@ -214,12 +214,19 @@ def main():
                 rc = 1
                 continue
             good = total = 0
+            unread_recs = []
             shown = []
             for rid in ids:
                 try:
                     import numpy as _np
                     n = len(_np.load(sdir / rid / "coords.npz")["pred"])
                 except Exception as exc:                      # noqa: BLE001
+                    # THE DENOMINATOR MUST NOT SHRINK. This skipped the record without
+                    # counting it, so an arm with one unreadable record out of ten printed
+                    # "48/48" -- a complete-looking pass over 90% of the data -- and the
+                    # FAILS marker did not fire, because good == total held trivially. The
+                    # record is now counted as unreadable and named in the line.
+                    unread_recs.append(rid)
                     shown.append(f"{rid}: unreadable ({exc})")
                     rc = 1
                     continue
@@ -234,8 +241,11 @@ def main():
                             shown.append(f"{rid}#{k}: {v[0]}")
                     else:
                         good += 1
-            flag = "" if good == total and total else "   <-- FAILS"
-            print(f"{Path(arm_dir).name:<20}{good:>5}/{total:<4}  " +
+            flag = ("" if good == total and total and not unread_recs
+                    else "   <-- FAILS")
+            cover = (f"{good:>5}/{total:<4}" if not unread_recs
+                     else f"{good}/{total} of {len(ids) - len(unread_recs)}/{len(ids)} recs")
+            print(f"{Path(arm_dir).name:<20}{cover:>10}  " +
                   ("; ".join(shown) if shown else "clean") + flag)
             if good != total or not total:
                 rc = 1

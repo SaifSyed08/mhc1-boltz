@@ -74,7 +74,25 @@ def main():
         print("no [bondtrace] lines found")
         return 1
     arms = sorted(rows)
-    base = next((a for a in arms if a.endswith("w0")), None)
+    # THE BASELINE IS NAMED, NOT GUESSED. This took the first w0 arm in alphabetical order
+    # and never said which one it had taken, so with several w0 arms present every delta in
+    # the table below was measured against an arm chosen by its name. --base picks one
+    # explicitly; otherwise the choice and the alternatives are both printed.
+    w0s = [a for a in arms if a.endswith("w0")]
+    if "--base" in sys.argv:
+        base = sys.argv[sys.argv.index("--base") + 1]
+        if base not in rows:
+            print(f"!! --base {base} is not among the arms traced: {', '.join(arms)}")
+            return 1
+    else:
+        base = w0s[0] if w0s else None
+    if base is None:
+        print("!! no w=0 arm among " + ", ".join(arms) +
+              "; the per-band deltas below have NO baseline and are absolute values.")
+    else:
+        print(f"baseline: {base}" +
+              (f"   !! chosen as the first of {len(w0s)} w=0 arms ({', '.join(w0s)}); "
+               f"pass --base to choose" if len(w0s) > 1 and "--base" not in sys.argv else ""))
     btab = band_table(rows, base) if base else {}
     for arm in arms:
         tab = band_table(rows, arm)
