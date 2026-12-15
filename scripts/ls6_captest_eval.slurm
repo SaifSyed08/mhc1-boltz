@@ -47,6 +47,10 @@ else
   export BOLTZ_KEYED_NOISE=0
   REGIME_SUFFIX="_unkeyed"
 fi
+# An optional extra suffix, so a run with a different RECORD SET gets its own output
+# directory instead of renaming the previous one to _stale_<epoch>. Appended to
+# REGIME_SUFFIX so every one of its use sites picks it up without further edits.
+REGIME_SUFFIX="${REGIME_SUFFIX}${CAPEVAL_SUFFIX:-}"
 echo "######## sampling regime: BOLTZ_KEYED_NOISE=$BOLTZ_KEYED_NOISE -> suffix $REGIME_SUFFIX"
 CONFIG="${CAPEVAL_CONFIG:-../configs/mhc1_eval_phosbench_fam4nn_s50.yaml}"
 
