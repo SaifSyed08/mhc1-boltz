@@ -211,6 +211,11 @@ def main() -> int:
                          "the one the comparison arms used, or the five sampler parameters "
                          "diverge silently")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--freeze", default="",
+                    help="comma-separated trunk components to hold fixed: "
+                         "embed,msa,pairformer,recycle, or 'trunk' for all four. "
+                         "The prefixes are imported from splice_trunk_parts so that a frozen "
+                         "component and a spliced one mean exactly the same set of tensors.")
     ap.add_argument("--z-dim", type=int, default=None,
                     help="pair-representation width for the mask layers; inferred if omitted")
     ap.add_argument("--zeroshot-reps", type=int, default=20,
@@ -435,6 +440,40 @@ def main() -> int:
     #
     # --cond-lr defaults to --lr, so the default behaviour is unchanged and no past run is
     # retroactively reinterpreted. Pass a larger value to actually test the mask.
+    # --- freeze requested trunk components -------------------------------------------
+    # The splice localised fine-tuning's gain to the trunk (96.3% of the recall gain) and its
+    # transfer damage to the trunk as well (124%), leaving the diffusion module as the only
+    # component that transferred. Freezing the trunk tests the implication directly: keep the
+    # part that transfers, train it alone.
+    #
+    # The prefixes come from splice_trunk_parts so "frozen pairformer" and "spliced
+    # pairformer" cannot drift apart as two hand-maintained lists.
+    frozen_snapshot = {}
+    if a.freeze:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        from splice_trunk_parts import PARTS
+        want = [w.strip() for w in a.freeze.split(",") if w.strip()]
+        if want == ["trunk"]:
+            want = list(PARTS)
+        bad = [w for w in want if w not in PARTS]
+        if bad:
+            sys.exit(f"!! unknown --freeze component(s) {bad}; choose from {sorted(PARTS)} "
+                     f"or 'trunk'")
+        prefixes = tuple(p_ for w in want for p_ in PARTS[w])
+        n_frozen = 0
+        for n_, p_ in model.named_parameters():
+            if n_.split(".")[0] in prefixes:
+                p_.requires_grad_(False)
+                frozen_snapshot[n_] = p_.detach().clone()
+                n_frozen += 1
+        if n_frozen == 0:
+            sys.exit(f"!! --freeze {a.freeze} matched 0 parameters. The prefixes "
+                     f"{prefixes} do not occur in this model; refusing to run a 'frozen' "
+                     f"arm that froze nothing.")
+        n_train = sum(1 for _, p_ in model.named_parameters() if p_.requires_grad)
+        print(f"[freeze] {a.freeze} -> {n_frozen} tensors held fixed, {n_train} trainable",
+              flush=True)
+
     cond_params, base_params = [], []   # cond_params stays empty for non-mask arms
     for n_, p_ in model.named_parameters():
         if not p_.requires_grad:
@@ -704,6 +743,17 @@ def main() -> int:
         # and everything else carry over and the arm can be evaluated with
         # EVAL_CKPTS="<arm>:<path>" through exactly the pipeline that produced the baselines.
         base = torch.load(a.ckpt, map_location="cpu", weights_only=False)
+        # A configured argument must be checked against the result. The conditioning arms
+        # were reported as testing a pathway that had never left zero; a "frozen" arm whose
+        # frozen weights moved would be the same class of error, so verify rather than trust.
+        if frozen_snapshot:
+            moved = [k for k, v in frozen_snapshot.items()
+                     if not torch.equal(v, dict(model.named_parameters())[k].detach())]
+            if moved:
+                sys.exit(f"!! --freeze did not hold: {len(moved)} frozen tensors changed, "
+                         f"e.g. {moved[:3]}. Refusing to write a checkpoint labelled frozen.")
+            print(f"[freeze] verified: all {len(frozen_snapshot)} frozen tensors unchanged",
+                  flush=True)
         base["state_dict"] = {k: v.cpu() for k, v in model.state_dict().items()}
         base["mhc1_capacity_test"] = dict(arm=a.arm, pair=[ra, rb], steps=n_steps,
                                           lr=a.lr, seed=a.seed, config=a.config)
