@@ -216,6 +216,49 @@ true differential lies along an available soft mode is likely pair-dependent, an
 numbers are not directly comparable in any case: ensemble variation is not perturbation
 response. Job 3682183 patches 3fqt/3fqu, a pair the fine-tune never saw, as the first test.
 
+## It replicates on 3fqt/3fqu, a pair the fine-tune never saw (job 3682183)
+
+Same pretrained checkpoint, same protocol, 8 random draws, 25 samples. 3fqt/3fqu is held out
+of the fine-tuning split, so this is the test of whether any of the above is an artefact of
+measuring on training data.
+
+| | 4nny/4nnx (trained) | 3fqt/3fqu (unseen) |
+|---|---|---|
+| \|true differential\| | 5.0931 Å (rms 1.698/atom) | 2.2649 Å (rms 0.755/atom) |
+| donor delta, s_trunk at peptide | 1.0128e-01 | **1.0374e-01** |
+| **real recovery, n8** | **+0.3364** [+0.2932, +0.3813] | **+0.1986** [+0.1669, +0.2320] |
+| real \|shift\|, n8 | 2.209 Å | 0.988 Å |
+| real cos, n8 | +0.757 | +0.447 |
+| best of 8 random, n8 | +0.1041 | +0.0683 |
+| **real / best random** | **3.2×** | **2.9×** |
+| draws below real | 8/8 | 8/8 |
+| groove control, n8 | +0.0008 (shift 0.007) | +0.0009 (shift 0.010) |
+
+**The mechanism is not an artefact of training data.** On a held-out pair the real patch
+still beats every one of 8 matched-norm random draws, by 2.9×, and still produces a fifth of
+the true differential. The groove control is again essentially nil. The trunk writes almost
+exactly the same magnitude of difference for both pairs (1.0374e-01 vs 1.0128e-01).
+
+**And the amplitude-not-direction reading replicates too.** rec/Å for the real patch is
++0.201 against a random range of 0.000–0.260 in magnitude — inside the null again, exactly as
+on the trained pair. So on both pairs the real patch wins on how far and which way, not on
+alignment per unit of movement.
+
+### Two differences worth noting
+
+* **The trained pair is more responsive.** Nearly identical trunk differences (1.0374e-01 vs
+  1.0128e-01) drive 0.988 Å on 3fqt/3fqu against 2.209 Å on 4nny/4nnx — 2.2× less. Both runs
+  used the PRETRAINED checkpoint, so this is a property of the record, not of fine-tuning.
+  Both peptides are 9-mers, so length does not explain it.
+* **The soft mode is weaker here, which supports the pair-dependence caution above.** Random
+  draws on 3fqt/3fqu give mean \|cos\| about 0.36 against 0.67 on 4nny/4nnx, and the real
+  patch's cos drops from +0.757 to +0.447. The differential still lies partly along an
+  accessible mode, but less dominantly — consistent with the ANM observation that for
+  7CIQ->7DYN the crystal direction is nearly absent from the ensemble altogether.
+* **The dose threshold moves later.** At n4 the unseen pair recovers only +0.0118 at cos
+  +0.067, where the trained pair already had +0.2006 at cos +0.858. Sign selection needs more
+  of the peptide patched on the unseen pair.
+
 ## Method note worth keeping
 
 `--samples` was a dead argument in the first run (3682090): `replay()` reuses the kwargs the
