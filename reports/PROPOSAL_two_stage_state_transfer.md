@@ -66,3 +66,48 @@ family that works) and then on the post-cutoff pairs.
 ## Status
 NOT IMPLEMENTED. Queued behind the capacity test. Recorded now so the predictions above are
 on the record before the measurement.
+
+## PRIOR EVIDENCE AGAINST THIS, found before spending any compute on it
+A re-noise fraction scan already exists on disk (`basin_f0.0` ... `basin_f0.9`): it starts from
+a PREDICTION of 7dyn, re-noises to a chosen point on the schedule, and denoises back **with the
+same conditioning**. Peptide CA RMSD to the 7dyn crystal, 10 samples each:
+
+| arm | start sigma | pepCA RMSD | SE |
+|---|---|---|---|
+| basin_f0.0 | 2560 (a full re-noise, i.e. a fresh sample) | 0.976 | 0.100 |
+| basin_f0.5 | 54.6 | 1.102 | 0.192 |
+| basin_f0.7 | 5.2 | 0.930 | 0.110 |
+| basin_f0.3 | 330 | -- | coords.npz absent |
+| basin_f0.9 | 0.128 | -- | **file CORRUPT (BadZipFile)** |
+
+**All three readable points agree within their standard errors.** Re-noising the model's own
+answer to any measured level and denoising again returns an equally good -- and equally
+wrong -- structure. The starting point is erased. That is the "one answer per sequence" result
+of `RESULT_basin_collapse.md`, now with a sigma axis on it.
+
+**This undercuts the mechanism this proposal rests on.** The predicted gain requires A's
+structural error to PERSIST into B's prediction so that it cancels in the differential. If the
+model erases where it started, nothing persists and nothing cancels.
+
+### Why it is weakened rather than refuted
+Two gaps, both real:
+1. **The scan re-denoises with the SAME conditioning.** It shows the attractor is reached from
+   any start under fixed conditioning; it does not show what happens when the start comes from
+   one state and the conditioning from the other. That is the actual proposal.
+2. **The scan has no usable point in the window the proposal targets.** sigma 1-2 is where the
+   ladder says the differential is still 0.80-0.94. The nearest arms are f0.7 at sigma 5.2 --
+   coarse enough that 5.2 A of per-coordinate noise erases local conformation while keeping
+   global placement -- and f0.9 at sigma 0.128, whose file **will not open**.
+
+So the honest position: **the prior is now against this working, and the specific window it
+needs is untested because the one arm that covers it is corrupt.** If it is run, it should be
+run as a sigma scan in {1, 2, 4} with cross-state conditioning, and the prediction of
+"ratio 0.75-0.85" should be regarded as optimistic rather than expected. The cheap first test
+is a single point at sigma 2 on 4nny/4nnx; if the ratio comes back near 0.56, the basin reading
+is confirmed and the direction closes.
+
+### Data integrity note
+`runs/eval_val99/basin_f0.9/structures/7dyn/coords.npz` is 388 KB and unreadable
+(`BadZipFile: Bad magic number for central directory`), and `basin_f0.3` has no coords.npz at
+all. Two of five arms in that scan are unusable. Any analysis that globbed `basin_f*` and
+tolerated read failures would have reported a three-point scan as a five-point one.
