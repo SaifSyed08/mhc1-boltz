@@ -54,16 +54,41 @@ import score_state_contrast as S  # noqa: E402
 from patch_recovery import frame_and_truth  # noqa: E402
 
 
-def stats(Dp: np.ndarray, Dt: np.ndarray) -> dict:
-    """Dp, Dt flattened (n_atoms*3,)."""
+def stats(Dp: np.ndarray, Dt: np.ndarray, n_atoms: int, alpha_fixed: float) -> dict:
+    """Dp, Dt flattened (n_atoms*3,).
+
+    THREE REGIMES, AND THEY MUST NOT BE MIXED.
+
+      alpha = 1          what the model actually produces.          DEPLOYABLE
+      alpha = alpha_fixed  one constant applied to every pair,
+                         chosen in advance, never fitted here.      DEPLOYABLE
+      alpha = alpha*     the per-pair least-squares optimum, which
+                         is computed FROM the crystal being scored.  ORACLE
+
+    alpha* is an upper bound on what any gain control could achieve, not a result anyone
+    could obtain without already knowing the answer. It is reported because the gap between
+    it and the fixed gain is the cost of not knowing, and it is labelled ORACLE everywhere
+    so it cannot be quoted as a method.
+    """
     tt = float(Dt @ Dt)
     pp = float(Dp @ Dp)
     pt = float(Dp @ Dt)
-    e_raw = float((Dp - Dt) @ (Dp - Dt)) / tt
     cos = pt / np.sqrt(pp * tt) if pp > 0 and tt > 0 else 0.0
-    return dict(e_raw=e_raw, cos=cos, e_scaled=1.0 - cos ** 2,
-                alpha=(pt / pp) if pp > 0 else np.nan,
-                norm_ratio=np.sqrt(pp / tt) if tt > 0 else np.nan)
+    alpha_star = (pt / pp) if pp > 0 else np.nan
+
+    def rms(v):
+        return float(np.sqrt((v @ v) / n_atoms))
+
+    return dict(
+        e_raw=float((Dp - Dt) @ (Dp - Dt)) / tt,
+        e_fixed=float((alpha_fixed * Dp - Dt) @ (alpha_fixed * Dp - Dt)) / tt,
+        e_scaled=1.0 - cos ** 2,
+        rms_zero=rms(Dt),
+        rms_raw=rms(Dp - Dt),
+        rms_fixed=rms(alpha_fixed * Dp - Dt),
+        rms_oracle=rms(alpha_star * Dp - Dt) if np.isfinite(alpha_star) else np.nan,
+        cos=cos, alpha=alpha_star,
+        norm_ratio=np.sqrt(pp / tt) if tt > 0 else np.nan)
 
 
 def main() -> int:
@@ -76,14 +101,18 @@ def main() -> int:
     ap.add_argument("--boot", type=int, default=10000)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--unpaired", action="store_true")
+    ap.add_argument("--alpha", type=float, default=3.0,
+                    help="ONE fixed gain applied to every pair alike, never fitted to the "
+                         "crystal being scored. Deployable, unlike the per-pair optimum.")
     a = ap.parse_args()
 
     truth_arm = a.truth_arm or a.arm
     rng = np.random.default_rng(a.seed)
     print(f"\n arm={a.arm}  truth={truth_arm}  "
           f"{'MEAN predictions (unpaired)' if a.unpaired else 'per-sample paired'}")
-    print(f" {'pair':<12} {'n':>4} {'|Dt| A':>8} {'E_raw':>18} {'E_scaled':>18} "
-          f"{'cos':>7} {'alpha':>7}")
+    print(f" fixed gain alpha={a.alpha}  (RMS in A per atom; 'zero' = predict no change)")
+    print(f" {'pair':<12} {'n':>4} {'rms_zero':>9} {'rms a=1':>9} "
+          f"{f'rms a={a.alpha:g}':>9} {'| rms ORACLE':>13} {'cos':>7} {'a*':>7}")
     for spec in a.pairs.split(","):
         x, y = spec.strip().split(":")
         try:
@@ -118,27 +147,37 @@ def main() -> int:
                   f" refusing to truncate silently")
             continue
 
+        na = len(sp)
         if a.unpaired:
             Dp = (PBs.mean(0) - PAs.mean(0)).reshape(-1)
-            s = stats(Dp, Dt)
-            print(f" {spec:<12} {n:>4} {np.linalg.norm(Dt):>8.3f} "
-                  f"{s['e_raw']:>18.3f} {s['e_scaled']:>18.3f} "
+            s = stats(Dp, Dt, na, a.alpha)
+            print(f" {spec:<12} {n:>4} {s['rms_zero']:>9.3f} {s['rms_raw']:>9.3f} "
+                  f"{s['rms_fixed']:>9.3f} | {s['rms_oracle']:>11.3f} "
                   f"{s['cos']:>7.3f} {s['alpha']:>7.3f}")
             continue
 
-        per = [stats((PBs[k] - PAs[k]).reshape(-1), Dt) for k in range(n)]
+        per = [stats((PBs[k] - PAs[k]).reshape(-1), Dt, na, a.alpha) for k in range(n)]
         def ci(key):
             v = np.array([p[key] for p in per])
             draws = [v[rng.integers(0, n, n)].mean() for _ in range(a.boot)]
             return v.mean(), *np.percentile(draws, [2.5, 97.5])
-        er, erl, erh = ci("e_raw")
-        es, esl, esh = ci("e_scaled")
+        rz = per[0]["rms_zero"]
+        rr, rrl, rrh = ci("rms_raw")
+        rf, rfl, rfh = ci("rms_fixed")
+        ro, _, _ = ci("rms_oracle")
         cs = np.mean([p["cos"] for p in per])
         al = np.mean([p["alpha"] for p in per])
-        print(f" {spec:<12} {n:>4} {np.linalg.norm(Dt):>8.3f} "
-              f"{er:>7.3f} [{erl:>5.3f},{erh:>5.3f}] "
-              f"{es:>7.3f} [{esl:>5.3f},{esh:>5.3f}] {cs:>7.3f} {al:>7.3f}")
+        better = "BETTER" if rfh < rr else ("worse" if rfl > rr else "n.r.")
+        print(f" {spec:<12} {n:>4} {rz:>9.3f} {rr:>9.3f} "
+              f"{rf:>9.3f} | {ro:>11.3f} {cs:>7.3f} {al:>7.3f}   "
+              f"a={a.alpha:g} vs a=1: {better}  "
+              f"[{rfl:.3f},{rfh:.3f}] vs [{rrl:.3f},{rrh:.3f}]")
 
+    print("\n DEPLOYABLE columns: rms a=1 and rms a=%g. ORACLE column: rms at the per-pair"
+          "\n least-squares optimum a*, computed from the crystal being scored -- an upper"
+          "\n bound on any gain control, not a method. rms_zero is the error of predicting"
+          "\n no change at all; a column above it is worse than saying nothing happened."
+          % a.alpha)
     print("\n E_raw = 1.0 is exactly as good as predicting NO change between the states."
           "\n E_scaled is the error left after rescaling the predicted differential by the"
           "\n best possible scalar: it is the floor a perfect gain control could reach, so"

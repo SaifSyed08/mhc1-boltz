@@ -97,7 +97,12 @@ scored() {
 }
 
 FEATS="$WORK/ct_feats"
-PAIRS="7cir:7ciq,7dyn:7ciq,4nnx:4nny,7s7f:7s7e,7s8a:7s8f"
+# target:reference. The 7ciq-referenced entries are kept as the default so every past run
+# reproduces, but 7CIQ is monoclinic, grown 14 K colder, and its peptide is lattice-clamped
+# at 5 of 10 residues including the phosphosite, while 7CIR and 7DYN share a space group, a
+# growth temperature and a lattice-free peptide (AUDIT_zhao_crystal_packing_and_conditions.md).
+# RESID_PAIRS=7dyn:7cir guides against the controlled reference instead.
+PAIRS="${RESID_PAIRS:-7cir:7ciq,7dyn:7ciq,4nnx:4nny,7s7f:7s7e,7s8a:7s8f}"
 BIDS="7cir 7dyn 4nnx 7s7f 7s8a"
 AIDS="7ciq 4nny 7s7e 7s8f"
 IDFILE=data/processed/phosbench_bp5.txt
@@ -130,7 +135,7 @@ for w in 0 2 4; do
 done
 
 rc=0
-ARMS="r0:0:resid:0:0 r2:2:resid:0:0 r4:4:resid:0:0"
+ARMS="${RESID_ARMS:-r0:0:resid:0:0 r2:2:resid:0:0 r4:4:resid:0:0}"
 for spec in $ARMS; do
     IFS=: read -r name W MODE RIG CAR <<< "$spec"
     arm="bp_$name"; d="runs/eval_val99/$arm"
