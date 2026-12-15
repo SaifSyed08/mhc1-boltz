@@ -45,3 +45,42 @@ the original sham ran at 2.56x `diff`'s gradient and overshooting can reverse im
 * **The total is unresolved**, so this says the sham moves error between the budget's halves, not
   that it makes the model worse overall.
 * **Trained pair only.** Whether a wrong target also damages unseen pairs is untested.
+
+---
+
+## Correction and completion, 2026-12-15: the matched control now exists
+
+The audit's objection to this report was that `sham` is (conditioning T, differential T) while
+`diff` is (F, T), so the contrast differed in **two** ways and "specific to the correct target"
+was confounded with "specific to having conditioning". The `both` arm (T, T) was run to settle
+it. It settles it, but not the way either of us expected — see
+`RESULT_conditioning_was_never_live.md`.
+
+**The conditioning pathway was inert.** At evaluation it is deleted outright: the hooks that
+implement it are attached at runtime in the training script only, so every conditioning arm was
+scored by a stock `Boltz1` with the three conditioning tensors dropped on load. In training it
+had also barely left zero (3.6e-05 of the layer it feeds). Consequences for *this* report:
+
+1. **The two-way confound collapses to a residual.** At eval time `sham`, `both` and `diff` all
+   run with no conditioning whatsoever. They differ only in base weights, and those were trained
+   under a conditioning pathway contributing 3.6e-05. The confound is reduced to that residual
+   rather than eliminated — small, but it is an argument from magnitude, not from design.
+2. **`both` is the exactly-matched control**, because it carries the identical (inert)
+   conditioning treatment as `sham` and differs only in target correctness. On the identical
+   4-record keyed set, 50 samples, 4nny/4nnx:
+
+   | endpoint | sham − both | 95% CI | samples better |
+   |---|---|---|---|
+   | displacement \|dp\| | **+0.8620 Å** | [+0.8398, +0.8822] | **0/50** |
+   | total error 2(m²+d²) | **+0.6507 Å** | [+0.6076, +0.6925] | — |
+
+   Both resolved, both worse, nothing marginal. **The specificity claim now rests on a contrast
+   matched in every declared respect except whether the differential target is the true one.**
+
+So the sham control is finished, and the conclusion in the body of this report holds on a better
+footing than it was written with. What does *not* follow from it is anything about conditioning:
+that hypothesis is untested, in training and in evaluation alike.
+
+One caveat the matched control still does not remove: the permutation is **redrawn every step**,
+so `sham` has an inconsistent target as well as a wrong one, and those two defects are not
+separable here. A permutation fixed across all 200 steps would separate them, and has not been run.

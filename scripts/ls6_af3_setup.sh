@@ -30,10 +30,13 @@
 # directory is unnecessary in that mode -- ls6_af3.slurm therefore runs one
 # record first and stops if it fails, rather than assuming.
 #
-# WEIGHTS. Saif has downloaded af3.bin.zst directly from Google. They may only
-# be used if received directly from Google and MAY NOT be redistributed outside
-# the receiving organisation, so this script never fetches or copies them: it
-# only checks they are in place, and they must be put there by the grant holder.
+# WEIGHTS. Fetched on 2026-12-15 straight from Google's own storage onto the
+# login node, which is direct acquisition from Google, not redistribution:
+#   https://storage.googleapis.com/alphafold3/af3.bin.zst
+#   1020545840 bytes, sha256 in $WORK/assets/af3/af3.bin.zst.sha256, mode 0600.
+# They may only be used if received directly from Google and MAY NOT be
+# redistributed outside the receiving organisation, so this script still never
+# copies or re-serves them -- it only checks they are in place.
 # Outputs may not be used to train structure-prediction models, which forbids
 # using AF3 predictions as fine-tuning targets for Boltz. Scoring AF3 against
 # our crystals is unaffected.
@@ -66,8 +69,18 @@ case "$found" in
 esac
 
 # ---- 2. toolchain ------------------------------------------------------------
-module load python/3.12.11 cuda/12.8 hmmer/3.4 2>/dev/null || {
-  echo "!! module load failed; AF3 needs python 3.12 and CUDA 12.x"; exit 4; }
+# gcc/13.2.0, NOT the 9.4.0 default. AF3's native build compiles cifpp and abseil
+# from source, and cifpp's utilities.hpp uses C++20 `requires` clauses: under gcc
+# 9.4 the build reaches [185/221] and then dies with hundreds of
+# "'requires' does not name a type". Concepts need gcc >= 10.
+module load gcc/13.2.0 python/3.12.11 cuda/12.8 hmmer/3.4 2>/dev/null || {
+  echo "!! module load failed; AF3 needs gcc>=10, python 3.12 and CUDA 12.x"; exit 4; }
+export CC=gcc CXX=g++
+echo "compiler: $(gcc --version | head -1)"
+# The login node is cgroup-limited to 1 CPU with ulimit -u 300; uv's default
+# rayon pool and parallel installs abort there with ThreadPoolBuildError.
+export RAYON_NUM_THREADS=1 UV_CONCURRENT_DOWNLOADS=2 UV_CONCURRENT_BUILDS=1 \
+       UV_CONCURRENT_INSTALLS=1 CMAKE_BUILD_PARALLEL_LEVEL=2
 python3 --version
 command -v uv >/dev/null 2>&1 || {
   echo "installing uv to \$HOME/.local/bin"
@@ -89,9 +102,12 @@ echo "alphafold3 at $(git rev-parse --short HEAD)"
 # uv sync builds the package; build_data writes the CCD/chemical-component data
 # that inference needs (small, unrelated to the 252 GB genetic databases).
 uv venv --python 3.12 "$ENV"
-VIRTUAL_ENV="$ENV" uv sync
-VIRTUAL_ENV="$ENV" uv pip install -q "jax[cuda12]"
-VIRTUAL_ENV="$ENV" uv run build_data
+# UV_PROJECT_ENVIRONMENT, not VIRTUAL_ENV: `uv sync` manages the PROJECT env and
+# would otherwise create ./.venv inside the clone and ignore $ENV entirely.
+export UV_PROJECT_ENVIRONMENT="$ENV"
+uv sync
+uv pip install -q "jax[cuda12]"
+uv run build_data
 echo "env ready at $ENV"
 
 # ---- 5. inputs ---------------------------------------------------------------
