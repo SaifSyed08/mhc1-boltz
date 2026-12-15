@@ -129,10 +129,60 @@ settle it; the published steering work nulls against 19 directions for this reas
   moves the peptide 2.209 Å against random's 0.265–0.319 Å, about 7×. The true difference is
   a far more effective direction for driving the diffusion module, and most of the recovery
   advantage comes from this, not from better alignment.
-* **Directional specificity — NOT ESTABLISHED** pending 3682169.
+* **Directional specificity — NOT ESTABLISHED** pending 3682169. *(Resolved below: refuted.)*
 
 The groove control is unaffected by this and still stands: a third of the imported
 difference, 316× less peptide motion.
+
+---
+
+## Resolution, job 3682169: eight independent random draws per dose
+
+The one-draw control could not separate a real directional effect from draw variance. With
+eight matched-norm draws at each dose it separates cleanly, and the answer revises the
+mechanism rather than merely confirming the effect.
+
+### The real patch beats every draw
+
+| quantity | real | 8 random draws | real / best draw |
+|---|---|---|---|
+| recovery, n4 | **+0.2006** | mean −0.0212, best +0.0662 | **3.0×** |
+| recovery, n8 | **+0.3364** | mean −0.0113, best +0.1041 | **3.2×** |
+| \|shift\|, n8 | **2.209 Å** | mean 0.473, best 0.920 | **2.4×** |
+
+8 of 8 draws fall below the real patch at both doses. The effect is real and it is specific.
+
+### But it is specific in AMPLITUDE and SIGN, not in direction
+
+```
+rec/A, n8:   real +0.152     random  +0.152 +0.164 -0.127 -0.173 +0.118 -0.118 -0.142 -0.127
+cos,   n8:   real +0.757     random  +0.720 +0.808 -0.604 -0.880 +0.560 -0.517 -0.674 -0.614
+```
+
+Per unit of movement the real patch is **indistinguishable from the null**: its rec/Å of
++0.152 sits squarely inside the random range of 0.118–0.173 in magnitude. And every random
+draw produces a LARGE \|cos\| — 0.52 to 0.88 — but with random SIGN: three positive, five
+negative, mean −0.150, against the real patch's reliable +0.757.
+
+**The interpretation, which is better than the one it replaces.** The peptide has a dominant
+soft deformation axis, and the true differential lies close to it. Any perturbation of
+`s_trunk` at peptide positions therefore pushes the peptide along ±that axis, which is why a
+random direction gets a high \|cos\| for free. What the phosphorylation signal uniquely
+supplies is **how far to go and which way** — amplitude and sign — not the direction itself,
+because the model already has that mode available.
+
+This also explains the n2 anomaly without explaining it away: at low dose the sign is not yet
+determined, so the patch can and does run backwards (−0.0136, cos −0.455, reproducibly).
+Sign selection appears to need enough of the peptide patched, which is the threshold between
+2 and 4 positions.
+
+### Status of the two claims
+
+* **Efficacy/amplitude specificity — ESTABLISHED.** 2.4× the best random shift, 3.2× the best
+  random recovery, 8/8 below, with a proper null.
+* **Directional specificity — REFUTED, not merely unproven.** The alignment per unit of
+  movement is inside the null. The earlier version of this report claimed it; that claim is
+  withdrawn.
 
 ### The n2 anomaly is deterministic, and unexplained
 
