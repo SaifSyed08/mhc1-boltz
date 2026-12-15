@@ -113,6 +113,40 @@ def atom_identity(feats):
     return skeys, np.array(ikeys, dtype=np.int64), np.array(idx, dtype=np.int64)
 
 
+def full_atom_keys(feats):
+    """(N_atoms_PADDED,) identity keys, one per row of the coordinate tensor.
+
+    `atom_identity` returns keys for the UNPADDED atoms only, because that is what atom
+    correspondence needs. The noise, however, is generated per row of `atom_coords`, which is
+    the full padded axis -- 3136 rows for 4nny against 3131 unpadded. Handing the shorter
+    array to the coupling raised
+        RuntimeError: expanded size of the tensor (3136) must match the existing size (3131)
+    on the first real forward pass, which is precisely what the selftest is for.
+
+    Padded rows get keys derived from their index, distinct from every real atom key and from
+    each other, so they receive their own noise and can never collide with a real atom's. They
+    are masked out downstream; what matters is only that they do not perturb the shared ones.
+    """
+    pad = feats["atom_pad_mask"].bool()[0].cpu().numpy()
+    a2t = feats["atom_to_token"]
+    tok = (a2t.argmax(-1) if a2t.dim() == 3 else a2t)[0].cpu().numpy()
+    tpad = feats["token_pad_mask"].bool()[0].cpu().numpy()
+    asym_c, resi_c = canonicalize_chain_ids(
+        feats["asym_id"][0].cpu().numpy()[tpad], feats["residue_index"][0].cpu().numpy()[tpad])
+    full_a = np.full(tpad.shape, -1, dtype=np.int64); full_a[tpad] = asym_c
+    full_r = np.full(tpad.shape, -1, dtype=np.int64); full_r[tpad] = resi_c
+    names = PM.atom_names(feats)[0]
+    keys = np.empty(pad.shape[0], dtype=np.int64)
+    for i in range(pad.shape[0]):
+        if pad[i]:
+            key = f"{int(full_a[tok[i]])}:{int(full_r[tok[i]])}:{names[i]}"
+        else:
+            key = f"PAD:{i}"          # distinct from any real atom and from any other pad row
+        keys[i] = np.int64(int.from_bytes(
+            hashlib.blake2b(key.encode(), digest_size=8).digest(), "big") % (2 ** 62))
+    return keys
+
+
 def shared_atoms(fa, fb):
     """Index arrays into each member's PADDED atom axis, over atoms present in both."""
     sa, _, ia = atom_identity(fa)
@@ -368,7 +402,15 @@ def main() -> int:
 
     # Hoisted out of the step loop: atom_identity decodes 3200 atom names in Python, and
     # recomputing it twice per step cost 400 identical passes over a 200-step run.
-    IDENT = {"NP": atom_identity(fa)[1], "P": atom_identity(fb)[1]}
+    # FULL-LENGTH keys: one per row of the coordinate tensor, padding included.
+    IDENT = {"NP": full_atom_keys(fa), "P": full_atom_keys(fb)}
+    for tag, feats in (("NP", fa), ("P", fb)):
+        n_k, n_c = len(IDENT[tag]), feats["coords"].shape[2]
+        if n_k != n_c:
+            die(f"{tag}: {n_k} atom keys for {n_c} coordinate rows; the noise would not "
+                f"broadcast and the shared-atom coupling would be meaningless")
+    print(f"[setup] atom keys: NP={len(IDENT['NP'])}, P={len(IDENT['P'])} "
+          f"(full padded axis, verified against the coordinate tensors)", flush=True)
     w = torch.tensor(pep.astype(np.float64), device=dev)
 
     log = []
