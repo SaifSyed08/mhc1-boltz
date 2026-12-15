@@ -36,8 +36,37 @@ component, not the shared one:
 | 7s7e/7s7f | bp_r0 (keyed) | 0.508 | **0.129** |
 | 7s7e/7s7f | capeval_zeroshot (unkeyed) | 0.438 | **0.260** |
 
-**Keyed noise halves d and leaves m almost unchanged.** That is the definition of what it was
-built to do, and it is not a defect -- it is a variance-reduction device working as designed.
+**Keyed noise halves d and leaves m almost unchanged.**
+
+## WHICH SIDE IS CORRECT -- I had this backwards
+I first wrote this up as keyed noise "suppressing" the differential, implying the unkeyed
+numbers were the honest ones. **That is wrong, and `RESULT_keyed_noise_instrument.md` (2026-12-13)
+already established why.** Phosphorylation adds four atoms (`P`, `O1P`, `O2P`, `O3P`), and
+upstream draws noise as `torch.randn(shape)` -- by POSITION in a stream. Insert four atoms and
+every atom after them receives different noise, so an identically seeded unkeyed pair never had
+matched noise at all. The measured same-recipe run-to-run median is **0.171 A**, which that
+report calls "the same order as the effects being chased".
+
+So the correct reading is the reverse of what I wrote:
+* **keyed d = the differential with the noise field held fixed.** Its null is zero by
+  construction. `d_pred[k] = peptide(B,k) - peptide(A,k)` is the effect of adding the phosphate,
+  not a difference of two independent draws.
+* **unkeyed d = that differential PLUS a full re-draw of the noise field.** On 7s7e/7s7f the
+  excess is 0.260 - 0.129 = **0.131 A**, which matches the 0.171 A run-to-run figure in
+  magnitude.
+
+The instrument is not a variance-reduction convenience. It carries seven tested properties
+(determinism, order invariance, count invariance, exact normality with KS 0.0040 against a
+0.0073 critical value, collision freedom, hetero-chain invariance, disjoint key spaces) and six
+mutants that the suite is required to catch. It also found that 7rzd/7rzj shared only 0.729 of
+atom keys because deposits interleave different numbers of discarded water and ion chains -- so
+7ciq/7dyn coupling perfectly was luck, not method.
+
+**Therefore the keyed arms are the correct measurements and the UNKEYED capacity-test arms are
+the contaminated ones.** Every unkeyed differential number in this session -- `ft` 0.491,
+`diff` 0.504, the per-state and per-residue decompositions -- carries noise-redraw contamination
+of order 0.13-0.17 A. Comparisons BETWEEN unkeyed arms remain valid because the contamination is
+common to them; their absolute differential values overstate the error.
 
 ## What this invalidates, and what it does not
 **STILL VALID -- every within-run comparison.**
@@ -55,7 +84,7 @@ built to do, and it is not a defect -- it is a variance-reduction device working
 * `zeroshot 1.019` against `bp_r0 0.993` -- I reported these as agreeing. On this pair they do,
   because 4nny/4nnx has a large true displacement; the agreement is a coincidence of that pair.
 
-**OVERSTATED -- the shared-error dominance.**
+**RE-READ -- the shared-error dominance.**
 `RESULT_shared_error_dominates_every_family.md` is computed on keyed arms, which suppress d and
 leave m alone. The ratio is therefore inflated in favour of the shared term. On 7s7e/7s7f the
 honest unkeyed ratio is m/d = 0.438/0.260 = **1.7x**, not 0.508/0.129 = 3.9x. **The conclusion

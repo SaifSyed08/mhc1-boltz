@@ -13,14 +13,22 @@ samples, single job):
 | 7s7e/7s7f | 3.94 | **1.68** | yes |
 | 7s8f/7s8a | 3.13 | **2.55** | yes |
 
-Unkeyed: shared exceeds differential in **4 of 5** pairs, ratios **0.84-2.55x**. Keyed: 4 of 5,
-ratios 0.91-3.94x. The DIRECTION holds; the headline "dominates" does not. On 4nny/4nnx the two
-halves are within 7% of each other, and on 7ciq/7dyn the differential is the larger one. The
-control pairs lose the most (3.94 -> 1.68), which is exactly where keyed noise helps most.
+**CORRECTION TO THIS CORRECTION.** I presented the unkeyed column as the honest one. It is the
+contaminated one. Unkeyed sampling gives the two states different noise on every shared atom
+(phosphorylation adds four atoms and upstream draws noise by POSITION in the stream), so an
+unkeyed d is the real differential PLUS a full noise re-draw, measured at a run-to-run median of
+0.171 A in `RESULT_keyed_noise_instrument.md`. The keyed instrument holds the noise field fixed
+so that the null is zero by construction.
 
-SURVIVES: the shared error is comparable to or larger than the differential error in most
-families, and is the larger of the two on the hardest responsive pair (7ciq/7cir, 1.79x).
-DOES NOT SURVIVE: that it dominates everywhere.
+**So the KEYED column is the measurement and the main table below stands.** The unkeyed column
+is useful only as a measure of how much noise contaminates an unkeyed comparison -- on
+7s7e/7s7f that is 0.260 - 0.129 = 0.131 A, consistent with the 0.171 A figure.
+
+What this means for the finding: keyed ratios 0.91-3.94x, shared exceeding differential in 4 of
+5 pairs. The exception is real and worth keeping -- **on 7ciq/7dyn the differential IS the larger
+component (0.91x)** -- and on 4nny/4nnx the two are near parity (1.11x). "Dominates" is still
+too strong as a universal claim, but for the reason that two pairs are near or below parity, NOT
+because the keyed numbers were inflated.
 Pretrained model (`bp_r0`), 50 samples, peptide CA in the groove frame, decomposed into the
 shared component m = (e_A+e_B)/2 and the differential d = (e_B-e_A)/2. Zero new compute: these
 are the dumps the baseline arms already wrote.
