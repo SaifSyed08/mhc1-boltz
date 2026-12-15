@@ -4,9 +4,9 @@
 #SBATCH -A MCB26003
 #SBATCH -N 1
 #SBATCH -n 1
-#SBATCH -t 04:00:00
-#SBATCH -o logs/captest.%j.out
-#SBATCH -e logs/captest.%j.err
+#SBATCH -t 06:00:00
+#SBATCH -o logs/captest.%A_%a.out
+#SBATCH -e logs/captest.%A_%a.err
 set -uo pipefail
 cd "$WORK/mhc1-boltz" || exit 1
 source .venv-ls6/bin/activate
@@ -22,6 +22,25 @@ LR="${CAP_LR:-1e-5}"
 SIGMA="${CAP_SIGMA:-sampled}"
 SEED="${CAP_SEED:-20261214}"
 ARMS="${CAP_ARMS:-zeroshot ft mask diff both sham maskshift}"
+
+# ONE ARM PER ARRAY TASK. The arms ran sequentially in one job until the arithmetic was
+# actually done: 200 steps x ~19 s is ~63 min per arm, and seven arms plus their selftests
+# and ladders is ~7.5 h against a 4 h walltime. That job would have been killed after about
+# three arms -- and the first three in list order are zeroshot, ft and mask, i.e. precisely
+# the arms that do NOT test the hypothesis. A partial table would have looked like a result.
+#
+# As an array each task trains one arm with its own walltime, the tasks run concurrently, and
+# a failure in one arm no longer takes the others with it. Total GPU time is unchanged.
+if [ -n "${SLURM_ARRAY_TASK_ID:-}" ]; then
+  ALL_ARMS=($ARMS)
+  if [ "$SLURM_ARRAY_TASK_ID" -ge "${#ALL_ARMS[@]}" ]; then
+    echo "!! array task $SLURM_ARRAY_TASK_ID but only ${#ALL_ARMS[@]} arms: submit with"
+    echo "   --array=0-$(( ${#ALL_ARMS[@]} - 1 ))"
+    exit 2
+  fi
+  ARMS="${ALL_ARMS[$SLURM_ARRAY_TASK_ID]}"
+  echo "######## array task $SLURM_ARRAY_TASK_ID of ${#ALL_ARMS[@]}: arm=$ARMS"
+fi
 
 # WALLTIME AND MEMORY, both estimated rather than measured, so both are generous.
 # Each step runs TWO full forward passes and keeps BOTH graphs alive, because the paired
