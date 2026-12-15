@@ -51,3 +51,38 @@ intuition that the phosphate is the hard part.
 * The non-monotonic step at sigma 32 (ratio 0.579, above both 16 and 64) is within what a
   single noise draw can produce and should not be read as structure.
 * sigma 64-160 is not probed; see PLAN_finetune_track.md for why and what it costs.
+
+## A two-step probe, and why its shape is more interesting than its size
+The smoke run trained `both` (mask + differential loss) for TWO steps at lr=1e-5 and measured
+the same ladder either side:
+
+| sigma | disp_err change | ratio |
+|---|---|---|
+| 0.5 | +0.000 | 0.973 -> 0.975 |
+| 1 | -0.002 | 0.937 -> 0.941 |
+| 2 | -0.003 | 0.804 -> 0.808 |
+| 4 | -0.024 | 0.770 -> 0.782 |
+| 8 | -0.071 | 0.636 -> 0.709 |
+| 16 | **-0.179** | 0.403 -> 0.493 |
+| 32 | **-0.172** | 0.579 -> 0.693 |
+| 64 | **-0.202** | 0.365 -> 0.485 |
+
+Band sigma >= 4: **1.559 -> 1.429 A (-0.130)**. Band sigma < 4: **0.533 -> 0.531 A (-0.002)**.
+
+**The low-sigma rungs are the internal null and they held to three decimals.** That is what
+makes this readable. Had the two ladders differed by RNG drift, dropout masks or any other
+per-pass randomness, every rung would wobble; instead the already-near-perfect rungs are
+stationary while the high-noise rungs move 0.17-0.20 A, monotonically with sigma. The
+improvement is where the diagnosis above says the deficit is.
+
+### What this does NOT show
+* **No control.** This is `both` alone. Two steps of ANY objective -- the plain structure loss
+  included -- might do the same thing, and `ft` is exactly the arm that would say so. Nothing
+  here attributes the gain to the phospho mask or to the paired differential loss. That is the
+  entire purpose of the 2x2 and it has not been run yet.
+* **Two steps.** A 0.13 A band improvement from two steps at lr=1e-5 says the model is very
+  plastic in this regime. That cuts both ways: 200 steps may overfit the pair hard, which is
+  what a capacity test wants to see, or destabilise.
+* **One pair, one seed, one arm.** The ladder is one trajectory through noise.
+
+Treat this as a reason the full array is worth running, not as a result from it.
