@@ -61,6 +61,29 @@ So the AF3 arm, as it stands, can cover the Zhao and EPR records only. That is t
 8 records the Protenix MSA arm covers, so the comparison is like-for-like where it exists —
 but it does not reach the pairs the mechanistic work is built on.
 
+---
+
+## Confirmed: with MSAs, AF3 builds the groove essentially perfectly (job 3682302)
+
+```
+model       fam         n   median   best
+preds_msa   zhao_msa   16     0.26   0.24
+
+GATE PASSED: worst median frame fit 0.26 A.
+```
+
+**0.26 Å**, at the very best end of Boltz-1's own 0.263–0.814 Å range through the identical
+path, against 15.22 Å MSA-free. The diagnosis is settled: the alignments were the entire
+problem, not AF3, not the inputs, and not the native install. Inference cost 175.6 s for 3
+seeds on the 40 GB A100 — the capacity question is closed too.
+
+The MSA-enabled arm is therefore VALID and its peptide numbers are worth computing. Job
+3682333 runs the 16 `zhao_msa` + `epr_msa` jobs in what is left of the GPU window; it will be
+cut short by maintenance and resumes on resubmit, skipping finished records.
+
+**The coverage limit stands unchanged and is the thing to fix next**: `sep18` has no
+alignments on disk, so the valid AF3 arm still cannot reach 4nny/4nnx or 3fqt/3fqu.
+
 ## Status
 
 * MSA-free sweep: **invalid, cancelled, not scored.**
