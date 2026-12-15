@@ -13,10 +13,16 @@ shifted. This script computes total[k] per sample and averages that.
 It also re-derives the total directly from |e_A[k]|^2 + |e_B[k]|^2 and asserts the two agree,
 so the identity is checked on the real data rather than trusted.
 
-Arm-to-arm differences are bootstrapped PAIRED over the shared sample index, with the same
-coupling check as `paired_arm_diff.py`: arms sampled from one seed on identical records receive
-the same noise stream, so per-sample differences cancel it. A coupling near 1.0 means they do
-not, and the interval is void.
+Arm-to-arm differences are bootstrapped PAIRED over the shared sample index: arms sampled from
+one seed on identical records receive the same noise stream, so per-sample differences cancel it.
+
+`coupling` = sd(paired difference) / sqrt(var_A + var_B) reports how much that pairing bought.
+It is an EFFICIENCY statistic, not a validity one. A paired bootstrap of per-sample differences
+estimates mean(B) - mean(A) correctly even when the arms share no noise at all, because for
+independent arms var(B - A) = var(A) + var(B) and the resampled differences carry exactly that
+variance. Verified by simulation: two fully independent arms with unequal variances give 93.2%
+coverage of the true difference at a nominal 95%, at coupling 0.982. So a coupling near 1.0 means
+the pairing is not reducing the interval, NOT that the interval is wrong.
 """
 import sys, argparse, numpy as np
 sys.path.insert(0, "scripts/analysis")
@@ -68,7 +74,7 @@ def main():
         bs = np.array([dd[rng.integers(0, n, n)].mean() for _ in range(args.boot)])
         lo, hi = np.percentile(bs, [2.5, 97.5])
         verdict = "better" if hi < 0 else "WORSE" if lo > 0 else "not resolved"
-        flag = "  !! coupling~1: interval void" if cpl > 0.85 else ""
+        flag = "  (pairing gains little here)" if cpl > 0.85 else ""
         print(f"  {arm:50s} {dd.mean():+8.4f}  95% CI [{lo:+.4f}, {hi:+.4f}]  "
               f"coupling={cpl:.3f}  {verdict}{flag}")
 
