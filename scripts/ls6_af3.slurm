@@ -24,9 +24,21 @@
 set -euo pipefail
 cd "$WORK/mhc1-boltz"
 
-module load gcc/13.2.0 python/3.12.11 cuda/12.8 hmmer/3.4
+# NO cuda module. jax[cuda12] ships its own CUDA runtime as nvidia-*-cu12 wheels, and
+# `module load cuda/12.8` puts the system CUDA ahead of them on LD_LIBRARY_PATH, after
+# which jaxlib aborts with "The cuSPARSE library was not found" -- libcusparse.so.12 is
+# present, just not where the system paths point (job 3681999 died exactly there). Only
+# the driver (libcuda.so) has to come from the system, and that is always on the node.
+module load gcc/13.2.0 python/3.12.11 hmmer/3.4
 AF3_SRC="${AF3_SRC:-$WORK/src/alphafold3}"
 ENV="${AF3_ENV:-$WORK/envs/af3}"
+
+# Put every bundled nvidia wheel's lib dir first, in one place, so a new dependency does
+# not have to be added by hand later.
+NVLIB=$(find "$ENV/lib/python3.12/site-packages/nvidia" -maxdepth 2 -type d -name lib 2>/dev/null | sort | tr '\n' ':')
+[ -n "$NVLIB" ] || { echo "!! no nvidia/*/lib dirs under $ENV -- jax[cuda12] is not installed"; exit 4; }
+export LD_LIBRARY_PATH="${NVLIB}${LD_LIBRARY_PATH:-}"
+export XLA_PYTHON_CLIENT_PREALLOCATE=false
 WEIGHTS="${AF3_WEIGHTS:-$WORK/assets/af3}"
 INPUTS="${AF3_INPUTS:-runs/af3/inputs}"
 OUTROOT="${AF3_OUT:-runs/af3/preds}"
