@@ -38,10 +38,16 @@ echo; echo "######## 1. boundary and correspondence (no diffusion)"
 python -I scripts/analysis/patch_trunk_to_diffusion.py \
     --pair "$PAIR" --ckpt "$CKPT" --config "$CONFIG" --shapes-only
 
+if [ "${PATCH_STAGE:-all}" = "shapes" ]; then
+  echo; echo "######## PATCH_STAGE=shapes: stopping after the gate, as asked."
+  echo "######## done rc=0  $(date)"
+  exit 0
+fi
+
 echo; echo "######## 2. patch conditions, one tensor at a time"
 python -I scripts/analysis/patch_trunk_to_diffusion.py \
     --pair "$PAIR" --ckpt "$CKPT" --config "$CONFIG" \
-    --tensors each --samples "$SAMPLES" --out "$OUT"
+    --tensors "${PATCH_TENSORS:-each}" --samples "$SAMPLES" --out "$OUT"
 
 echo; echo "######## 3. recovery against the true differential"
 # The truth arm must hold BOTH records: the frame and truth_B come from it.

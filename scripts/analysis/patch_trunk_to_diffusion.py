@@ -327,15 +327,21 @@ def main():
         # same inert-pathway trap that the conditioning arms fell into.
         a2b = dict(pairs)
         print("\n[donor delta at the peptide] relative L2 of (B - A) over patched positions:")
-        for k in ("s_inputs", "s_trunk"):
-            pos = [p for p in pep_a if p in a2b]
-            ia = torch.tensor(pos, device=dev)
-            ib = torch.tensor([a2b[p] for p in pos], device=dev)
-            hb = host[k].index_select(1, ia).float()
-            db = donor[k].index_select(1, ib).float()
+        pos = [p for p in pep_a if p in a2b]
+        ia = torch.tensor(pos, device=dev)
+        ib = torch.tensor([a2b[p] for p in pos], device=dev)
+        for k in BOUNDARY_KEYS:
+            if k == "z_trunk":
+                hb = host[k].index_select(1, ia).index_select(2, ia).float()
+                db = donor[k].index_select(1, ib).index_select(2, ib).float()
+            else:
+                hb = host[k].index_select(1, ia).float()
+                db = donor[k].index_select(1, ib).float()
             rel = float((db - hb).norm() / hb.norm().clamp_min(1e-12))
-            print(f"   {k:10s} relative L2 = {rel:.4e}"
-                  + ("   <-- INERT: patching this cannot matter" if rel < 1e-6 else ""))
+            note = ("   <-- EXACTLY INERT at corresponding positions" if rel < 1e-6 else "")
+            print(f"   {k:10s} relative L2 = {rel:.4e}{note}")
+        print("   (positions are the peptide tokens WITH a 1:1 partner -- every peptide\n"
+              "    residue EXCEPT the phosphosite, which has none by construction.)")
 
         if a.shapes_only:
             print("\n[shapes-only] stopping before diffusion, as asked.")
