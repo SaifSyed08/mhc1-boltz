@@ -417,7 +417,7 @@ def main() -> int:
     #
     # --cond-lr defaults to --lr, so the default behaviour is unchanged and no past run is
     # retroactively reinterpreted. Pass a larger value to actually test the mask.
-    cond_params, base_params = [], []
+    cond_params, base_params = [], []   # cond_params stays empty for non-mask arms
     for n_, p_ in model.named_parameters():
         if not p_.requires_grad:
             continue
@@ -592,8 +592,23 @@ def main() -> int:
         if take_step:
             opt.zero_grad(set_to_none=True)
             loss.backward()
+            # MEASURE the conditioning's own gradient, separately from the total. The total
+            # |g| is dominated by the trunk and the structure module, and in job 3679328 it
+            # was identical to 2dp between `ft` and `mask` at every step -- which cannot
+            # distinguish "the conditioning receives no gradient" from "it receives a
+            # gradient too small to shift a 2dp total". Those have different remedies:
+            # the first is a broken path, the second is a learning rate. So report it.
+            cg = None
+            if cond_params:
+                gs = [p_.grad for p_ in cond_params if p_.grad is not None]
+                cg = float(torch.sqrt(sum((g_ ** 2).sum() for g_ in gs))) if gs else 0.0
             gn = torch.nn.utils.clip_grad_norm_(model.parameters(), 10.0)
             opt.step()
+            if cond_params and (step % 10 == 0 or step == n_steps - 1):
+                wn = float(torch.sqrt(sum((p_ ** 2).sum() for p_ in cond_params)))
+                print(f"[cond ] step {step:4d} |grad|={cg:.3e} |W|={wn:.3e} "
+                      f"({'NO GRADIENT REACHES IT' if cg == 0.0 else 'gradient flows'})",
+                      flush=True)
         else:
             gn = torch.tensor(float("nan"))
 
