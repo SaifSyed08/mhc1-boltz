@@ -62,3 +62,35 @@ That comparison is the reason `ft` is in the design.
   conditioning has not left zero at lr=1e-5 (see PLAN_finetune_track.md).
 * **Nothing about chemistry.** disp_err can be improved by breaking bonds
   (`RESULT_displacement_is_bought_with_chemistry.md`), and nothing in this trace would show it.
+
+## The specificity control, on the same matched steps
+`sham` carries the same structure loss and the same differential term, but its target
+differential is PERMUTED across peptide atoms -- the same displacement vectors, the same
+magnitudes, assigned to the wrong atoms. Mean delta against `ft` on the same 13 matched steps:
+
+| regime | diff | both | **sham** |
+|---|---|---|---|
+| sigma >= 4 (n=6) | -0.2118 (SE 0.0516) | -0.2118 | **+0.9072 (SE 0.2427)** |
+| sigma < 4 (n=7) | -0.0804 (SE 0.0196) | -0.0804 | **+0.5390 (SE 0.1710)** |
+
+**A differential-shaped loss with the wrong target does not merely fail to help -- it makes the
+differential 0.91 A WORSE at high sigma.** So the gain from `diff` is attributable to the
+CONTENT of the target, not to the FORM of the objective or to spending gradient on these
+coordinates. That is the question the sham arm exists to answer, and it answers it cleanly in
+the direction that supports the method.
+
+This is the one part of the training trace that is not circular in the way the rest is. The
+circularity is "optimising X improves X"; it applies to `diff` and to `sham` equally, and yet
+they move in OPPOSITE directions on the same measurement. Only the target differs.
+
+**One honest qualifier.** `sham`'s loss is far larger (3.4959 against 0.0048 at step 0), so it
+takes larger effective steps, and some of its degradation may be step size rather than
+direction. Step size cannot explain the SIGN: a larger step along a correct gradient would
+improve the endpoint, not worsen it by 0.91 A. The control is sound on direction and should not
+be quoted on magnitude.
+
+## `diff` and `both` are identical to four decimals
+Every matched step, both regimes, identical means and identical standard errors. This is the
+third independent confirmation that the phospho conditioning never left zero -- after the
+step-0 loss identity and the step 10/20/30/40 identities -- and it settles that the mask factor
+in this run is a null by construction, not a measurement.
