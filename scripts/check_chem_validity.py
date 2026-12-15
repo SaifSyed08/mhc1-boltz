@@ -191,10 +191,14 @@ def read_truth(rid, arm_dir):
     calibration (`check_residue_bonds.py --truth 7cir,7dyn,4nnx`) was a DIFFERENT script with
     different thresholds and did not include 4nny.
 
-    Differs from read_dump in exactly one way: truth coordinates live in SOURCE atom-index
-    space, so they are indexed directly rather than through `r.remap`, and `r.resolved` decides
-    whether an atom exists at all. Getting that backwards would silently compare the right
-    distances between the wrong atoms.
+    Differs from read_dump in exactly one way: `xyz = r.true` instead of `r.pred[k]`.
+
+    CORRECTED: an earlier version of this docstring asserted that truth lives in SOURCE
+    atom-index space and indexed it directly. That is wrong. `Rec.true` is read from the same
+    coords.npz as `pred` and has length `n_kept`, the DUMP space, and `Rec.atom_idx` returns
+    `remap[j]` for the same reason. Indexing it with raw source ranges raised IndexError at
+    3131/3131 rather than mis-pairing atoms silently, which is the only reason the wrong claim
+    did not become a wrong number.
     """
     sys.path.insert(0, str(Path(__file__).resolve().parent))   # read_dump does this too
     from score_phosbench import Rec            # local, exactly as read_dump imports it
@@ -213,8 +217,9 @@ def read_truth(rid, arm_dir):
             a0, an = int(res["atom_idx"]), int(res["atom_num"])
             entry = {"name": r.rn[r0 + pos]}
             for j in range(a0, a0 + an):
-                if r.resolved[j]:
-                    entry[r.an[j]] = xyz[j]
+                nj = int(r.remap[j])
+                if nj >= 0:
+                    entry[r.an[j]] = xyz[nj]
             st.setdefault(key, {})[pos + 1] = entry
     return st
 
