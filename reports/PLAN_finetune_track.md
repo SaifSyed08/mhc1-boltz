@@ -538,3 +538,31 @@ Step 2 also gives the first honest error bar on this experiment: the spread amon
 identically-configured arms IS the measurement noise, at this seed, for this pipeline. Every
 contrast must clear it. Without the accidental replicates there would be no such estimate from
 this run at all.
+
+### The ladder may not predict the sampled result at all
+The basin scan (`PROPOSAL_two_stage_state_transfer.md`) measured something that changes how the
+capacity test's own endpoint should be read: re-noising the model's prediction to sigma 5.2,
+54.6 or 2560 and denoising again returns pepCA 0.930, 1.102 and 0.976 -- the same answer within
+SE from any starting point. **The sampled output is remarkably insensitive to perturbation.**
+
+The ladder measures ONE denoising step from a known noise level. The sampled result is 200
+chained steps whose fixed point is evidently robust. Those are different quantities, and a
+model whose single-step denoising improves at sigma 16 may still land on the same attractor,
+because the attractor is a property of the chain rather than of any one step.
+
+So the honest status of the two endpoints:
+* **The ladder is a TRAINING DIAGNOSTIC.** It says whether the objective moved the denoiser,
+  at which noise levels, and by how much. That is exactly what is needed to tell `diff` from
+  `ft` and to tell a trained conditioning from an untrained one.
+* **The sampled evaluation is the RESULT.** Whether the fine-tune changes what the model
+  actually predicts can only be measured by sampling, and it carries the chemistry column that
+  the ladder cannot.
+
+A ladder gain with no sampled gain is therefore a coherent and quite likely outcome, not a
+contradiction: it would mean the objective moved the denoiser without moving the attractor. If
+that happens, the conclusion is NOT "the fine-tune does nothing" -- it is "200 steps at this
+learning rate move the denoiser but not the fixed point", and the next test is more steps or a
+higher rate, not a different objective.
+
+Written before the arms report, so a ladder-only gain cannot be presented as a result and a
+ladder-only null cannot be presented as a refutation.
