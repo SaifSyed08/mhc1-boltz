@@ -43,6 +43,13 @@ prediction follows from what the objective penalises.
 It is also the first coherent transfer anywhere in this project's fine-tuning or guidance work.
 
 ## THE COST TRANSFERS TOO, AND IT IS LARGER THAN THE GAIN
+> **SUPERSEDED -- see `RESULT_total_error_recomputed_per_sample.md`.** Every TOTAL in this section
+> was formed as `2(mean(m)^2 + mean(d)^2)`, which squares the means and understates the total by
+> `2(var(m) + var(d))` -- by different amounts for different arms, so the comparisons were biased.
+> Recomputed per sample with paired bootstraps: `diff` is worse than pretrained on **two** unseen
+> pairs, not three; **7ciq/7dyn is NOT RESOLVED**, so the reallocation claim below fails on the
+> one pair where the differential actually transferred; and `diff` is worse than `ft` on three of
+> five pairs, not five. The per-component m and d values in this section are unaffected.
 I flagged the shared cost as unmeasured and said it was free to check. Checked, it changes the
 conclusion. The error budget is `|e_A|^2 + |e_B|^2 = 2m^2 + 2d^2`, so m and d are in the same
 units and can be added:
