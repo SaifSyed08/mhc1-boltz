@@ -42,6 +42,38 @@ This is a different claim from the earlier one. On 7ciq/7dyn `diff` showed a sma
 harms" is a weaker but cleaner benefit, and it is the first thing in this track that holds on a
 pair outside the training set without a counterbalancing cost in the same component.
 
+## TOTAL error, and the equivalence test the preservation claim needs
+Two things were missing from the version above, and both narrow it.
+
+**Total error per sample, paired against pretrained:**
+
+| arm | mean total | vs pretrained | 95% CI | verdict |
+|---|---|---|---|---|
+| zeroshot | 1.1935 | | | |
+| ft | 1.2137 | +0.0202 | [-0.0670, +0.1269] | not resolved |
+| **diff** | 1.3201 | **+0.1267** | [+0.0693, +0.1976] | **WORSE** |
+| **sham** | 1.0606 | **-0.1329** | [-0.1870, -0.0694] | **BETTER** |
+
+**`diff` significantly worsens total error on this pair while holding the differential flat, and
+the WRONG-TARGET sham is the best arm on total error while being worst on the differential.** The
+trade is now explicit and consistent in both directions: whatever protects the differential pays
+in total, and whatever damages the differential gains there.
+
+**Equivalence (TOST), rather than resting on a non-significant result:**
+
+    diff - pretrained   mean +0.0006   90% CI [-0.0245, +0.0287]
+                        -> equivalent to zero for any margin delta >= 0.0287 A
+    ft   - pretrained   mean +0.0598   90% CI [+0.0225, +0.0994]
+                        -> only for delta >= 0.0994 A
+
+So `diff`'s differential change is **bounded within +/-0.0287 A, which is 0.48x `ft`'s
+degradation**. That is a real equivalence statement with its margin named -- not a demonstration
+of exact equality, and not licence to say the differential is "unchanged" without the bound. A
+reader who cares about effects below 0.029 A is not served by this test.
+
+**Net on 3fqt/3fqu:** `diff` buys a differential bounded within half of `ft`'s harm and pays
++0.127 in total error, resolved. That is not preservation for free.
+
 ## The sham damages an unseen pair too
 `RESULT_sham_specificity_sampled.md` flagged "trained pair only" as an open gap. The sham degrades
 3fqt/3fqu by +0.1067, resolved, larger than `ft`'s +0.0598. So a wrong target harms transfer as
