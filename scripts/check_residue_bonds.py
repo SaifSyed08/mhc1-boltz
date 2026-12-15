@@ -62,9 +62,22 @@ def main():
     ids = sys.argv[1].split(",")
     print(f"{'arm':<12}{'samples':>8}{'fail any':>10}  per-bond share of samples failing")
     for arm in sys.argv[2:]:
-        n = bad = 0
+        n = bad = unread = 0
+        missing = []
         cnt = {}
         for rid in ids:
+            # PROBE FIRST. An absent record used to fall into the `except Exception` branch
+            # fifty times over and be recorded as fifty UNREADABLE samples: that inflated the
+            # denominator by 50 per missing record AND reported a 100% bond-failure rate that
+            # was really a missing file. A record that is not there is named, not counted.
+            try:
+                read_dump(rid, arm, 0)
+            except IndexError:
+                missing.append(f"{rid}(no samples)")
+                continue
+            except Exception as e:
+                missing.append(f"{rid}({type(e).__name__})")
+                continue
             for k in range(50):
                 try:
                     st = read_dump(rid, arm, k)
@@ -73,12 +86,23 @@ def main():
                     break
                 except Exception:
                     f = {"UNREADABLE"}
+                    unread += 1
                 n += 1
                 bad += bool(f)
                 for b in f:
                     cnt[b] = cnt.get(b, 0) + 1
-        print(f"{Path(arm).name:<12}{n:>8}{bad / max(n, 1):>10.0%}  " +
-              " ".join(f"{b} {c / n:.0%}" for b, c in sorted(cnt.items(), key=lambda t: -t[1])))
+        d = max(n, 1)
+        line = (f"{Path(arm).name:<12}{n:>8}{bad / d:>10.0%}  " +
+                " ".join(f"{b} {c / d:.0%}" for b, c in sorted(cnt.items(),
+                                                               key=lambda t: -t[1])))
+        if unread:
+            line += f"  !! {unread}/{n} samples UNREADABLE and counted in the denominator"
+        if missing:
+            line += f"  !! absent, NOT counted: {','.join(missing)}"
+        if n == 0:
+            line = (f"{Path(arm).name:<12}{0:>8}{'n/a':>10}  !! NOTHING READ for this arm; "
+                    f"the 0% above is not a pass. absent: {','.join(missing) or 'unknown'}")
+        print(line)
 
 
 if __name__ == "__main__":

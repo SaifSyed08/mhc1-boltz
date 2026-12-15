@@ -469,7 +469,11 @@ def main() -> int:
     # supply the null value the report is required to print beside every trained arm, which
     # is the whole reason the arm exists. It runs --zeroshot-reps forward passes at different
     # noise draws so the null carries a spread rather than a single number.
-    n_steps = 1 if a.selftest else (a.zeroshot_reps if a.arm == "zeroshot" else a.steps)
+    # TWO steps in a selftest, not one. A one-step selftest ran exactly one forward through
+    # each feats dict and so could not see that the patched forward left feats["coords"]
+    # reshaped: every FIRST call worked and the second died reshaping 9408 elements into
+    # [3136, 3, 3]. The gate passed a build that could not have reached step 1.
+    n_steps = 2 if a.selftest else (a.zeroshot_reps if a.arm == "zeroshot" else a.steps)
     take_step = not (a.arm == "zeroshot")
     for step in range(n_steps):
         t0 = time.time()

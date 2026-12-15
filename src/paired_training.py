@@ -87,10 +87,26 @@ def patched_forward(coupling: Coupling, tag: str, keys_fn):
     def _forward(self, s_inputs, s_trunk, z_trunk, relative_position_encoding,
                  feats, multiplicity=1):
         coupling.record_sigma(coupling.sigma)
-        atom_coords = feats["coords"]
-        B, N, L = atom_coords.shape[0:3]
-        atom_coords = atom_coords.reshape(B * N, L, 3)
-        atom_coords = atom_coords.repeat_interleave(multiplicity // N, 0)
+        # DO NOT LEAVE feats["coords"] RESHAPED. This wrote the flattened (B*N, L, 3) view
+        # back into the dict, so the SECOND forward on the same feats read (1, 3136, 3) as
+        # B=1, N=3136, L=3 and tried to reshape 9408 elements into [3136, 3, 3]. Every first
+        # call succeeded, which is why a ONE-STEP selftest could not see it: the corruption
+        # only shows on the second forward through the same dict. The original shape is
+        # restored in a finally block below, so the dict a caller hands in is the dict it
+        # gets back.
+        orig_coords = feats["coords"]
+        atom_coords = orig_coords
+        if atom_coords.dim() == 4:
+            B, N, L = atom_coords.shape[0:3]
+            atom_coords = atom_coords.reshape(B * N, L, 3)
+        elif atom_coords.dim() == 3:
+            # Already flat: treat it as (B*N, L, 3) with N == 1 rather than re-splitting it.
+            N = 1
+        else:
+            raise ValueError(
+                f"coords has shape {tuple(atom_coords.shape)}; expected 4-D (B, N, L, 3) or "
+                f"3-D (B*N, L, 3). Guessing here is how the reshape bug happened.")
+        atom_coords = atom_coords.repeat_interleave(max(multiplicity // N, 1), 0)
         feats["coords"] = atom_coords
 
         # ONE augmentation for both members, or none. Upstream calls
@@ -117,6 +133,7 @@ def patched_forward(coupling: Coupling, tag: str, keys_fn):
         out = dict(noised_atom_coords=noised, denoised_atom_coords=denoised,
                    sigmas=sigma, aligned_true_atom_coords=atom_coords)
         coupling.calls.append((tag, out))
+        feats["coords"] = orig_coords      # leave the caller's dict as we found it
         return out
 
     return _forward

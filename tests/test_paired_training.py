@@ -167,9 +167,14 @@ def main():
     check("G1 gradient reaches the input coordinates through the patched path",
           leaf.grad is not None and float(leaf.grad.abs().max()) > 0,
           f"max|grad| = {float(leaf.grad.abs().max()):.3f}" if leaf.grad is not None else "no grad")
-    check("G2 the patch reassigns feats['coords'] (upstream behaviour), so the dict entry "
-          "is no longer the leaf",
-          f["coords"] is not leaf)
+    # G2 ASSERTED THE BUG. It read "the patch reassigns feats['coords'] (upstream
+    # behaviour), so the dict entry is no longer the leaf" and passed -- which is exactly
+    # why the reshape corruption survived a test suite. Leaving the flattened view in the
+    # caller's dict broke every SECOND forward through it (see R5-R9). The gradient still
+    # has to reach the leaf, which G1 checks; the dict must come back unchanged.
+    check("G2 the dict entry is RESTORED to the caller's own leaf tensor",
+          f["coords"] is leaf,
+          "was asserted the other way round until the second-forward crash")
 
     print()
     if FAILED:
@@ -180,5 +185,66 @@ def main():
     return 0
 
 
+
+def test_feats_not_mutated():
+    """R5-R7: the SECOND forward through the same feats dict must work.
+
+    `_forward` wrote its flattened (B*N, L, 3) view back into feats["coords"]. Every FIRST
+    call succeeded; the second read (1, 3136, 3) as B=1, N=3136, L=3 and died trying to
+    reshape 9408 elements into [3136, 3, 3]. A one-step selftest ran exactly one forward per
+    dict and therefore could not see it. These tests run two.
+    """
+    print("\nFEATS MUST SURVIVE REPEATED FORWARDS")
+    import paired_training as PT
+
+    class FakeDiff:
+        def forward(self, *a, **k): raise AssertionError("not patched")
+        def preconditioned_network_forward(self, noised, sigma, training,
+                                           network_condition_kwargs):
+            return noised, None
+
+    def run(feats, coup, tag):
+        f = PT.patched_forward(coup, tag, lambda ft: list(range(ft["coords"].shape[-2])))
+        return f(FakeDiff(), None, None, None, None, feats=feats, multiplicity=1)
+
+    feats = {"coords": torch.zeros(1, 1, 12, 3)}
+    before = tuple(feats["coords"].shape)
+    c = PT.Coupling(sigma=1.0, salt=7)
+    run(feats, c, "NP")
+    check("R5 feats['coords'] keeps its shape after one forward",
+          tuple(feats["coords"].shape) == before,
+          f"{before} -> {tuple(feats['coords'].shape)}")
+    c2 = PT.Coupling(sigma=1.0, salt=8)
+    try:
+        run(feats, c2, "NP")
+        ok = True; why = ""
+    except Exception as e:
+        ok = False; why = f"{type(e).__name__}: {e}"
+    check("R6 a SECOND forward through the same dict succeeds", ok, why)
+    check("R7 ... and the shape is still unchanged",
+          tuple(feats["coords"].shape) == before,
+          f"{before} -> {tuple(feats['coords'].shape)}")
+
+    # a 3-D dict must be handled, not re-split
+    f3 = {"coords": torch.zeros(1, 12, 3)}
+    try:
+        run(f3, PT.Coupling(sigma=1.0, salt=9), "NP")
+        ok3 = True; why3 = ""
+    except Exception as e:
+        ok3 = False; why3 = f"{type(e).__name__}: {e}"
+    check("R8 a 3-D coords tensor is accepted as already-flat", ok3, why3)
+
+    f2 = {"coords": torch.zeros(12, 3)}
+    try:
+        run(f2, PT.Coupling(sigma=1.0, salt=10), "NP")
+        raised = False
+    except ValueError:
+        raised = True
+    except Exception:
+        raised = False
+    check("R9 a 2-D coords tensor RAISES rather than being guessed at", raised)
+
+
 if __name__ == "__main__":
+    test_feats_not_mutated()
     raise SystemExit(main())
