@@ -73,21 +73,57 @@ magnitudes, assigned to the wrong atoms. Mean delta against `ft` on the same 13 
 | sigma >= 4 (n=6) | -0.2118 (SE 0.0516) | -0.2118 | **+0.9072 (SE 0.2427)** |
 | sigma < 4 (n=7) | -0.0804 (SE 0.0196) | -0.0804 | **+0.5390 (SE 0.1710)** |
 
-**A differential-shaped loss with the wrong target does not merely fail to help -- it makes the
-differential 0.91 A WORSE at high sigma.** So the gain from `diff` is attributable to the
-CONTENT of the target, not to the FORM of the objective or to spending gradient on these
-coordinates. That is the question the sham arm exists to answer, and it answers it cleanly in
-the direction that supports the method.
+A differential-shaped loss with the wrong target makes the differential 0.91 A worse at high
+sigma. **This is NOT yet evidence of specificity** -- see the retraction below. `sham` also
+takes systematically larger optimiser steps, and overshooting a correct direction degrades an
+endpoint just as a wrong direction does.
 
-This is the one part of the training trace that is not circular in the way the rest is. The
-circularity is "optimising X improves X"; it applies to `diff` and to `sham` equally, and yet
-they move in OPPOSITE directions on the same measurement. Only the target differs.
+## RETRACTED: this does NOT establish specificity
+An earlier version of this section argued that "step size cannot explain the SIGN: a larger
+step along a correct gradient would improve the endpoint, not worsen it". **That is wrong.**
+Overshooting along a correct direction passes the optimum and degrades the endpoint, so a
+larger effective step CAN reverse an improvement. The sign does not separate "wrong target"
+from "right target, too large a step".
 
-**One honest qualifier.** `sham`'s loss is far larger (3.4959 against 0.0048 at step 0), so it
-takes larger effective steps, and some of its degradation may be step size rather than
-direction. Step size cannot explain the SIGN: a larger step along a correct gradient would
-improve the endpoint, not worsen it by 0.91 A. The control is sound on direction and should not
-be quoted on magnitude.
+And the arms are measurably NOT matched on step size. Gradient norms over the same steps
+(`|g|` is `clip_grad_norm_`'s return, the PRE-clip total norm over `model.parameters()`):
+
+| arm | median \|g\| | min | max |
+|---|---|---|---|
+| ft | 0.300 | 0.180 | 1.600 |
+| diff | 1.730 | 0.830 | 7.250 |
+| both | 1.870 | 0.830 | 7.250 |
+| **sham** | **4.430** | 1.980 | **16.010** |
+
+`sham`'s gradient norm is a median **2.07x** `diff`'s (step-by-step ratio range 0.39-5.98), and
+it exceeds the 10.0 clip threshold on 2 of 15 logged steps where `diff` exceeds it on 1. The
+two arms are in different step-size regimes, so the comparison as it stands confounds target
+content with step magnitude.
+
+**Per-step gradient matching cannot repair this**, and an earlier attempt here to do so was
+worthless: `disp_err` at step N is a function of the weights, which depend on EVERY preceding
+update, so matching `|g|` at step N does not match the trajectory that produced the weights.
+(The "matched subset" first computed used `diff`'s full observed range 0.83-39.20, which
+contains every `sham` value, so the "subset" was the whole set -- no control at all.)
+
+### What would control it
+Rescale `sham`'s differential term by a constant chosen so its median gradient norm matches
+`diff`'s, and re-run. That is a one-arm job. Only then does the comparison isolate the target.
+
+### What can still be said, as evidence rather than proof
+Two observations that step size does not obviously explain, offered at that strength:
+* At **step 20** the two norms match to 2% (`diff` 7.25, `sham` 7.41) and the endpoints diverge
+  by 1.71 A (`diff` -0.245, `sham` +1.468).
+* At **step 30** `sham`'s norm is LOWER than `diff`'s (3.35 against 5.39) and `sham` still
+  degrades (+1.056) while `diff` improves (-0.164).
+Both are single steps carrying cumulative history, so neither is a control. They are reasons to
+run the scaled-sham arm rather than to abandon the design.
+
+Separately, `sham`'s degradation does not track its instantaneous gradient norm -- step 10 has
+the largest norm (16.01) and the SMALLEST degradation (+0.321), while step 30 has a small norm
+(3.35) and a large degradation (+1.056). That is the pattern of steadily accumulating movement
+toward a wrong target rather than of per-step overshoot, but it is equally consistent with
+cumulative overshoot, so it decides nothing.
 
 ## `diff` and `both` are identical to four decimals
 Every matched step, both regimes, identical means and identical standard errors. This is the
