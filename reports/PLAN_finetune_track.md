@@ -441,3 +441,35 @@ but it is a gap and not a deliberate exclusion on evidence. It was left as it is
 run was already restarted once for the sigma problem and a second restart costs more than the
 band would tell us. If an arm's result turns on high-sigma behaviour, extend LADDER and re-run
 rather than reasoning about it from the bands that were measured.
+
+## 6. The factorial design, verified at step 0 on the real model
+Every arm's first step draws the same sigma (0.172) with the same noise, so the step-0 losses
+are directly comparable and the design's own assumptions are measurable rather than assumed:
+
+| arm | step-0 loss | what it proves |
+|---|---|---|
+| ft | 0.7233 | the reference |
+| mask | **0.7233** | the mask conditioning is EXACTLY inert at initialisation |
+| maskshift | **0.7233** | so is the shifted-mask control |
+| diff | 0.7281 | L_diff = 0.0048 on top of the structure loss |
+| both | **0.7281** | identical to `diff`, confirming the mask adds nothing at step 0 |
+| sham | 4.2192 | the permuted target gives L_diff = 3.4959, **728x** the true one |
+
+`ft == mask == maskshift` to four decimals is the zero-init guarantee holding on the real
+model, not just in `assert_inert`'s synthetic check: at step 0 the mask arms ARE the plain
+fine-tune, so anything they do later is attributable to what the conditioning learned.
+`diff == both` says the same from the other side. And `sham`'s 728-fold larger loss confirms
+the permutation is a genuinely wrong target rather than a near-miss.
+
+### An implication worth acting on
+**L_diff at sigma 0.172 is 0.0048 -- effectively zero.** That follows from the ladder: at low
+noise the model already reproduces 97% of the differential, so there is almost nothing for the
+paired loss to correct. The differential gradient therefore comes almost entirely from
+high-sigma steps, and the sigma distribution puts **33.5% of draws below 0.5**. A third of the
+200 steps contribute nearly nothing to the differential objective, so the effective number of
+informative steps is closer to 130 than 200.
+
+That is not a defect -- the structure loss is still doing work at every step, and it has to be
+present (a differential-only objective is free to wreck both structures). But if `diff` or
+`both` shows a weak effect, "too few informative steps" is a live explanation before "the
+mechanism does not work", and the cheap test is a sigma-biased sampler rather than more steps.
