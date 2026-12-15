@@ -167,14 +167,18 @@ def main():
     check("G1 gradient reaches the input coordinates through the patched path",
           leaf.grad is not None and float(leaf.grad.abs().max()) > 0,
           f"max|grad| = {float(leaf.grad.abs().max()):.3f}" if leaf.grad is not None else "no grad")
-    # G2 ASSERTED THE BUG. It read "the patch reassigns feats['coords'] (upstream
-    # behaviour), so the dict entry is no longer the leaf" and passed -- which is exactly
-    # why the reshape corruption survived a test suite. Leaving the flattened view in the
-    # caller's dict broke every SECOND forward through it (see R5-R9). The gradient still
-    # has to reach the leaf, which G1 checks; the dict must come back unchanged.
-    check("G2 the dict entry is RESTORED to the caller's own leaf tensor",
-          f["coords"] is leaf,
-          "was asserted the other way round until the second-forward crash")
+    # G2 WAS RIGHT THE FIRST TIME, and I inverted it on a wrong diagnosis. Seeing the
+    # second-forward crash I concluded the mutation itself was the bug and made this assert
+    # the dict came back unchanged -- which passed, and then every arm died inside Boltz's
+    # compute_loss ("B, N, _ = true_coords.shape / too many values to unpack") because
+    # compute_loss READS feats["coords"] and needs the flattened view. The mutation is the
+    # contract. The bug was only that a second forward re-split the already-flattened view.
+    # So: the dict holds the flattened view, and the pristine original stays recoverable.
+    check("G2 the patch leaves the FLATTENED view in the dict (compute_loss needs it)",
+          f["coords"] is not leaf and f["coords"].dim() == 3,
+          f"dim={f['coords'].dim()}")
+    check("G2b the caller's original tensor is still recoverable",
+          PT.restore_coords(dict(f))["coords"] is leaf)
 
     print()
     if FAILED:
@@ -208,12 +212,15 @@ def test_feats_not_mutated():
         return f(FakeDiff(), None, None, None, None, feats=feats, multiplicity=1)
 
     feats = {"coords": torch.zeros(1, 1, 12, 3)}
-    before = tuple(feats["coords"].shape)
     c = PT.Coupling(sigma=1.0, salt=7)
     run(feats, c, "NP")
-    check("R5 feats['coords'] keeps its shape after one forward",
-          tuple(feats["coords"].shape) == before,
-          f"{before} -> {tuple(feats['coords'].shape)}")
+    # The flattened view MUST remain in the dict: Boltz's compute_loss reads feats["coords"]
+    # and unpacks it as (B, N, 3). Restoring the 4-D original here made every arm die with
+    # "too many values to unpack". Upstream's side effect is part of the contract.
+    check("R5 the FLATTENED view stays in the dict (compute_loss depends on it)",
+          feats["coords"].dim() == 3 and tuple(feats["coords"].shape) == (1, 12, 3),
+          f"{tuple(feats['coords'].shape)}")
+    after_first = tuple(feats["coords"].shape)
     c2 = PT.Coupling(sigma=1.0, salt=8)
     try:
         run(feats, c2, "NP")
@@ -221,9 +228,18 @@ def test_feats_not_mutated():
     except Exception as e:
         ok = False; why = f"{type(e).__name__}: {e}"
     check("R6 a SECOND forward through the same dict succeeds", ok, why)
-    check("R7 ... and the shape is still unchanged",
-          tuple(feats["coords"].shape) == before,
-          f"{before} -> {tuple(feats['coords'].shape)}")
+    check("R7 ... and reproduces the SAME flattened shape, not a re-split",
+          tuple(feats["coords"].shape) == after_first,
+          f"{after_first} -> {tuple(feats['coords'].shape)}")
+    check("R7b the pristine 4-D original is still recoverable",
+          tuple(PT.restore_coords(dict(feats))["coords"].shape) == (1, 1, 12, 3),
+          f"{tuple(PT.restore_coords(dict(feats))['coords'].shape)}")
+    # a third and fourth pass, because 'idempotent' is a claim about N calls, not two
+    for extra in (9, 10):
+        run(feats, PT.Coupling(sigma=1.0, salt=extra), "NP")
+    check("R7c a fourth forward still gives the same shape",
+          tuple(feats["coords"].shape) == after_first,
+          f"{tuple(feats['coords'].shape)}")
 
     # a 3-D dict must be handled, not re-split
     f3 = {"coords": torch.zeros(1, 12, 3)}

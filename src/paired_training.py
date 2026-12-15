@@ -78,6 +78,20 @@ class Coupling:
             )
 
 
+# Where the pristine, pre-flattening coords are kept. It lives in the feats dict because the
+# dict is what persists across couplings (a new Coupling is built per step and per ladder
+# sigma, so the Coupling cannot hold it), and because an explicit key is greppable where a
+# module-level cache keyed on id(feats) would not be.
+_ORIG_KEY = "_pt_coords_before_flatten"
+
+
+def restore_coords(feats):
+    """Undo the flattening, for a caller that wants its dict back as it handed it over."""
+    if _ORIG_KEY in feats:
+        feats["coords"] = feats.pop(_ORIG_KEY)
+    return feats
+
+
 def patched_forward(coupling: Coupling, tag: str, keys_fn):
     """Build a replacement for AtomDiffusion.forward that uses `coupling`'s randomness.
 
@@ -94,17 +108,31 @@ def patched_forward(coupling: Coupling, tag: str, keys_fn):
         # only shows on the second forward through the same dict. The original shape is
         # restored in a finally block below, so the dict a caller hands in is the dict it
         # gets back.
-        orig_coords = feats["coords"]
-        atom_coords = orig_coords
-        if atom_coords.dim() == 4:
-            B, N, L = atom_coords.shape[0:3]
-            atom_coords = atom_coords.reshape(B * N, L, 3)
-        elif atom_coords.dim() == 3:
-            # Already flat: treat it as (B*N, L, 3) with N == 1 rather than re-splitting it.
+        # THE RESHAPE MUST BE IDEMPOTENT, AND THE RESULT MUST STAY IN THE DICT.
+        # Two failures taught this, in order:
+        #  1. Writing the flattened (B*N, L, 3) view back and then reading feats["coords"]
+        #     again on the NEXT forward re-split it: (1, 3136, 3) parsed as B=1, N=3136, L=3
+        #     and died reshaping 9408 elements into [3136, 3, 3]. Every first call passed.
+        #  2. So the write was removed and the original restored -- and every arm died in
+        #     Boltz's own compute_loss with "B, N, _ = true_coords.shape / too many values to
+        #     unpack". The mutation is LOAD-BEARING: compute_loss reads feats["coords"] and
+        #     requires the flattened view that forward leaves there. Upstream's side effect is
+        #     part of its contract, not an accident.
+        # Both hold only if the flattening is derived from a pristine copy each time, so the
+        # dict ends up with the flattened view (contract kept) and a second call reproduces it
+        # exactly instead of re-splitting it.
+        if _ORIG_KEY not in feats:
+            feats[_ORIG_KEY] = feats["coords"]
+        orig_coords = feats[_ORIG_KEY]
+        if orig_coords.dim() == 4:
+            B, N, L = orig_coords.shape[0:3]
+            atom_coords = orig_coords.reshape(B * N, L, 3)
+        elif orig_coords.dim() == 3:
             N = 1
+            atom_coords = orig_coords
         else:
             raise ValueError(
-                f"coords has shape {tuple(atom_coords.shape)}; expected 4-D (B, N, L, 3) or "
+                f"coords has shape {tuple(orig_coords.shape)}; expected 4-D (B, N, L, 3) or "
                 f"3-D (B*N, L, 3). Guessing here is how the reshape bug happened.")
         atom_coords = atom_coords.repeat_interleave(max(multiplicity // N, 1), 0)
         feats["coords"] = atom_coords
@@ -133,7 +161,6 @@ def patched_forward(coupling: Coupling, tag: str, keys_fn):
         out = dict(noised_atom_coords=noised, denoised_atom_coords=denoised,
                    sigmas=sigma, aligned_true_atom_coords=atom_coords)
         coupling.calls.append((tag, out))
-        feats["coords"] = orig_coords      # leave the caller's dict as we found it
         return out
 
     return _forward
