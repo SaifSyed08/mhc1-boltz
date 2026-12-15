@@ -81,10 +81,36 @@ not set `BOLTZ_KEYED_NOISE` at all.
 **Trained on the correct instrument, measured with the contaminated one.** The differential the
 model was taught to fix is the keyed one; the differential it was then scored on is that plus a
 noise re-draw of order 0.13-0.17 A. That contamination is common to every arm, so `ft` vs `diff`
-is still a fair comparison -- but it adds a floor of noise to a quantity whose true differences
-between arms were 0.013 A (`ft` 0.491 against `diff` 0.504). **An instrument with 0.13 A of
-added noise cannot resolve a 0.013 A difference**, which means the sampled capacity result was
-not merely contaminated, it was under-powered by an order of magnitude.
+is still a fair comparison.
+
+**CORRECTED -- I first wrote that the unkeyed instrument adds 0.13-0.17 A to this comparison and
+so under-powers it by an order of magnitude. That took a CONTROL-pair figure and applied it to
+the TRAINING pair, where the contamination is far smaller.** Computed properly from the reported
+bias/sd decompositions, with SE(RMSE) ~ sd/sqrt(50):
+
+| arm | RMSE | bias | sd | SE(RMSE) |
+|---|---|---|---|---|
+| 4nny/4nnx keyed (bp_r0) | 0.993 | 0.897 | 0.424 | **0.060** |
+| 4nny/4nnx unkeyed (capeval zeroshot) | 1.019 | 0.841 | 0.575 | **0.081** |
+| 7s7e/7s7f keyed | 0.298 | 0.201 | 0.221 | 0.031 |
+| 7s7e/7s7f unkeyed | 0.569 | 0.216 | 0.526 | 0.074 |
+
+The difference to be resolved is **0.013 A**. Against an unkeyed SE of 0.081 it is 6x
+under-powered; against a keyed SE of 0.060, **5x under-powered**. On 4nny/4nnx unkeying shifts
+the RMSE by only 0.026 A (it adds 0.388 A of noise sd in quadrature, but the bias moves the
+other way and largely offsets it).
+
+**So keying does NOT rescue this comparison -- it moves it from 6x to 5x under-powered. The
+limiting factor is n=50, not the noise regime**, and my "order of magnitude" claim was wrong
+both in size and in attribution.
+
+### What DOES fix it: pair the arms, do not compare two RMSEs
+Both keyed arms are sampled with the same seed and keyed on atom identity, so sample k of `ft`
+and sample k of `diff` receive the SAME noise field. Their per-sample difference is therefore
+paired, and the sampling noise common to both cancels -- the same device that made the training
+trace able to resolve -0.21 A from 13 steps. Comparing two independently computed RMSEs throws
+that pairing away. The keyed re-run's value is that it makes the paired arm-vs-arm comparison
+possible at all, not that it lowers the noise floor.
 
 This is also why `diff`'s training trace and its sampled result disagreed. The trace is keyed
 (paired_training supplies the noise) and showed -0.21 A at sigma >= 4; the sampled evaluation is
