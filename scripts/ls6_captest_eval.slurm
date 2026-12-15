@@ -62,6 +62,16 @@ for arm in $ARMS; do
   python3 -I scripts/analysis/displacement_vector_error.py --arm "capeval_$arm" \
     --pairs 4nny:4nnx 2>&1 | tail -20 || { echo "!! disperr failed for $arm"; rc=1; }
   python3 -I scripts/score_state_rmsd.py "$d" --ids "$PAIR_IDS" 2>&1 | sed -n '2,6p'
+  # CHEMISTRY, ON THE SAME DUMPS. The ladder and the displacement error can both be improved
+  # by a model that stops producing molecules: on 7ciq/7dyn the displacement ranking of the
+  # projection arms was the near-INVERSE of their chemical validity, and the best displacement
+  # score in that set came from an arm whose phosphate was detached (21/100 intact).
+  # An arm that improves displacement while losing validity is not a candidate.
+  echo "---- chemistry (same dumps):"
+  python3 -I scripts/check_chem_validity.py --dumps "$d" --ids "$PAIR_IDS" 2>&1 \
+    | grep -E "^capeval|^arm " || { echo "!! chemistry check produced no row for $arm"; rc=1; }
+  python3 -I scripts/check_residue_bonds.py "$(tr '\n' ',' < "$PAIR_IDS" | sed 's/,$//')" "$d" 2>&1 \
+    | tail -1
 done
 
 echo; echo "######## done rc=$rc  $(date)"
