@@ -1,61 +1,104 @@
 #!/usr/bin/env bash
-# AlphaFold 3 setup. LOGIN NODE ONLY -- compute nodes have no outbound network.
+# AlphaFold 3 setup on LS6. LOGIN NODE ONLY -- compute nodes have no outbound network.
 #
-# AF3 is the fourth arm of the cross-model benchmark. Its inputs are built by
-# scripts/af3_build_inputs.py from the SAME Protenix JSONs that Mol-1 reuses, so
-# all four models see byte-identical sequences, chain order and declared
-# chemistry. See that script's header for the four schema differences.
+# AF3 is the fourth arm of the cross-model benchmark. Inputs come from
+# scripts/af3_build_inputs.py, converted from the SAME Protenix JSONs that Mol-1
+# reuses, so all four models see byte-identical sequences, chain order and
+# declared chemistry.
 #
-# ############################################################################
-# THE WEIGHTS ARE A HARD BLOCKER AND THIS SCRIPT CANNOT REMOVE IT.
+# ---------------------------------------------------------------------------
+# WHY A NATIVE INSTALL AND NOT A CONTAINER. Checked on LS6 2026-12-15:
+#   apptainer/singularity/docker/podman   -- none on PATH
+#   module tacc-apptainer/1.4.1           -- AVAILABLE, so containers can RUN
+#   max_user_namespaces = 0, /etc/subuid empty
+#     -> `apptainer build --fakeroot` is NOT possible, and there is no Docker,
+#        so the image CANNOT be built here. Upstream's Singularity recipe needs
+#        `docker build` plus a local registry on a build machine first.
+#   AF3 images may not be redistributed, so there is no public image to pull.
+# Hence: build the .sif on a machine with Docker and copy it in, OR install
+# natively, which is what this script does. Upstream calls the non-Docker path
+# "not an officially supported mode" and documents it for CPU; it also states
+# that a local non-Docker GPU install needs CUDA, cuDNN and JAX installed
+# correctly, which is the configuration below. Treat GPU numbers from this
+# install as needing a self-consistency check before they are quoted.
 #
-# AlphaFold 3 model parameters are NOT downloadable. Per
-# github.com/google-deepmind/alphafold3 WEIGHTS_TERMS_OF_USE.md they may only be
-# used if received DIRECTLY from Google DeepMind, are limited to non-commercial
-# use by or on behalf of a non-commercial organisation, and MAY NOT be
-# redistributed outside the receiving organisation. Verified 2026-12-15; no
-# change found for 2026.
+# WHAT WE DO NOT NEED. fetch_databases.sh pulls 252 GB compressed / 630 GB
+# unzipped for genetic and template search. Our inputs are MSA-FREE by
+# construction (af3_build_inputs.py sets BOTH unpairedMsa and pairedMsa to ""),
+# and the data pipeline is skipped with --run_data_pipeline=false, so the
+# databases are not fetched. Upstream does not explicitly confirm the DB
+# directory is unnecessary in that mode -- ls6_af3.slurm therefore runs one
+# record first and stops if it fails, rather than assuming.
 #
-# So this cannot be automated. A named person at the institution must request
-# access (subject line per DeepMind's instructions, e.g. "AlphaFold 3 | Request
-# to access model parameters"), and the grant is at their discretion.
-#
-# Two consequences worth stating before anyone plans around AF3:
-#   * Redistribution is prohibited, so the weights cannot be copied into
-#     $WORK by a third party or shared between groups. The grant has to cover
-#     whoever runs it here.
-#   * Outputs may not be used to train structure-prediction models. That does
-#     NOT affect scoring AF3 against our crystals, but it does forbid using AF3
-#     predictions as fine-tuning targets for Boltz.
-#
-# PROTENIX IS THE STAND-IN THAT ALREADY RAN. Protenix is an open AF3
-# reproduction, and reports/RESULT_crossmodel_miniesm.md already shows an
-# AF3-style model folding the groove better than Boltz while still barely
-# reading the phosphate. So the cross-model question is not blocked on AF3; AF3
-# would confirm it on the original weights rather than a reproduction.
-# ############################################################################
+# WEIGHTS. Saif has downloaded af3.bin.zst directly from Google. They may only
+# be used if received directly from Google and MAY NOT be redistributed outside
+# the receiving organisation, so this script never fetches or copies them: it
+# only checks they are in place, and they must be put there by the grant holder.
+# Outputs may not be used to train structure-prediction models, which forbids
+# using AF3 predictions as fine-tuning targets for Boltz. Scoring AF3 against
+# our crystals is unaffected.
+# ---------------------------------------------------------------------------
 set -euo pipefail
 cd "$WORK/mhc1-boltz"
 
 AF3_WEIGHTS="${AF3_WEIGHTS:-$WORK/assets/af3}"
-if [ ! -d "$AF3_WEIGHTS" ] || [ -z "$(ls -A "$AF3_WEIGHTS" 2>/dev/null)" ]; then
-  echo "!! No AF3 parameters at $AF3_WEIGHTS."
-  echo "!! They must be requested from Google DeepMind by a named person at the"
-  echo "!! institution and cannot be fetched by this script. Set AF3_WEIGHTS to"
-  echo "!! the directory once granted. Nothing was installed."
+AF3_SRC="${AF3_SRC:-$WORK/src/alphafold3}"
+ENV="${AF3_ENV:-$WORK/envs/af3}"
+
+# ---- 1. weights present, and named as upstream names them --------------------
+if [ ! -d "$AF3_WEIGHTS" ]; then
+  echo "!! $AF3_WEIGHTS does not exist."
+  echo "!! Create it and place af3.bin (or af3.bin.zst) there. The parameters"
+  echo "!! cannot be fetched by this script -- only the grant holder may move them."
   exit 3
 fi
-echo "AF3 parameters found at $AF3_WEIGHTS"
-
-ENV="$WORK/envs/af3"
-if [ ! -d "$ENV" ]; then
-  python3 -m venv "$ENV"
-  "$ENV/bin/pip" install -q --upgrade pip
-  "$ENV/bin/pip" install -q "jax[cuda12]" dm-haiku  # AF3 pins its own; see upstream docs
-  echo "created $ENV"
-else
-  echo "$ENV already exists; not touching it"
+found=$(find "$AF3_WEIGHTS" -maxdepth 1 -name 'af3*.bin' -o -maxdepth 1 -name 'af3*.bin.zst' | head -1)
+if [ -z "$found" ]; then
+  echo "!! No af3*.bin or af3*.bin.zst in $AF3_WEIGHTS. Contents:"
+  ls -la "$AF3_WEIGHTS" | sed 's/^/!!   /'
+  exit 3
 fi
+echo "weights: $found ($(du -h "$found" | cut -f1))"
+case "$found" in
+  *.zst) echo "   NOTE: still compressed. Upstream does not state whether run_alphafold.py"
+         echo "   reads .zst directly. If inference fails to load it, decompress in place"
+         echo "   with: unzstd '$found'  (keeps the original)";;
+esac
 
+# ---- 2. toolchain ------------------------------------------------------------
+module load python/3.12.11 cuda/12.8 hmmer/3.4 2>/dev/null || {
+  echo "!! module load failed; AF3 needs python 3.12 and CUDA 12.x"; exit 4; }
+python3 --version
+command -v uv >/dev/null 2>&1 || {
+  echo "installing uv to \$HOME/.local/bin"
+  curl -LsSf https://astral.sh/uv/install.sh | sh
+  export PATH="$HOME/.local/bin:$PATH"; }
+uv --version
+
+# ---- 3. source ---------------------------------------------------------------
+if [ ! -d "$AF3_SRC/.git" ]; then
+  mkdir -p "$(dirname "$AF3_SRC")"
+  git clone --depth 1 https://github.com/google-deepmind/alphafold3.git "$AF3_SRC"
+else
+  echo "$AF3_SRC already cloned; leaving it as is"
+fi
+cd "$AF3_SRC"
+echo "alphafold3 at $(git rev-parse --short HEAD)"
+
+# ---- 4. environment ----------------------------------------------------------
+# uv sync builds the package; build_data writes the CCD/chemical-component data
+# that inference needs (small, unrelated to the 252 GB genetic databases).
+uv venv --python 3.12 "$ENV"
+VIRTUAL_ENV="$ENV" uv sync
+VIRTUAL_ENV="$ENV" uv pip install -q "jax[cuda12]"
+VIRTUAL_ENV="$ENV" uv run build_data
+echo "env ready at $ENV"
+
+# ---- 5. inputs ---------------------------------------------------------------
+cd "$WORK/mhc1-boltz"
 python3 -I scripts/af3_build_inputs.py --out runs/af3/inputs
-echo "inputs built under runs/af3/inputs; run scripts/ls6_af3.slurm next"
+echo
+echo "NEXT: sbatch scripts/ls6_af3.slurm   (runs ONE record first as a smoke test)"
+echo "CAUTION: upstream verified 5,120 tokens on an A100 *80 GB*. LS6 has A100 40 GB,"
+echo "which upstream does not characterise. Our complexes are ~380 tokens / ~3.9k atoms,"
+echo "far below that, but the first run is still treated as a capacity probe."
