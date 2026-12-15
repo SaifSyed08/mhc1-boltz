@@ -346,6 +346,27 @@ def test_attach():
     return len(FAILED) == failed_before
 
 
+def test_inert_shape_guard():
+    """T14-T15: assert_inert must refuse mismatched token counts, not broadcast through them."""
+    print("\nINERTNESS GATE SHAPE GUARD")
+    mod = PM.PhosphoConditioning(8, 6)
+    s_ok = torch.randn(1, 5, 8); z_ok = torch.randn(1, 5, 5, 6); m_ok = torch.zeros(1, 5)
+    try:
+        mod.assert_inert(s_ok, z_ok, m_ok); ok = True; why = ""
+    except Exception as e:
+        ok = False; why = f"{type(e).__name__}: {e}"
+    check("T14 matching shapes pass the gate", ok, why)
+    m_bad = torch.zeros(1, 7)        # the real failure: mask from a different record
+    try:
+        mod.assert_inert(s_ok, z_ok, m_bad); msg = ""
+    except ValueError as e:
+        msg = str(e)
+    except Exception as e:
+        msg = f"WRONG EXCEPTION {type(e).__name__}"
+    check("T15 a mask from a DIFFERENT record raises ValueError naming the counts",
+          "token counts disagree" in msg, msg[:80])
+
+
 def test_zdim_inference():
     """T10-T13: infer the pair dimension from Boltz's REAL attribute layout.
 
@@ -400,6 +421,7 @@ def test_zdim_inference():
 
 
 if __name__ == "__main__":
+    test_inert_shape_guard()
     test_zdim_inference()
     rc = 0
     for one_hot in (True, False):

@@ -143,6 +143,15 @@ class PhosphoConditioning(nn.Module):
         layers with no bias give exactly x + 0, so anything other than bit-identity is a
         bug (a bias left on, a non-zero init, a dtype promotion), not a tolerance question.
         """
+        # Shapes first, with a message. A mismatch here used to surface as a broadcast
+        # error from inside forward (382 against 391 tokens), which reads as a bug in the
+        # conditioning rather than in the caller's fixture.
+        if not (s_inputs.shape[1] == z.shape[1] == z.shape[2] == m.shape[1]):
+            raise ValueError(
+                f"assert_inert: token counts disagree -- s_inputs {tuple(s_inputs.shape)}, "
+                f"z {tuple(z.shape)}, mask {tuple(m.shape)}. All three must describe the "
+                f"SAME record; sizing s from one record and the mask from another is how "
+                f"this first failed.")
         s2, z2 = self.forward(s_inputs, z, m)
         ds = float((s2 - s_inputs).abs().max())
         dz = float((z2 - z).abs().max())

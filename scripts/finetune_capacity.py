@@ -367,9 +367,15 @@ def main() -> int:
               "inertness gate is VACUOUS for this arm, not passed. Arms that inject the "
               "mask must attach it and re-run this gate.", flush=True)
     else:
-        s = torch.randn(1, fa["token_pad_mask"].shape[1], cond.w_s.out_features, device=dev)
-        z = torch.randn(1, s.shape[1], s.shape[1], cond.w_zi.out_features, device=dev)
-        cond.assert_inert(s, z, PM.token_phospho_mask(fb))
+        # EVERY TENSOR IN THIS GATE IS SIZED FROM THE MASK. `s` was sized from fa's token
+        # count and the mask taken from fb -- 382 against 391, because the two records do not
+        # have the same number of tokens -- and the gate died broadcasting rather than
+        # testing anything. Deriving all three from one source makes that unrepresentable.
+        m_gate = PM.token_phospho_mask(fb)
+        n_tok = m_gate.shape[1]
+        s = torch.randn(1, n_tok, cond.w_s.out_features, device=dev)
+        z = torch.randn(1, n_tok, n_tok, cond.w_zi.out_features, device=dev)
+        cond.assert_inert(s, z, m_gate)
         print("[gate] step-0 inertness: PASS (the module is a no-op at initialisation)",
               flush=True)
 
