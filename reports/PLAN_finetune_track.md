@@ -501,3 +501,34 @@ Noted here before the numbers arrive, so the distinction cannot be made to fit t
 Also measurable from the same lines: at sigma 5.639 the differential loss is
 0.8635 - 0.4759 = **0.3876**, against 0.0048 at sigma 0.172 -- an 80-fold difference. The
 paired objective's gradient really does live almost entirely at high sigma.
+
+### Turning the mask null into a determinism check
+If the conditioning never leaves zero, the seven arms collapse to four distinct configurations
+with accidental replicates:
+
+| configuration | arms | n |
+|---|---|---|
+| no training | zeroshot | 1 |
+| structure loss only | **ft, mask, maskshift** | **3** |
+| structure + true differential | **diff, both** | **2** |
+| structure + permuted differential | sham | 1 |
+
+The replicates are not waste. `ft`, `mask` and `maskshift` ran in separate SLURM tasks, on
+separate GPUs, from the same checkpoint with the same seed -- and their step-0/10/20/30/40
+losses are bit-identical. **If their ladder `after` values are also identical, the whole
+pipeline is deterministic across tasks and the 2x2 contrasts are measuring weights and nothing
+else. If they differ, something is non-deterministic and every contrast in the table is
+suspect at that magnitude.** That is a stronger check than the `before`-column identity test,
+which only shares a checkpoint, not a training run.
+
+So the reporting order gains a step, before any contrast is read:
+1. conditioning weight norms -- is the mask factor a null?
+2. **do the accidental replicates agree?** -- is the pipeline deterministic across tasks?
+3. the `before` column -- identical across arms, as the same checkpoint requires
+4. only then the contrasts, with `diff - ft` (n=2 vs n=3) as the live comparison
+5. sampled evaluation with chemistry on anything that moved
+
+Step 2 also gives the first honest error bar on this experiment: the spread among three
+identically-configured arms IS the measurement noise, at this seed, for this pipeline. Every
+contrast must clear it. Without the accidental replicates there would be no such estimate from
+this run at all.
