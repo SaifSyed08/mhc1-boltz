@@ -114,10 +114,15 @@ region it does not measure.
 Training draws sigma from `sigma_data * exp(N(-1.2, 1.5))`, so the fraction of training draws
 above each level is:
 
-    sigma     4      16      64     330    2560
-    training  63%    28%     5.3%   0.09%  ~0%
+    sigma     4        16       64      330     2560
+    training  54.94%   21.19%   4.23%   0.24%   0.00%
 
-So the model is trained almost entirely below sigma 64 (94.7% of draws) while the sampler
+(These are the computed values. An earlier draft of this paragraph carried 63 / 28 / 5.3 /
+0.09, which I wrote from estimate in the same breath as running the calculation that printed
+the correct ones -- the identical error this report's own CORRECTION section is about. Fixed
+here rather than quietly.)
+
+So the model is trained almost entirely below sigma 64 (95.77% of draws) while the sampler
 spends **48.5% of its steps above it**. The high-sigma steps are the least-trained part of the
 trajectory and the part the ladder does not probe, and they are the steps that set the layout
 the rest of the run refines. Whether that mismatch matters is not established here -- it is
