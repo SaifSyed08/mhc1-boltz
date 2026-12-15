@@ -14,12 +14,14 @@ if "--seeds" in sys.argv:
 PAIRS=[("7ciq","7cir"),("7ciq","7dyn"),("4nny","4nnx"),("7s8f","7s8a"),("7s7e","7s7f")]
 if "--pairs" in sys.argv:
     PAIRS=[tuple(x.split(":")) for x in sys.argv[sys.argv.index("--pairs")+1].split(",")]
-if "--arm-dir" in sys.argv:
-    # A single arm that is its OWN w0 and w2: used for a fine-tuned checkpoint, which has no
-    # guided/unguided pair -- the comparison there is against the zero-motion baseline and
-    # against the other arms' directories, not within one directory.
-    d=sys.argv[sys.argv.index("--arm-dir")+1]
-    ARMS={d.rstrip("/").split("/")[-1]:(d,d)}
+if "--arm" in sys.argv:
+    # A single arm, named NOT path-qualified: this file prefixes runs/eval_val99/ itself, so
+    # passing a path double-prefixes it (the first version of this flag did, and the row
+    # vanished as a bare SKIP until the handler was made to say why). Used for a fine-tuned
+    # checkpoint, which has no guided/unguided pair -- there the comparison is against the
+    # zero-motion baseline and against the other arms, not within one directory.
+    _a=sys.argv[sys.argv.index("--arm")+1].rstrip("/").split("/")[-1]
+    ARMS={_a:(_a,_a)}
 def disp(arm,a,b):
     ra,rb=S.Rec(a,arm),S.Rec(b,arm)
     for r in (ra,rb):

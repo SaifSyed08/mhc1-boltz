@@ -59,7 +59,7 @@ for arm in $ARMS; do
   d="runs/eval_val99/capeval_$arm"
   [ -d "$d" ] || continue
   echo; echo "================ capeval_$arm"
-  python3 -I scripts/analysis/displacement_vector_error.py --arm-dir "$d" \
+  python3 -I scripts/analysis/displacement_vector_error.py --arm "capeval_$arm" \
     --pairs 4nny:4nnx 2>&1 | tail -20 || { echo "!! disperr failed for $arm"; rc=1; }
   python3 -I scripts/score_state_rmsd.py "$d" --ids "$PAIR_IDS" 2>&1 | sed -n '2,6p'
 done
