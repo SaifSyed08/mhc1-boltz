@@ -42,6 +42,55 @@ prediction follows from what the objective penalises.
 
 It is also the first coherent transfer anywhere in this project's fine-tuning or guidance work.
 
+## THE COST TRANSFERS TOO, AND IT IS LARGER THAN THE GAIN
+I flagged the shared cost as unmeasured and said it was free to check. Checked, it changes the
+conclusion. The error budget is `|e_A|^2 + |e_B|^2 = 2m^2 + 2d^2`, so m and d are in the same
+units and can be added:
+
+| pair | arm | shared m | diff d | **TOTAL** | vs zeroshot |
+|---|---|---|---|---|---|
+| 7ciq/7cir | zeroshot | 1.861 | 0.942 | 8.701 | |
+| | ft | 1.903 | 0.962 | 9.094 | +0.392 |
+| | **diff** | 1.926 | 0.936 | **9.171** | **+0.470** |
+| 7ciq/7dyn | zeroshot | 1.011 | 1.089 | 4.416 | |
+| | ft | 1.018 | 1.110 | 4.537 | +0.121 |
+| | **diff** | 1.089 | **1.046** | **4.560** | **+0.144** |
+| 4nny/4nnx (trained) | zeroshot | 0.540 | 0.480 | 1.044 | |
+| | **ft** | 0.314 | 0.238 | **0.310** | **-0.734** |
+| | diff | 0.414 | 0.230 | 0.449 | -0.595 |
+| 7s7e/7s7f | zeroshot | 0.510 | 0.130 | 0.554 | |
+| | ft | 0.534 | 0.136 | 0.607 | +0.053 |
+| | **diff** | 0.564 | 0.148 | **0.680** | **+0.126** |
+| 7s8f/7s8a | zeroshot | 0.683 | 0.215 | 1.025 | |
+| | ft | 0.636 | 0.195 | 0.885 | -0.140 |
+| | diff | 0.670 | 0.220 | 0.995 | -0.031 |
+
+**On total error `diff` is worse than `ft` on all five pairs, and worse than the pretrained model
+on three of the four unseen pairs.** Per component, against pretrained, on unseen pairs only:
+
+| pair | shared | differential | verdict |
+|---|---|---|---|
+| 7ciq/7cir | +0.065 | -0.006 | cost exceeds gain |
+| **7ciq/7dyn** | **+0.078** | **-0.043** | **cost exceeds gain** |
+| 7s7e/7s7f | +0.054 | +0.018 | cost exceeds gain |
+| 7s8f/7s8a | -0.013 | +0.005 | gain exceeds cost |
+
+**So the transfer is a REALLOCATION, not an improvement.** On 7ciq/7dyn -- the pair I reported as
+the first coherent transfer in the project -- `diff` wins the differential by 0.043 in d and
+loses 0.078 in m, and its TOTAL error is worse than both `ft` and the pretrained model. The
+headline above is true as stated and still misleading: the differential gain is real, resolved,
+and paid for at roughly twice its size out of the shared term, on the same pair, on an instrument
+that can see both.
+
+**And `ft` is no better off-target.** It too is worse than pretrained in total on 7ciq/7cir
+(+0.392), 7ciq/7dyn (+0.121) and 7s7e/7s7f (+0.053), improving only on the trained pair and
+7s8f/7s8a. Fine-tuning on one pair degrades the model on most others regardless of the objective.
+
+The usable finding is therefore narrower and negative: **the differential objective moves error
+between the two halves of the budget at an unfavourable exchange rate, and neither arm improves
+total accuracy on a pair it did not train on.** That is a result about the method, not about
+phosphorylation, and it is the thing to characterise next rather than tune.
+
 ## What this does NOT license
 * **One unseen responsive pair, not two.** 7ciq/7dyn resolves; 7ciq/7cir does not (-0.0118, CI
   spans zero). So it is 1 of 2, and 7cir is the pair where the model's shared error exceeds the
