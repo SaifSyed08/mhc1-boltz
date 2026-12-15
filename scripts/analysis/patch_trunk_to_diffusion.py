@@ -287,6 +287,9 @@ def main():
                          "'each' to run one patch per tensor separately")
     ap.add_argument("--dose", default="1,2,4,8,all")
     ap.add_argument("--samples", type=int, default=10)
+    ap.add_argument("--n-random", type=int, default=1,
+                    help="independent matched-norm random directions per dose; 1 cannot "
+                         "separate a real direction from draw variance")
     ap.add_argument("--seed", type=int, default=20261215)
     ap.add_argument("--out", default="runs/eval_val99",
                     help="root under which patch_<condition>/structures/<rec>/coords.npz go")
@@ -410,8 +413,15 @@ def main():
                 sel = pep[:nd]
                 conditions.append((f"real_{label_t}_n{nd}",
                                    make_patch(donor, pairs, sel, ts, mode="real")))
-                conditions.append((f"rand_{label_t}_n{nd}",
-                                   make_patch(donor, pairs, sel, ts, mode="random", rng=rng)))
+                # SEVERAL random draws per dose, not one. With a single draw, "the real
+                # direction is special" cannot be told apart from draw-to-draw variance --
+                # and at n4 one draw gave cos +0.738 while at n8 another gave -0.572, which
+                # is exactly that variance masquerading as a result. The published steering
+                # work nulls against 19 directions for the same reason.
+                for j in range(a.n_random):
+                    conditions.append((f"rand{j}_{label_t}_n{nd}",
+                                       make_patch(donor, pairs, sel, ts, mode="random",
+                                                  rng=rng)))
             gsel = groove_positions(fa, len(pep))
             gsel = [g for g in gsel if g in a2b][:len(pep)]
             conditions.append((f"groove_{label_t}_n{len(gsel)}",

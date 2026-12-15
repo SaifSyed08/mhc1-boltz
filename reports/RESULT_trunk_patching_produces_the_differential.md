@@ -81,6 +81,65 @@ under-reads the difference it writes. The four-way trunk/diffusion splice is the
 that separates those two, and `z_trunk` — whose peptide delta is 1.5495e-01, LARGER than
 `s_trunk`'s 1.0128e-01 — is the other route that has not yet been patched.
 
+---
+
+## Addendum, job 3682152: all three tensors, and a correction to the specificity claim
+
+### s_inputs is a perfect null, which validates the pipeline
+
+Every `s_inputs` arm — real and random, at every dose — returned **exactly** `+0.0000`
+recovery and `0.000` Å shift. The donor delta there is exactly zero (the input embedder is
+per-token), so the patch is the identity, and the pipeline reproduced the baseline bit for
+bit across 25 samples. That is the strongest available check that the replay machinery is
+deterministic and introduces no spurious motion. `s_trunk` n8 also replicated
+bit-identically across jobs: +0.3364, shift 2.209, cos +0.757.
+
+### z_trunk carries MORE signal and does FAR less with it
+
+| route | donor delta at the peptide | \|shift\| | recovery |
+|---|---|---|---|
+| s_trunk, n8 | 1.0128e-01 | **2.209** | **+0.3364** |
+| z_trunk, n8 | **1.5495e-01** | 0.220 | +0.0233 |
+
+The pair representation holds a *larger* difference between the two states and moves the
+peptide **ten times less**: about 15-fold less output per unit of imported difference. So the
+single representation is the effective route into the diffusion module, not the pair
+representation, even though the pair representation knows more.
+
+### CORRECTION: directional specificity is NOT established
+
+The earlier version of this report treated the soft-mode worry as a caveat. With all doses in
+hand it is a live alternative explanation for part of the claim, and this is the correction:
+
+```
+real_s_trunk_n4   +0.2006   shift 1.177   cos +0.858   rec/A +0.170
+rand_s_trunk_n4   +0.0472   shift 0.319   cos +0.738   rec/A +0.148
+rand_s_trunk_n8   -0.0323   shift 0.265   cos -0.572   rec/A -0.122
+```
+
+At n4 a RANDOM direction is nearly as aligned per unit of movement as the real one
+(+0.148 vs +0.170). The random arms' cos swings from +0.738 to −0.572 across doses, which is
+draw-to-draw variance, and with a single draw per dose it cannot be told apart from a real
+directional effect. Job 3682169 re-runs with **8 independent random draws per dose** to
+settle it; the published steering work nulls against 19 directions for this reason.
+
+**Split the claim in two:**
+
+* **Efficacy specificity — SOLID.** At matched representation-space norm the true difference
+  moves the peptide 2.209 Å against random's 0.265–0.319 Å, about 7×. The true difference is
+  a far more effective direction for driving the diffusion module, and most of the recovery
+  advantage comes from this, not from better alignment.
+* **Directional specificity — NOT ESTABLISHED** pending 3682169.
+
+The groove control is unaffected by this and still stands: a third of the imported
+difference, 316× less peptide motion.
+
+### The n2 anomaly is deterministic, and unexplained
+
+`real_s_trunk_n2` came out at −0.0136 with cos −0.455 in BOTH jobs — identical to four
+decimal places. Patching two peptide positions reproducibly moves the peptide AWAY from the
+phosphorylated conformation. It is not noise and this report does not explain it.
+
 ## Method note worth keeping
 
 `--samples` was a dead argument in the first run (3682090): `replay()` reuses the kwargs the
