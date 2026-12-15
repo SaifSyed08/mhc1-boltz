@@ -40,8 +40,19 @@ Bootstrap over 2000 resamples of the 50 samples, resampling BOTH arms:
     hybrid - ft, state B : -0.0331 A   95% CI [-0.0588, -0.0089]
     better on BOTH states in 99.1% of resamples
 
-Chemistry survives the recombination: 0 of 8 C-N bonds outside the window in either hybrid
-state, worst 1.242/1.272 against ft's 1.246/1.269 and the crystals' 1.337/1.349.
+Chemistry, as far as it was tested: 0 of 8 C-N bonds outside the window in either hybrid state,
+worst 1.242/1.272 against ft's 1.246/1.269 and the crystals' 1.337/1.349.
+
+**The phosphoester O-P bond was NOT tested on the hybrid, and cannot be.** The midpoint is
+defined only on atoms present in both records, and the phosphate exists in just one of them
+(4nnx), so it is outside the 66-atom shared set the hybrid is built on. "Chemistry survives the
+recombination" therefore covers the peptide backbone and nothing else -- and the phosphate is
+precisely the group whose geometry the guidance track kept breaking (`bp_p2plc`: 21/100 intact
+with a DETACHED phosphate). A hybrid that is sound on C-N says nothing about it.
+
+Closing that would mean carrying each state's own phosphate through unchanged, which makes the
+hybrid a different construction from the one specified -- so it is recorded as an untested gap
+rather than patched over.
 
 ### Three limitations, none of which the numbers above show
 * **Mean structures are not predictions.** Averaging 50 samples contracts every C-N bond by
