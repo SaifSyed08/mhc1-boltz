@@ -99,13 +99,27 @@ def pred_vs_pred(a: dict, b: dict) -> float:
     return float(np.sqrt((d ** 2).mean()))
 
 
-def collect(root: Path) -> dict[str, dict[str, list[Path]]]:
-    """model -> job name -> sorted sample structures."""
+def collect(root: Path, sample_dirs_only: bool = False) -> dict[str, dict[str, list[Path]]]:
+    """model -> job name -> sorted sample structures.
+
+    sample_dirs_only is for ALPHAFOLD 3, whose output tree is
+
+        <job>/<job>_model.cif                       <- the RANKED BEST, a duplicate
+        <job>/seed-N_sample-M/<job>_seed-N_sample-M_model.cif
+
+    The top-level file repeats whichever sample ranked first, so counting it would give
+    that one sample double weight -- deflating the within-arm spread and perturbing the
+    mod-vs-nomod distance by an amount that differs per arm, i.e. exactly the statistic
+    this script exists to compare. The flag defaults to False so Protenix numbers already
+    published from this script are reproduced bit-identically.
+    """
     out: dict[str, dict[str, list[Path]]] = {}
     for model_dir in sorted(p for p in root.iterdir() if p.is_dir()
                             and p.name != "inputs"):
         jobs: dict[str, list[Path]] = {}
         for f in sorted(model_dir.rglob("*.cif")):
+            if sample_dirs_only and not f.parent.name.startswith("seed-"):
+                continue
             # job name is the directory Protenix names after the input job
             name = None
             for part in f.parts:
@@ -125,6 +139,9 @@ def main() -> int:
     ap.add_argument("--root", default="runs/protenix")
     ap.add_argument("--structures", default="data/processed/structures")
     ap.add_argument("--selection", default="data/chain_selection.json")
+    ap.add_argument("--sample-dirs-only", action="store_true",
+                    help="AlphaFold 3 layout: count only cif inside seed-*_sample-* dirs, "
+                         "skipping the top-level ranked-best duplicate")
     a = ap.parse_args()
 
     root = Path(a.root)
@@ -133,7 +150,7 @@ def main() -> int:
         return 1
     sel_all = json.loads(Path(a.selection).read_text())
     struct_dir = Path(a.structures)
-    found = collect(root)
+    found = collect(root, sample_dirs_only=a.sample_dirs_only)
     if not found:
         print(f"!! no predictions under {root}")
         return 1
