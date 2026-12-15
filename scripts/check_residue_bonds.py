@@ -60,7 +60,9 @@ def main():
             print(f"  {rid}: fails {sorted(fails(read_truth(rid, sys.argv[3]))) or 'none'}")
         return
     ids = sys.argv[1].split(",")
-    print(f"{'arm':<12}{'samples':>8}{'fail any':>10}  per-bond share of samples failing")
+    print(f"{'arm':<12}{'samples':>8}{'bond fail':>10}  per-bond share of samples failing")
+    print("  'bond fail' excludes samples that merely have no modified residue; those are "
+          "reported in brackets.")
     for arm in sys.argv[2:]:
         n = bad = unread = 0
         missing = []
@@ -88,13 +90,25 @@ def main():
                     f = {"UNREADABLE"}
                     unread += 1
                 n += 1
-                bad += bool(f)
+                # "fail any" counts BOND failures only. A sample whose only entry is
+                # NO_MODIFIED_RESIDUE has no phosphosite to measure, which is the correct
+                # state for an unmodified record and must not enter the failure rate.
+                bad += bool(f - {"NO_MODIFIED_RESIDUE"})
                 for b in f:
                     cnt[b] = cnt.get(b, 0) + 1
         d = max(n, 1)
+        # NO_MODIFIED_RESIDUE IS NOT A BOND FAILURE for a record that has no phosphosite.
+        # Counting it as one made this tool report "fail any 61%" on a pair whose actual
+        # bond-failure rate was 11%: the other 50% was 7ciq, the UNMODIFIED member, correctly
+        # reporting that it has nothing to measure. Read as a chemistry gate that is a false
+        # alarm on half the samples. It is now reported on its own, outside the rate.
+        nomod = cnt.pop("NO_MODIFIED_RESIDUE", 0)
         line = (f"{Path(arm).name:<12}{n:>8}{bad / d:>10.0%}  " +
                 " ".join(f"{b} {c / d:.0%}" for b, c in sorted(cnt.items(),
                                                                key=lambda t: -t[1])))
+        if nomod:
+            line += (f"  [{nomod}/{n} samples have NO modified residue -- correct for an "
+                     f"unmodified record, NOT a bond failure]")
         if unread:
             line += f"  !! {unread}/{n} samples UNREADABLE and counted in the denominator"
         if missing:
