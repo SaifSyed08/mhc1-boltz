@@ -74,7 +74,18 @@ echo "######## selftest passed for every arm"
 
 for arm in $ARMS; do
   echo "######## arm=$arm  pair=$PAIR  seed=$SEED  $(date +%H:%M:%S)"
-  out="runs/captest/${arm}_$(echo "$PAIR" | tr ',' '-')_s${SEED}"
+  # CAP_TAG keeps a re-run from overwriting an existing arm WITHOUT changing the seed. The
+  # seed must stay fixed: `sham` and `diff` are compared step by step on identical sigmas and
+  # identical keyed noise, and a new seed would break the pairing the comparison rests on.
+  out="runs/captest/${arm}_$(echo "$PAIR" | tr ',' '-')_s${SEED}${CAP_TAG:-}"
+  # REFUSE to overwrite a finished arm. A re-run that silently replaces a completed
+  # final.ckpt destroys the only copy of a result that cost GPU hours, and the loss is not
+  # visible until someone tries to re-read it. Pass CAP_TAG to run a variant alongside.
+  if [ -f "$out/final.ckpt" ] && [ -z "${CAP_FORCE:-}" ]; then
+    echo "!! $out/final.ckpt already exists. Set CAP_TAG=<suffix> to run a variant alongside"
+    echo "   it, or CAP_FORCE=1 to overwrite deliberately. Refusing."
+    rc=1; continue
+  fi
   python3 -I scripts/finetune_capacity.py --arm "$arm" --pair "$PAIR" --steps "$STEPS" \
     --lr "$LR" ${CAP_COND_LR:+--cond-lr "$CAP_COND_LR"} ${CAP_DIFF_SCALE:+--diff-scale "$CAP_DIFF_SCALE"} \
     --sigma "$SIGMA" --seed "$SEED" --out "$out" \
@@ -92,7 +103,18 @@ done
 # Execution assertions, not configuration banners (the blocker-12 lesson): every arm must
 # have reported a real step, and the zeroshot arm must have reported none.
 for arm in $ARMS; do
-  out="runs/captest/${arm}_$(echo "$PAIR" | tr ',' '-')_s${SEED}"
+  # CAP_TAG keeps a re-run from overwriting an existing arm WITHOUT changing the seed. The
+  # seed must stay fixed: `sham` and `diff` are compared step by step on identical sigmas and
+  # identical keyed noise, and a new seed would break the pairing the comparison rests on.
+  out="runs/captest/${arm}_$(echo "$PAIR" | tr ',' '-')_s${SEED}${CAP_TAG:-}"
+  # REFUSE to overwrite a finished arm. A re-run that silently replaces a completed
+  # final.ckpt destroys the only copy of a result that cost GPU hours, and the loss is not
+  # visible until someone tries to re-read it. Pass CAP_TAG to run a variant alongside.
+  if [ -f "$out/final.ckpt" ] && [ -z "${CAP_FORCE:-}" ]; then
+    echo "!! $out/final.ckpt already exists. Set CAP_TAG=<suffix> to run a variant alongside"
+    echo "   it, or CAP_FORCE=1 to overwrite deliberately. Refusing."
+    rc=1; continue
+  fi
   n=$(python3 -c "import json,sys;print(len(json.load(open('$out/trainlog.json'))['log']))" 2>/dev/null || echo -1)
   if [ "$arm" = "zeroshot" ]; then
     # The null arm MEASURES without stepping, so it must log reps -- logging zero would
