@@ -174,10 +174,39 @@ def attach_phospho_conditioning(model, s_dim=None, z_dim=None, mask_fn=None):
         mask_fn = token_phospho_mask
     if s_dim is None:
         s_dim = model.s_init.in_features
+    # INFERRING THE PAIR DIMENSION. `model.rel_pos` is a RelativePositionEncoder, not a
+    # Linear, so it has no `out_features` and the single-source guess here failed on every
+    # mask-using arm with "could not infer z_dim; pass it" -- after the checkpoint had
+    # loaded. Boltz exposes token_z in several places (model.py:155-171):
+    #     self.z_init_1 = nn.Linear(s_input_dim, token_z, bias=False)
+    #     self.rel_pos  = RelativePositionEncoder(token_z)  ->  .linear_layer out_features
+    # so they are tried in order and the one that answered is printed, because a silently
+    # inferred dimension is a dimension nobody checks.
+    z_src = "passed in"
     if z_dim is None:
-        z_dim = model.rel_pos.out_features if hasattr(model.rel_pos, "out_features") else None
-    if z_dim is None:
-        raise ValueError("attach_phospho_conditioning: could not infer z_dim; pass it")
+        sources = (
+            ("model.z_init_1.out_features", lambda: model.z_init_1.out_features),
+            ("model.z_init_2.out_features", lambda: model.z_init_2.out_features),
+            ("model.rel_pos.linear_layer.out_features",
+             lambda: model.rel_pos.linear_layer.out_features),
+            ("model.rel_pos.out_features", lambda: model.rel_pos.out_features),
+        )
+        tried = []
+        for path, get in sources:
+            try:
+                z_dim = int(get())
+                z_src = path
+                break
+            except Exception as e:
+                tried.append(f"{path} ({type(e).__name__})")
+        if z_dim is None:
+            raise ValueError(
+                "attach_phospho_conditioning: could not infer z_dim from any of: "
+                + "; ".join(tried)
+                + f". The model's top-level attributes are: "
+                + ", ".join(sorted(k for k in dir(model) if not k.startswith('_'))[:40])
+                + ". Pass z_dim explicitly.")
+    print(f"[phospho] z_dim={z_dim} (from {z_src}), s_dim={s_dim}", flush=True)
 
     cond = PhosphoConditioning(s_dim, z_dim)
     dev = next(model.parameters()).device

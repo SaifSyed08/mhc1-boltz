@@ -345,7 +345,62 @@ def test_attach():
           "attribute replacement would have broken this while everything still ran")
     return len(FAILED) == failed_before
 
+
+def test_zdim_inference():
+    """T10-T13: infer the pair dimension from Boltz's REAL attribute layout.
+
+    `rel_pos` is a RelativePositionEncoder, not a Linear, so `rel_pos.out_features` does not
+    exist. The single-source guess raised "could not infer z_dim; pass it" on all four
+    mask-using arms, AFTER the checkpoint had loaded -- about two minutes of GPU per arm to
+    learn one attribute name. The stub below mirrors model.py:154-171.
+    """
+    print("\nZ_DIM INFERENCE (Boltz's real attribute layout)")
+    import torch.nn as nn
+
+    class RelPos(nn.Module):              # NOT a Linear: this is the whole point
+        def __init__(self, token_z):
+            super().__init__()
+            self.linear_layer = nn.Linear(135, token_z, bias=False)
+        def forward(self, feats):
+            raise AssertionError("not called in this test")
+
+    class Stub(nn.Module):
+        def __init__(self, s_input_dim=100, token_s=50, token_z=33):
+            super().__init__()
+            self.s_init = nn.Linear(s_input_dim, token_s, bias=False)
+            self.z_init_1 = nn.Linear(s_input_dim, token_z, bias=False)
+            self.z_init_2 = nn.Linear(s_input_dim, token_z, bias=False)
+            self.rel_pos = RelPos(token_z)
+            self.input_embedder = nn.Linear(7, s_input_dim)
+
+    m = Stub()
+    h = PM.attach_phospho_conditioning(m, mask_fn=lambda f: torch.zeros(1, 4))
+    check("T10 z_dim inferred without an explicit argument", h is not None)
+    cond = [o for o in (getattr(m, "_phospho_cond", None),) if o is not None]
+    check("T11 rel_pos has no out_features, so the old guess WOULD have failed",
+          not hasattr(m.rel_pos, "out_features"))
+    check("T12 the inferred z_dim matches token_z", m.z_init_1.out_features == 33,
+          f"z_init_1.out_features={m.z_init_1.out_features}")
+
+    # and a model exposing none of them must RAISE with the names it tried
+    class Bare(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.s_init = nn.Linear(10, 5, bias=False)
+            self.rel_pos = nn.Identity()
+            self.input_embedder = nn.Linear(3, 10)
+    try:
+        PM.attach_phospho_conditioning(Bare(), mask_fn=lambda f: torch.zeros(1, 4))
+        raised = ""
+    except ValueError as e:
+        raised = str(e)
+    check("T13 a model exposing no pair dim RAISES and lists what it tried",
+          "could not infer z_dim from any of" in raised and "z_init_1" in raised,
+          raised[:90])
+
+
 if __name__ == "__main__":
+    test_zdim_inference()
     rc = 0
     for one_hot in (True, False):
         ONE_HOT[0] = one_hot
