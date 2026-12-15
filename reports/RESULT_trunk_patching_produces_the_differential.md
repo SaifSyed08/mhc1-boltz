@@ -190,6 +190,32 @@ Sign selection appears to need enough of the peptide patched, which is the thres
 decimal places. Patching two peptide positions reproducibly moves the peptide AWAY from the
 phosphorylated conformation. It is not noise and this report does not explain it.
 
+## This converges with the under-production result already on disk
+
+`RESULT_the_model_underproduces_the_differential.md` measured, descriptively, that
+
+    |D_A - D_B| / |xa - xb|  =  0.56-0.59  for 4nny/4nnx
+
+i.e. the model produces a bit over half the MAGNITUDE of the true differential for this pair,
+and much less where the true differential is large (0.13-0.16 for 7ciq/7dyn, 0.27-0.32 for
+7ciq/7cir). It named the defect an amplitude deficit and said the ratio "gives the objective
+a number to move".
+
+The patching result says what that deficit IS, causally: the direction is already available
+to the model as a soft deformation mode of the peptide, and the trunk signal's job is to
+select the **amplitude and sign** along it. An amplitude deficit is exactly what you get when
+the signal that sets amplitude is too weak. Two independent measurements, one descriptive and
+one causal, agreeing on the same defect.
+
+**One caution against generalising, from the same source.** `anm_linear_response.py` records
+that for 7CIQ->7DYN the crystal displacement direction is nearly absent from Boltz's ensemble
+(mean cosine 0.081 against a within-state null of 0.352) -- and that pair is also where the
+model produces least of the differential (0.13-0.16). The soft-mode claim here is measured on
+4nny/4nnx, where the model already produces 0.56-0.59 and which is TRAINING DATA. Whether the
+true differential lies along an available soft mode is likely pair-dependent, and the two
+numbers are not directly comparable in any case: ensemble variation is not perturbation
+response. Job 3682183 patches 3fqt/3fqu, a pair the fine-tune never saw, as the first test.
+
 ## Method note worth keeping
 
 `--samples` was a dead argument in the first run (3682090): `replay()` reuses the kwargs the
