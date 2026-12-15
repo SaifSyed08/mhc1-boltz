@@ -566,3 +566,32 @@ higher rate, not a different objective.
 
 Written before the arms report, so a ladder-only gain cannot be presented as a result and a
 ladder-only null cannot be presented as a refutation.
+
+### Two determinism gates, answered before the arms finished
+Running `report_capacity.py` against the one completed arm (`zeroshot`, job 3679328 task 0):
+
+1. **`zeroshot`'s ladder change is EXACTLY +0.000** (before 1.559, after 1.559). That arm takes
+   no optimiser steps, so its two ladders are the same weights measured twice. Zero to three
+   decimals means the ladder is deterministic WITHIN a job -- no dropout mask, RNG draw or
+   non-deterministic kernel is leaking into the measurement. Any change reported for a trained
+   arm is therefore the weights.
+2. **The `before` value, 1.559, matches the smoke run's band mean exactly** (job 3679318, a
+   different job on a different GPU, reported `band sigma>=4 mean: 1.559`). So the ladder is
+   reproducible ACROSS jobs as well as within one.
+
+Also checked: the 7 selftest directories are excluded by prefix (`[skip] 7 selftest run(s)
+excluded`), and absent arms print `[arm missing]` in every contrast row rather than being
+silently dropped -- the failure mode that would otherwise turn a 3-arm table into a plausible
+7-arm one.
+
+### One correspondence worth noting, post-hoc
+`zeroshot`'s ladder differential ratio over the sigma >= 4 band is **0.551**. The 200-step
+sampled ensemble produces **0.56-0.59** of the 4nnx differential
+(`RESULT_the_model_underproduces_the_differential.md`). The band chosen for reporting therefore
+reproduces the sampled ensemble's ratio to within a hundredth, from single denoising steps.
+
+This is POST-HOC -- the band was chosen as "the region where the deficit is", not fitted to this
+number -- so it is support for the band being the right place to look, not evidence for
+anything else. It does NOT rescue the ladder as a predictor of sampled behaviour: the basin
+result still says the attractor is robust, and a ratio matching at the band level says nothing
+about whether a CHANGE in the band propagates to a change in the attractor.
