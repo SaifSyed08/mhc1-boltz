@@ -31,6 +31,23 @@ PAIR_IDS="${CAPEVAL_IDS:-data/processed/phosbench_fam_4nn.txt}"
 # matter how many records are sampled -- the failure mode where a generalisation run looks
 # complete while measuring only the training pair.
 CAPEVAL_PAIRS="${CAPEVAL_PAIRS:-4nny:4nnx}"
+
+# SAMPLING REGIME, in the arm's own name. Every baseline arm in this project is sampled with
+# BOLTZ_KEYED_NOISE=1 (22 scripts set 1, four set 0) and no capacity arm was -- keyed noise
+# correlates the two states' noise so it cancels in their difference, halving the differential
+# component and leaving the shared one alone. Nothing in any arm name said which regime
+# produced it, and arms from the two were compared as if commensurable for hours
+# (RESULT_keyed_noise_splits_the_project_in_two.md). So the switch now renames the output:
+# an arm sampled keyed CANNOT be confused with the same arm sampled unkeyed.
+CAPEVAL_KEYED="${CAPEVAL_KEYED:-0}"
+if [ "$CAPEVAL_KEYED" = "1" ]; then
+  export BOLTZ_KEYED_NOISE=1
+  REGIME_SUFFIX="_keyed"
+else
+  export BOLTZ_KEYED_NOISE=0
+  REGIME_SUFFIX="_unkeyed"
+fi
+echo "######## sampling regime: BOLTZ_KEYED_NOISE=$BOLTZ_KEYED_NOISE -> suffix $REGIME_SUFFIX"
 CONFIG="${CAPEVAL_CONFIG:-../configs/mhc1_eval_phosbench_fam4nn_s50.yaml}"
 
 if [ -z "$ARMS" ]; then
@@ -46,24 +63,24 @@ for arm in $ARMS; do
   if [ ! -f "$ck" ]; then
     echo "!! $arm: no final.ckpt at $ck"; rc=1; continue
   fi
-  out="runs/eval_val99/capeval_$arm"
+  out="runs/eval_val99/capeval_${arm}${REGIME_SUFFIX}"
   [ -e "$out" ] && mv "$out" "${out}_stale_$(date +%s)"
-  echo; echo "######## arm=capeval_$arm  ckpt=$ck  $(date +%H:%M:%S)"
+  echo; echo "######## arm=capeval_${arm}${REGIME_SUFFIX}  ckpt=$ck  $(date +%H:%M:%S)"
   EVAL_CONFIG="$CONFIG" \
-  EVAL_CKPTS="capeval_$arm:$ck" \
+  EVAL_CKPTS="capeval_${arm}${REGIME_SUFFIX}:$ck" \
   STRUCTURE_DUMP_IDS=all \
-    bash scripts/ls6_eval_val99.slurm || { echo "!! capeval_$arm failed"; rc=1; }
+    bash scripts/ls6_eval_val99.slurm || { echo "!! capeval_${arm}${REGIME_SUFFIX} failed"; rc=1; }
   for r in $(tr ',' ' ' < "$PAIR_IDS"); do
-    [ -f "$out/structures/$r/coords.npz" ] || { echo "!! capeval_$arm: $r dump missing"; rc=1; }
+    [ -f "$out/structures/$r/coords.npz" ] || { echo "!! capeval_${arm}${REGIME_SUFFIX}: $r dump missing"; rc=1; }
   done
 done
 
 echo; echo "######## SCORING -- primary endpoint first"
 for arm in $ARMS; do
-  d="runs/eval_val99/capeval_$arm"
+  d="runs/eval_val99/capeval_${arm}${REGIME_SUFFIX}"
   [ -d "$d" ] || continue
   echo; echo "================ capeval_$arm"
-  python3 -I scripts/analysis/displacement_vector_error.py --arm "capeval_$arm" \
+  python3 -I scripts/analysis/displacement_vector_error.py --arm "capeval_${arm}${REGIME_SUFFIX}" \
     --pairs "$CAPEVAL_PAIRS" 2>&1 | tail -40 || { echo "!! disperr failed for $arm"; rc=1; }
   python3 -I scripts/score_state_rmsd.py "$d" --ids "$PAIR_IDS" 2>&1 | sed -n '2,40p'
   # CHEMISTRY, ON THE SAME DUMPS. The ladder and the displacement error can both be improved
