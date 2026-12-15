@@ -106,9 +106,18 @@ update, so matching `|g|` at step N does not match the trajectory that produced 
 (The "matched subset" first computed used `diff`'s full observed range 0.83-39.20, which
 contains every `sham` value, so the "subset" was the whole set -- no control at all.)
 
-### What would control it
-Rescale `sham`'s differential term by a constant chosen so its median gradient norm matches
-`diff`'s, and re-run. That is a one-arm job. Only then does the comparison isolate the target.
+### The control was run, and the matching works (job 3680234, `--diff-scale 0.35`)
+| arm | median \|g\| | ratio to diff | steps above the 10.0 clip |
+|---|---|---|---|
+| diff | 1.730 | 1.00x | 1/15 |
+| sham, unscaled | 4.430 | 2.56x | 2/15 |
+| **sham, --diff-scale 0.35** | **1.760** | **1.02x** | **0/9 so far** |
+
+The scale was also verified to be applied rather than assumed: predicted step-0 loss
+0.7233 + 0.35 * 3.4959 = **1.9469**, observed **1.9469** exactly. So the two arms are now in the
+same step-size regime and the comparison isolates the target rather than the magnitude. The
+endpoints are not read until the arm finishes -- per-step matching at a single step was the
+earlier mistake and the median over ~21 logged steps is the quantity that matters.
 
 ### What can still be said, as evidence rather than proof
 Two observations that step size does not obviously explain, offered at that strength:
