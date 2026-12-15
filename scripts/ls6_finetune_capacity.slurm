@@ -76,7 +76,8 @@ for arm in $ARMS; do
   echo "######## arm=$arm  pair=$PAIR  seed=$SEED  $(date +%H:%M:%S)"
   out="runs/captest/${arm}_$(echo "$PAIR" | tr ',' '-')_s${SEED}"
   python3 -I scripts/finetune_capacity.py --arm "$arm" --pair "$PAIR" --steps "$STEPS" \
-    --lr "$LR" --sigma "$SIGMA" --seed "$SEED" --out "$out" \
+    --lr "$LR" ${CAP_COND_LR:+--cond-lr "$CAP_COND_LR"} \
+    --sigma "$SIGMA" --seed "$SEED" --out "$out" \
     --zeroshot-reps "${CAP_ZS_REPS:-20}" 2>&1
   a=$?
   if [ $a -ne 0 ]; then

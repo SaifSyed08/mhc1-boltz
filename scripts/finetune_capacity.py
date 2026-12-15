@@ -187,6 +187,11 @@ def main() -> int:
     ap.add_argument("--pair", default="4nny,4nnx")
     ap.add_argument("--steps", type=int, default=200)
     ap.add_argument("--lr", type=float, default=1e-5)
+    ap.add_argument("--cond-lr", type=float, default=None,
+                    help="learning rate for the phospho conditioning only; defaults to --lr. "
+                         "At --lr the zero-initialised conditioning does not measurably move "
+                         "in 200 steps (observed in job 3679328), so the mask factor is "
+                         "untestable without this.")
     ap.add_argument("--seed", type=int, default=20261214)
     ap.add_argument("--sigma", default="sampled",
                     help="'sampled' (default) draws a noise level per step from the model's "
@@ -402,7 +407,31 @@ def main() -> int:
               f"untrained, and the proxy ratio is measured at this same level, so a good "
               f"proxy here does NOT imply a good sampled ensemble.", flush=True)
 
-    opt = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=a.lr)
+    # THE CONDITIONING NEEDS ITS OWN LEARNING RATE, and the arithmetic says why. w_s is a
+    # Linear(1, 455) initialised to EXACTLY zero. Its gradient is delta_s * m, and m flags
+    # about 10 of ~390 tokens, so over 200 steps at lr=1e-5 the weights reach a norm of order
+    # 1e-4 against an s_init.weight norm orders of magnitude larger. The arm then produces a
+    # loss bit-identical to `ft` -- which was observed at steps 0, 10, 20 and 30 of job
+    # 3679328 -- and "the mask does not help" and "the mask never trained" become
+    # indistinguishable in the results table while meaning opposite things.
+    #
+    # --cond-lr defaults to --lr, so the default behaviour is unchanged and no past run is
+    # retroactively reinterpreted. Pass a larger value to actually test the mask.
+    cond_params, base_params = [], []
+    for n_, p_ in model.named_parameters():
+        if not p_.requires_grad:
+            continue
+        (cond_params if "phospho_conditioning" in n_ else base_params).append(p_)
+    cond_lr = a.cond_lr if a.cond_lr is not None else a.lr
+    groups = [dict(params=base_params, lr=a.lr)]
+    if cond_params:
+        groups.append(dict(params=cond_params, lr=cond_lr))
+        print(f"[setup] optimiser: {len(base_params)} base tensors at lr={a.lr}, "
+              f"{len(cond_params)} conditioning tensors at lr={cond_lr}"
+              + ("  <-- SAME lr: at this rate the conditioning will not leave zero in "
+                 f"{a.steps} steps, so a match with `ft` will NOT be evidence about the mask"
+                 if cond_lr == a.lr else ""), flush=True)
+    opt = torch.optim.AdamW(groups, lr=a.lr)
     def keys_fn_for(idx_map):
         return lambda feats: idx_map
 
