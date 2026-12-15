@@ -27,6 +27,10 @@ rc=0
 CAP_RUNS="${CAP_RUNS:-runs/captest}"
 ARMS="${CAPEVAL_ARMS:-}"
 PAIR_IDS="${CAPEVAL_IDS:-data/processed/phosbench_fam_4nn.txt}"
+# The pair list was hardcoded to 4nny:4nnx, which silently reports ONE pair's displacement no
+# matter how many records are sampled -- the failure mode where a generalisation run looks
+# complete while measuring only the training pair.
+CAPEVAL_PAIRS="${CAPEVAL_PAIRS:-4nny:4nnx}"
 CONFIG="${CAPEVAL_CONFIG:-../configs/mhc1_eval_phosbench_fam4nn_s50.yaml}"
 
 if [ -z "$ARMS" ]; then
@@ -36,7 +40,7 @@ if [ -z "$ARMS" ]; then
   exit 2
 fi
 
-echo "######## capacity eval  arms=$ARMS  ids=$PAIR_IDS  $(date)"
+echo "######## capacity eval  arms=$ARMS  ids=$PAIR_IDS  pairs=$CAPEVAL_PAIRS  $(date)"
 for arm in $ARMS; do
   ck="$CAP_RUNS/$arm/final.ckpt"
   if [ ! -f "$ck" ]; then
@@ -60,8 +64,8 @@ for arm in $ARMS; do
   [ -d "$d" ] || continue
   echo; echo "================ capeval_$arm"
   python3 -I scripts/analysis/displacement_vector_error.py --arm "capeval_$arm" \
-    --pairs 4nny:4nnx 2>&1 | tail -20 || { echo "!! disperr failed for $arm"; rc=1; }
-  python3 -I scripts/score_state_rmsd.py "$d" --ids "$PAIR_IDS" 2>&1 | sed -n '2,6p'
+    --pairs "$CAPEVAL_PAIRS" 2>&1 | tail -40 || { echo "!! disperr failed for $arm"; rc=1; }
+  python3 -I scripts/score_state_rmsd.py "$d" --ids "$PAIR_IDS" 2>&1 | sed -n '2,40p'
   # CHEMISTRY, ON THE SAME DUMPS. The ladder and the displacement error can both be improved
   # by a model that stops producing molecules: on 7ciq/7dyn the displacement ranking of the
   # projection arms was the near-INVERSE of their chemical validity, and the best displacement
