@@ -131,7 +131,7 @@ class Boundary:
         self.module.sample = wrapper
         return self
 
-    def replay(self, patch_fn=None, seed=None):
+    def replay(self, patch_fn=None, seed=None, multiplicity=None):
         """Call the real sample() on the captured kwargs, optionally patched.
 
         `_ct` is re-asserted by the caller: model.forward sets structure_module._ct just
@@ -147,10 +147,24 @@ class Boundary:
         kw = dict(self.captured_full)
         if patch_fn is not None:
             kw = patch_fn(kw)
+        if multiplicity is not None:
+            # WITHOUT THIS, --samples IS A DEAD ARGUMENT. replay() reuses the kwargs the
+            # real forward() built, and model(feats) called outside the validation loop
+            # uses diffusion_samples=1, so job 3682090 printed "12 conditions x 10 samples"
+            # and wrote ONE sample per condition, leaving every bootstrap CI degenerate.
+            kw["multiplicity"] = int(multiplicity)
         if seed is not None:
             torch.manual_seed(seed)
         with torch.no_grad():
-            return self._real(**kw)
+            out = self._real(**kw)
+        if multiplicity is not None:
+            got = out["sample_atom_coords"].shape[0]
+            if got != int(multiplicity):
+                raise RuntimeError(
+                    f"asked for {multiplicity} samples and got {got}: the sample count is "
+                    f"not controlled by `multiplicity` in this Boltz revision, and every "
+                    f"interval computed from it would be wrong.")
+        return out
 
     def __exit__(self, *exc):
         self.module.sample = self._real
@@ -343,6 +357,28 @@ def main():
         print("   (positions are the peptide tokens WITH a 1:1 partner -- every peptide\n"
               "    residue EXCEPT the phosphosite, which has none by construction.)")
 
+        # THE GROOVE CONTROL HAS TO BE A CONTROL, NOT A SECOND IDENTITY PATCH. The phospho
+        # signal decays with distance, so if the donor delta at the groove positions is
+        # ~0 then patching them is close to the identity and "the groove does nothing" is
+        # trivially true -- the same trap as s_inputs, which is exactly zero. Reported so
+        # the control can be judged rather than assumed.
+        gsel0 = [g for g in groove_positions(fa, len(pep_a)) if g in a2b]
+        if gsel0:
+            iga = torch.tensor(gsel0, device=dev)
+            igb = torch.tensor([a2b[g] for g in gsel0], device=dev)
+            print(f"[donor delta at the groove control] over {len(gsel0)} positions:")
+            for k in BOUNDARY_KEYS:
+                if k == "z_trunk":
+                    hb = host[k].index_select(1, iga).index_select(2, iga).float()
+                    db = donor[k].index_select(1, igb).index_select(2, igb).float()
+                else:
+                    hb = host[k].index_select(1, iga).float()
+                    db = donor[k].index_select(1, igb).float()
+                rel = float((db - hb).norm() / hb.norm().clamp_min(1e-12))
+                note = ("   <-- near-identity: a null here is trivial, not a control"
+                        if rel < 1e-3 else "")
+                print(f"   {k:10s} relative L2 = {rel:.4e}{note}")
+
         if a.shapes_only:
             print("\n[shapes-only] stopping before diffusion, as asked.")
             return
@@ -385,7 +421,7 @@ def main():
               f"replayed from ONE trunk capture on {x}")
         for name, fn in conditions:
             torch.manual_seed(a.seed)
-            out = B.replay(patch_fn=fn, seed=a.seed)
+            out = B.replay(patch_fn=fn, seed=a.seed, multiplicity=a.samples)
             coords = out["sample_atom_coords"]
             pad = FA["atom_pad_mask"][0].bool()
             preds = [coords[k][pad].float().cpu().numpy() for k in range(coords.shape[0])]

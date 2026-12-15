@@ -102,7 +102,7 @@ def main():
                    if d.startswith("patch_") and d != a.baseline))
 
     print(f"\nbaseline {a.baseline}: {len(base)} samples\n")
-    print(f"{'arm':38}{'recovery':>10}{'95% CI':>22}{'|shift|':>9}{'cos':>7}")
+    print(f"{'arm':38}{'recovery':>10}{'95% CI':>22}{'|shift|':>9}{'cos':>7}{'rec/A':>8}")
     rng = np.random.default_rng(17)
     for arm in arms:
         try:
@@ -120,14 +120,22 @@ def main():
                         out=np.zeros(n), where=mag > 1e-12)
         bs = np.array([rec[rng.integers(0, n, n)].mean() for _ in range(a.boot)])
         lo, hi = np.percentile(bs, [2.5, 97.5])
+        per = rec.mean() / mag.mean() if mag.mean() > 1e-12 else float("nan")
         print(f"{arm:38}{rec.mean():+10.4f}  [{lo:+.4f}, {hi:+.4f}]"
-              f"{mag.mean():9.3f}{cos.mean():+7.3f}")
+              f"{mag.mean():9.3f}{cos.mean():+7.3f}{per:+8.3f}")
 
     print("\nrecovery = <pred_patched - pred_baseline, truth_B - truth_A> / |truth_B - truth_A|^2.")
-    print("|shift| is how far the patch moved the peptide at all; cos is the alignment of that")
-    print("shift with the true differential. A matched-norm random patch should show a |shift|")
-    print("comparable to the real patch's and a cos near zero -- if its recovery is not near")
-    print("zero, the effect is a response to perturbation and not to the phosphorylation signal.")
+    print("|shift| is how far the patch moved the peptide at all.")
+    print()
+    print("READ cos FIRST, NOT recovery. The random control is norm-matched in REPRESENTATION")
+    print("space, and that does not carry over to coordinate space: in job 3682090 the real")
+    print("patch moved the peptide 1.701 A and its matched-norm random twin only 0.411 A. So a")
+    print("larger recovery for the real patch is partly just a larger shift, and `recovery`")
+    print("alone cannot separate direction from magnitude. cos is magnitude-free -- it is the")
+    print("alignment of the shift with the true differential -- and rec/A normalises recovery")
+    print("by distance moved. A real pathway shows a high cos that a random patch of ANY size")
+    print("does not reproduce. Judge the controls on cos and rec/A; quote recovery only to say")
+    print("how much of the differential was actually produced.")
 
 
 if __name__ == "__main__":
