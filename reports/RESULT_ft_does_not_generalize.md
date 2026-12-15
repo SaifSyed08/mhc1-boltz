@@ -53,7 +53,42 @@ leave-one-out -- which has n=1 held-out family and will not settle much either.
 **And one thing worth keeping in view:** 4nny/4nnx is PRE-CUTOFF, inside Boltz-1's own training
 data. So the only pair where fine-tuning helped is the one the base model had already seen.
 
-## A note on the controls
-7s7e/7s7f has a true displacement of 0.143 A -- phosphorylation barely moves that peptide -- and
-both arms predict 0.569. The model invents displacement where there is none, identically before
-and after fine-tuning. Predicting no motion at all beats both arms on that pair by 4x.
+## RETRACTED: "the model invents displacement where there is none"
+An earlier version of this section read the 7s7e/7s7f row (true displacement 0.143 A, both arms
+0.569) as the model inventing motion on a control. **That is wrong**, and checking the same
+question on every pair in `bp_r0` refutes it -- the predicted displacement MAGNITUDE tracks the
+true one where it is small and falls short where it is large:
+
+| pair | true \|displacement\| | predicted \|dp\| (bp_r0) |
+|---|---|---|
+| 7s7e/7s7f | 0.143 | **0.193** |
+| 7s8f/7s8a | 0.290 | **0.299** |
+| 4nny/4nnx | 1.698 | 1.015 |
+| 7ciq/7cir | 1.843 | 0.752 |
+| 7ciq/7dyn | 2.314 | 0.561 |
+
+On the controls the model predicts very nearly the right small displacement. It is
+UNDER-RESPONSIVE on the responsive pairs, which is the project's original premise, and it does
+not fabricate motion on the controls. The retracted claim came from reading one row of one run
+instead of the comparison that was already available at zero cost.
+
+## AN UNEXPLAINED 2x DISCREPANCY, which this exposed
+The same pretrained weights give different control-pair numbers in the two runs:
+
+| pair | bp_r0 \|dp\| / RMSE | capeval_zeroshot \|dp\| / RMSE |
+|---|---|---|
+| 7s7e/7s7f | 0.193 / 0.298 | **0.493 / 0.569** |
+| 7s8f/7s8a | 0.299 / 0.448 | 0.431 / 0.593 |
+| 4nny/4nnx | 1.015 / 0.993 | 1.151 / 1.019 |
+| 7ciq/7cir | 0.752 / 1.913 | 1.286 / 2.040 |
+
+4nny/4nnx agrees to 2.6% and 7s7e/7s7f disagrees by 91%. `capeval_zeroshot` is the pretrained
+checkpoint re-saved through `finetune_capacity.py` and evaluated under
+`mhc1_eval_phosbench_bp9_s50.yaml`; `bp_r0` came from a different config. Candidate causes --
+a different validation split changing how records are cropped or how deep the MSA is, or the
+checkpoint round-trip picking raw weights where the baseline used EMA -- are untested.
+
+**What this does and does not affect.** The generalisation conclusion is a WITHIN-RUN comparison
+(`ft` against `zeroshot`, same config, same records, same sampler), so it stands. What does NOT
+stand is any comparison of these absolute numbers against the baseline arms, and the control-pair
+rows above should not be quoted against `bp_r0`'s until the discrepancy is explained.
