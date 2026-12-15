@@ -181,6 +181,73 @@ def read_dump(rid, arm_dir, k):
     return st
 
 
+def read_truth(rid, arm_dir):
+    """The CRYSTAL, in the same shape `violations` expects -- for calibrating the windows.
+
+    ADDED 2026-12-14, after the capacity arms all "FAILED" at 47-63/100 intact INCLUDING the
+    pretrained model, with every violation marginal (C-N of 1.15-1.18 or 1.46 against a
+    1.20-1.45 window). A predicate that has never been run on the crystals cannot distinguish
+    "the model breaks bonds" from "the window is too narrow for this record", and the earlier
+    calibration (`check_residue_bonds.py --truth 7cir,7dyn,4nnx`) was a DIFFERENT script with
+    different thresholds and did not include 4nny.
+
+    Differs from read_dump in exactly one way: truth coordinates live in SOURCE atom-index
+    space, so they are indexed directly rather than through `r.remap`, and `r.resolved` decides
+    whether an atom exists at all. Getting that backwards would silently compare the right
+    distances between the wrong atoms.
+    """
+    r = Rec(rid, arm_dir)
+    xyz = r.true
+    if not np.isfinite(xyz).all():
+        raise ValueError(f"{rid}: non-finite coordinates in the crystal; refusing")
+    st = {}
+    for ci, c in enumerate(r.ch):
+        if not r.mask[ci] or int(c["mol_type"]) != 0:
+            continue
+        key = str(ci)
+        r0, rn = int(c["res_idx"]), int(c["res_num"])
+        for pos in range(rn):
+            res = r.res[r0 + pos]
+            a0, an = int(res["atom_idx"]), int(res["atom_num"])
+            entry = {"name": r.rn[r0 + pos]}
+            for j in range(a0, a0 + an):
+                if r.resolved[j]:
+                    entry[r.an[j]] = xyz[j]
+            st.setdefault(key, {})[pos + 1] = entry
+    return st
+
+
+def calibrate(ids, arm_dir):
+    """Run the predicate on the crystals. Any violation here indicts the WINDOW."""
+    print(f"CALIBRATION: the predicate applied to the crystals themselves")
+    print(f"  windows: C-N {CN_MIN}-{CN_MAX} A, phosphoester O-P {OP_MIN}-{OP_MAX} A")
+    bad_total = 0
+    for rid in ids:
+        try:
+            v = violations(read_truth(rid, arm_dir))
+        except Exception as e:
+            print(f"  {rid}: !! COULD NOT READ -- {type(e).__name__}: {e}")
+            bad_total += 1
+            continue
+        if v:
+            bad_total += len(v)
+            print(f"  {rid}: {len(v)} VIOLATION(S) IN THE CRYSTAL -> the window is wrong "
+                  f"for this record, not the model")
+            for x in v[:8]:
+                print(f"      {x}")
+        else:
+            print(f"  {rid}: clean -- the window admits this crystal")
+    print()
+    if bad_total:
+        print("!! THE PREDICATE REJECTS AT LEAST ONE CRYSTAL. Any 'intact n/N' computed with")
+        print("   it is not a statement about the model. Do not quote the chemistry column")
+        print("   until the window is widened to admit every crystal in the comparison.")
+    else:
+        print("ok  every crystal passes: a model failure measured with this window is a")
+        print("    statement about the model.")
+    return bad_total
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", help="a run directory to walk for *.pdb")
@@ -189,8 +256,16 @@ def main():
     ap.add_argument("--ids", default=None,
                     help="file of record ids; default = every record in the arm")
     ap.add_argument("--max-show", type=int, default=3)
+    ap.add_argument("--calibrate", metavar="IDS",
+                    help="Run the predicate on the CRYSTALS for these comma-separated ids "
+                         "and report whether the windows admit them. A window that rejects a "
+                         "crystal cannot be used to judge a model.")
     ap.add_argument("--self-test", action="store_true")
     a = ap.parse_args()
+    if a.calibrate:
+        ids = [x.strip() for x in a.calibrate.split(',') if x.strip()]
+        root = (a.dumps[0] if a.dumps else a.root)
+        sys.exit(1 if calibrate(ids, root) else 0)
     if a.self_test:
         return self_test()
 
