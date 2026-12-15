@@ -68,6 +68,33 @@ the contaminated ones.** Every unkeyed differential number in this session -- `f
 of order 0.13-0.17 A. Comparisons BETWEEN unkeyed arms remain valid because the contamination is
 common to them; their absolute differential values overstate the error.
 
+## THE SHARPEST FORM OF IT: the capacity test TRAINED keyed and EVALUATED unkeyed
+`src/paired_training.py` installs a patched `AtomDiffusion.forward` whose noise comes from
+`Coupling.noise_for(keys, ...)` -- keyed on atom identity, "identical wherever a key repeats" --
+and `finetune_capacity.py` wraps every training step in `PT.coupled(AtomDiffusion, coup, tag,
+keys_fn_for(...))`. So **the differential loss was supervised on matched noise**: what it
+penalised really was the phosphate's effect, with the noise field held fixed.
+
+The evaluation of those same checkpoints then ran through `ls6_captest_eval.slurm`, which did
+not set `BOLTZ_KEYED_NOISE` at all.
+
+**Trained on the correct instrument, measured with the contaminated one.** The differential the
+model was taught to fix is the keyed one; the differential it was then scored on is that plus a
+noise re-draw of order 0.13-0.17 A. That contamination is common to every arm, so `ft` vs `diff`
+is still a fair comparison -- but it adds a floor of noise to a quantity whose true differences
+between arms were 0.013 A (`ft` 0.491 against `diff` 0.504). **An instrument with 0.13 A of
+added noise cannot resolve a 0.013 A difference**, which means the sampled capacity result was
+not merely contaminated, it was under-powered by an order of magnitude.
+
+This is also why `diff`'s training trace and its sampled result disagreed. The trace is keyed
+(paired_training supplies the noise) and showed -0.21 A at sigma >= 4; the sampled evaluation is
+unkeyed and showed +0.013 A. Those are two different instruments, not two different conclusions,
+and I attributed the gap to the ladder-versus-attractor distinction without checking the noise
+regime of either.
+
+Jobs 3680472/3/5/6 re-evaluate all four arms keyed, which is the measurement that matches how
+they were trained.
+
 ## What this invalidates, and what it does not
 **STILL VALID -- every within-run comparison.**
 * The capacity test: `zeroshot`, `ft`, `diff`, `sham` were all sampled WITHOUT keyed noise,
