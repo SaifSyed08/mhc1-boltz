@@ -1,4 +1,26 @@
-# The shared error is the bigger problem in every family, and nothing has been aiming at it
+# The shared error is the bigger problem in most families
+**READ THIS CORRECTION BEFORE THE TABLE.** Every number in the main table below comes from
+KEYED-NOISE arms, which suppress the differential component and leave the shared one untouched
+(`RESULT_keyed_noise_splits_the_project_in_two.md`). The ratios are inflated in favour of the
+shared term. Recomputed on the unkeyed pretrained model (`capeval_zeroshot`: same weights, 50
+samples, single job):
+
+| pair | keyed m/d | **unkeyed m/d** | shared > differential? |
+|---|---|---|---|
+| 7ciq/7cir | 1.97 | **1.79** | yes |
+| 7ciq/7dyn | 0.91 | **0.84** | **NO -- the differential is larger** |
+| 4nny/4nnx | 1.11 | **1.07** | yes, but near 1:1 |
+| 7s7e/7s7f | 3.94 | **1.68** | yes |
+| 7s8f/7s8a | 3.13 | **2.55** | yes |
+
+Unkeyed: shared exceeds differential in **4 of 5** pairs, ratios **0.84-2.55x**. Keyed: 4 of 5,
+ratios 0.91-3.94x. The DIRECTION holds; the headline "dominates" does not. On 4nny/4nnx the two
+halves are within 7% of each other, and on 7ciq/7dyn the differential is the larger one. The
+control pairs lose the most (3.94 -> 1.68), which is exactly where keyed noise helps most.
+
+SURVIVES: the shared error is comparable to or larger than the differential error in most
+families, and is the larger of the two on the hardest responsive pair (7ciq/7cir, 1.79x).
+DOES NOT SURVIVE: that it dominates everywhere.
 Pretrained model (`bp_r0`), 50 samples, peptide CA in the groove frame, decomposed into the
 shared component m = (e_A+e_B)/2 and the differential d = (e_B-e_A)/2. Zero new compute: these
 are the dumps the baseline arms already wrote.
