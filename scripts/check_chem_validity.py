@@ -196,6 +196,7 @@ def read_truth(rid, arm_dir):
     whether an atom exists at all. Getting that backwards would silently compare the right
     distances between the wrong atoms.
     """
+    sys.path.insert(0, str(Path(__file__).resolve().parent))   # read_dump does this too
     from score_phosbench import Rec            # local, exactly as read_dump imports it
     r = Rec(rid, arm_dir)
     xyz = r.true
@@ -250,7 +251,7 @@ def calibrate(ids, arm_dir):
         print("!! THE PREDICATE REJECTS AT LEAST ONE CRYSTAL. Any 'intact n/N' computed with")
         print("   it is not a statement about the model. Do not quote the chemistry column")
         print("   until the window is widened to admit every crystal in the comparison.")
-    else:
+    elif not unread:
         print("ok  every crystal passes: a model failure measured with this window is a")
         print("    statement about the model.")
     return bad_total + len(unread)
