@@ -68,6 +68,14 @@ for j in "${JOBS[@]}"; do
   fam=$(basename "$(dirname "$j")")
   out="$OUTROOT/$fam"
   mkdir -p "$out"
+  # RESUME. A record that already has .cif output is skipped, so a run cut short by a
+  # maintenance window or a time limit is resumed by resubmitting the same job rather than
+  # repeating ~3.5 min of inference per finished record. AF3_FORCE=1 overrides.
+  have=$(find "$out" -ipath "*${name}*" -name '*.cif' 2>/dev/null | wc -l)
+  if [ "$have" -gt 0 ] && [ "${AF3_FORCE:-0}" != "1" ]; then
+    echo "   $fam/$name already has $have cif -- skipping (AF3_FORCE=1 to redo)"
+    continue
+  fi
   echo; echo "######## $fam/$name  $(date +%T)"
   if "$ENV/bin/python" "$AF3_SRC/run_alphafold.py" \
         --json_path="$j" \
