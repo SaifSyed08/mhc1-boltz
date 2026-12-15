@@ -7,19 +7,42 @@ boltz-src/src/boltz/model/model.py the trunk ends at
 
 and the diffusion module is entered at
 
-    line 344:  self.structure_module.sample(s_inputs=s_inputs, s_trunk=s, z_trunk=z, feats=...)
+    line 344:  self.structure_module.sample(
+                   s_trunk=s, z_trunk=z, s_inputs=s_inputs, feats=feats,
+                   relative_position_encoding=relative_position_encoding,
+                   atom_mask=feats["atom_pad_mask"], ...)
 
-so THREE tensors cross, not two:
+so the boundary is WIDER than the published account of it:
 
-    s_inputs  input_embedder output -- BYPASSES the Pairformer entirely
-    s_trunk   the Pairformer's single representation
-    z_trunk   the Pairformer's pair representation
+    s_inputs   input_embedder output -- BYPASSES the Pairformer entirely
+    s_trunk    the Pairformer's single representation
+    z_trunk    the Pairformer's pair representation
+    rel_pos    relative_position_encoding, a pure function of token positions
+    feats      THE WHOLE FEATURE DICT, atom-level reference features included
 
-The published probing/steering work on this boundary edits s_trunk only and states that
-z steering and trunk-to-diffusion patching are future work. s_inputs is a third route and
-is the one a per-residue chemical change would most directly travel, because the input
-embedder is where atom-level features enter. Separating the three is the point of this
-script.
+The published probing/steering work edits s_trunk only and lists z steering and
+trunk-to-diffusion patching as future work. Two of the others matter here:
+
+  * s_inputs is a third representational route, and the one a per-residue chemical change
+    would travel most directly, because the input embedder is where atom features enter.
+  * feats is not a representation at all -- it hands the diffusion module ref_element,
+    ref_atom_name_chars, ref_pos and the rest DIRECTLY. The diffusion module therefore has
+    its own, independent view of the phosphate atoms; it does not have to learn about them
+    through the trunk.
+
+WHAT THAT MEANS FOR THE INFERENCE THIS SCRIPT CAN SUPPORT. The patched run keeps A's feats,
+and A has no phosphate atoms to describe. So:
+
+  * if patching s_inputs / s_trunk / z_trunk recovers the differential, the TRUNK route is
+    SUFFICIENT -- a positive result is clean.
+  * if it does not, the result is NOT "the information is in the diffusion module". It is
+    "the trunk route alone is not sufficient", and the atom-feature route remains untested,
+    because A's feats cannot be given phosphate atoms without changing the atom set and
+    thereby the whole comparison. A null here must be reported with that limit attached.
+
+rel_pos is deliberately NOT patched: it encodes token positions, and A and B do not have the
+same token count, so importing B's version imports B's token layout rather than any chemical
+information. That is a different experiment and is not confounded into this one.
 
 WHAT IS PATCHED, AND WHY IT IS A CAUSAL TEST. Record A is the unmodified state, record B
 the phosphorylated one. We run B, capture the three boundary tensors, then run A with
@@ -58,7 +81,11 @@ import torch
 sys.path.insert(0, "scripts")
 sys.path.insert(0, "scripts/analysis")
 
+# The three REPRESENTATIONAL tensors this script may patch.
 BOUNDARY_KEYS = ("s_inputs", "s_trunk", "z_trunk")
+# Also crossing, and deliberately left alone; asserted present so that a Boltz revision
+# which stops passing them cannot silently change what "the boundary" means.
+BOUNDARY_ALSO = ("relative_position_encoding", "feats")
 
 
 class _StopAfterCapture(Exception):
@@ -72,25 +99,58 @@ class Boundary:
         self.module = module
         self._real = module.sample
         self.captured = None
+        self.captured_full = None
         self.patch_fn = None
         self.capture_only = False
+        self.ct_owner = None
 
     def __enter__(self):
         def wrapper(*args, **kw):
-            missing = [k for k in BOUNDARY_KEYS if k not in kw]
+            missing = [k for k in BOUNDARY_KEYS + BOUNDARY_ALSO if k not in kw]
             if missing:
                 raise RuntimeError(
                     f"structure_module.sample was called without {missing}; the boundary "
                     f"is not what this script assumes. Re-read model.py around the "
                     f"structure_module.sample call before trusting any patch.")
+            if args:
+                raise RuntimeError(
+                    f"structure_module.sample received {len(args)} POSITIONAL argument(s); "
+                    f"this script replays it by keyword and would silently drop them.")
             self.captured = {k: kw[k].detach().clone() for k in BOUNDARY_KEYS}
+            # The full call, kept so each patch condition can be replayed by calling
+            # sample() directly instead of re-running the trunk. The trunk is identical
+            # across every condition on one record, so replaying it would not only waste
+            # the expensive half of the model, it would leave open whether the conditions
+            # really shared a trunk state. Replaying from one capture makes that exact.
+            self.captured_full = dict(kw)
             if self.capture_only:
                 raise _StopAfterCapture
             if self.patch_fn is not None:
                 kw = self.patch_fn(dict(kw))
-            return self._real(*args, **kw)
+            return self._real(**kw)
         self.module.sample = wrapper
         return self
+
+    def replay(self, patch_fn=None, seed=None):
+        """Call the real sample() on the captured kwargs, optionally patched.
+
+        `_ct` is re-asserted by the caller: model.forward sets structure_module._ct just
+        before sample(), so a replay inherits whichever record was captured LAST. That is
+        a silent cross-record leak if the capture order ever changes, so replay() refuses
+        to run unless the caller has stated which record the context belongs to.
+        """
+        if self.captured_full is None:
+            raise RuntimeError("nothing captured: run capture() first")
+        if self.ct_owner is None:
+            raise RuntimeError("replay() requires ct_owner to be set to the record whose "
+                               "trunk was captured last, so a stale _ct cannot leak")
+        kw = dict(self.captured_full)
+        if patch_fn is not None:
+            kw = patch_fn(kw)
+        if seed is not None:
+            torch.manual_seed(seed)
+        with torch.no_grad():
+            return self._real(**kw)
 
     def __exit__(self, *exc):
         self.module.sample = self._real
@@ -134,10 +194,14 @@ def make_patch(donor, pairs, positions, tensors, scale=1.0, mode="real", rng=Non
     idx_a = torch.tensor(pos, dtype=torch.long)
     idx_b = torch.tensor([a2b[p] for p in pos], dtype=torch.long)
 
+    bad = [t for t in tensors if t not in BOUNDARY_KEYS]
+    if bad:
+        raise ValueError(f"not patchable: {bad}. Patchable tensors are {BOUNDARY_KEYS}; "
+                         f"relative_position_encoding and feats cross the boundary too but "
+                         f"are deliberately left alone (see the module docstring).")
+
     def fn(kw):
         for key in tensors:
-            if key not in tensors:
-                continue
             cur = kw[key]
             src = donor[key]
             if key == "z_trunk":
@@ -210,6 +274,8 @@ def main():
     ap.add_argument("--dose", default="1,2,4,8,all")
     ap.add_argument("--samples", type=int, default=10)
     ap.add_argument("--seed", type=int, default=20261215)
+    ap.add_argument("--out", default="runs/eval_val99",
+                    help="root under which patch_<condition>/structures/<rec>/coords.npz go")
     ap.add_argument("--shapes-only", action="store_true",
                     help="capture the boundary tensors, print shapes and the "
                          "correspondence, and stop before any diffusion")
@@ -275,8 +341,60 @@ def main():
             print("\n[shapes-only] stopping before diffusion, as asked.")
             return
 
-        print("\n!! sampling arms are not implemented in this revision: the boundary and "
-              "the correspondence are verified first, on GPU, before any sampling claim.")
+        # The host trunk state must be A's: replay() reuses whatever was captured last,
+        # and `_ct` is set by forward() just before sample(). A was captured last above.
+        B.ct_owner = x
+
+        pep = [p_ for p_ in pep_a if p_ in a2b]
+        doses = []
+        for tok in a.dose.split(","):
+            tok = tok.strip()
+            if not tok:
+                continue
+            doses.append(len(pep) if tok == "all" else int(tok))
+        tensor_sets = ([[t] for t in BOUNDARY_KEYS] if a.tensors == "each"
+                       else [a.tensors.split(",")])
+
+        rng = torch.Generator(device=dev); rng.manual_seed(a.seed + 7)
+        root = os.path.join(a.out, "")
+        conditions = []
+
+        # BASELINE first: no patch at all. Every effect below is measured against this,
+        # and it shares the trunk capture and the noise stream with every patched arm.
+        conditions.append(("baseline", None))
+        for ts in tensor_sets:
+            label_t = "+".join(ts)
+            for nd in doses:
+                sel = pep[:nd]
+                conditions.append((f"real_{label_t}_n{nd}",
+                                   make_patch(donor, pairs, sel, ts, mode="real")))
+                conditions.append((f"rand_{label_t}_n{nd}",
+                                   make_patch(donor, pairs, sel, ts, mode="random", rng=rng)))
+            gsel = groove_positions(fa, len(pep))
+            gsel = [g for g in gsel if g in a2b][:len(pep)]
+            conditions.append((f"groove_{label_t}_n{len(gsel)}",
+                               make_patch(donor, pairs, gsel, ts, mode="real")))
+
+        print(f"\n[plan] {len(conditions)} conditions x {a.samples} samples, "
+              f"replayed from ONE trunk capture on {x}")
+        for name, fn in conditions:
+            torch.manual_seed(a.seed)
+            out = B.replay(patch_fn=fn, seed=a.seed)
+            coords = out["sample_atom_coords"]
+            pad = FA["atom_pad_mask"][0].bool()
+            preds = [coords[k][pad].float().cpu().numpy() for k in range(coords.shape[0])]
+            true = FA["coords"][0, 0][pad].float().cpu().numpy()
+            resolved = FA["atom_resolved_mask"][0][pad].bool().cpu().numpy()
+            d = os.path.join(root, f"patch_{name}", "structures", x)
+            os.makedirs(d, exist_ok=True)
+            np.savez_compressed(os.path.join(d, "coords.npz"), true=true,
+                                resolved=resolved, pred=np.stack(preds),
+                                record_id=np.array(x))
+            print(f"   {name:34s} {len(preds)} samples -> {d}")
+
+        print(f"\n[done] dumps written under {root}patch_*/structures/{x}/coords.npz, in the "
+              f"same layout score_phosbench.Rec reads, so scoring reuses the validated "
+              f"frame logic rather than reimplementing it.")
 
 
 if __name__ == "__main__":
