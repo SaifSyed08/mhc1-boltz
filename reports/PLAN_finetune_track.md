@@ -413,3 +413,31 @@ Two guards in `report_capacity.py`:
 
 The per-step rows remain in `log` as a training trace and `trainlog.json` now carries an
 `endpoint_note` saying so, so a later reader cannot mistake them for the comparison.
+
+### What the ladder covers, and what it does not
+The hydra preset samples with the Karras schedule, sigma_min=0.0004, sigma_max=160, rho=7.
+Over a 200-step trajectory the steps fall:
+
+| sigma band | steps | share |
+|---|---|---|
+| 0.0 - 0.5 | 67 | 33.5% |
+| 0.5 - 2 | 22 | 11.0% |
+| 2 - 4 | 14 | 7.0% |
+| 4 - 8 | 14 | 7.0% |
+| 8 - 16 | 16 | 8.0% |
+| 16 - 32 | 18 | 9.0% |
+| 32 - 64 | 19 | 9.5% |
+| 64 - 160 | 30 | 15.0% |
+
+So: the ladder (0.5 to 64) probes **85% of the trajectory's steps**, and the reported band
+(sigma >= 4) covers **48.5%** of them -- which is what justifies that band rather than taste.
+A third of the trajectory sits below sigma 0.5, and that is precisely the region where the
+first selftest's 0.120 A came from; it is in the ladder for contrast but out of the band.
+
+**Stated limitation: the top 15% of steps, sigma 64 to 160, is NOT probed.** The ladder stops
+at 64. That region sets global placement rather than peptide conformation -- at sigma 128 the
+input is essentially noise -- so it is the least informative band for a differential question,
+but it is a gap and not a deliberate exclusion on evidence. It was left as it is because the
+run was already restarted once for the sigma problem and a second restart costs more than the
+band would tell us. If an arm's result turns on high-sigma behaviour, extend LADDER and re-run
+rather than reasoning about it from the bands that were measured.
