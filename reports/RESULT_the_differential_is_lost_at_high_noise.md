@@ -86,3 +86,41 @@ improvement is where the diagnosis above says the deficit is.
 * **One pair, one seed, one arm.** The ladder is one trajectory through noise.
 
 Treat this as a reason the full array is worth running, not as a result from it.
+
+## CORRECTION to the coverage figures (made after the ladder was already reported)
+An earlier version of `PLAN_finetune_track.md` stated that the ladder (sigma 0.5-64) "probes
+85% of the trajectory's steps" and that the reported band (sigma >= 4) "covers 48.5%". **Both
+numbers are wrong.** They were computed from sigma_max = 160 without applying `sigma_data = 16`,
+so the whole schedule was understated by a factor of 16. The sampler's sigmas actually run from
+**2560** down to 0.0064.
+
+The error was caught by cross-checking against a `[basin]` banner already in the logs, which
+records frac=0.5 -> sigma=54.560; the corrected schedule reproduces that exactly, the old one
+could not.
+
+| | claimed | **actual** |
+|---|---|---|
+| ladder band 0.5-64 covers | 85% of steps | **35%** |
+| reported band sigma >= 4 covers | 48.5% of steps | **23%** |
+| steps ABOVE sigma 64, unprobed | 15% | **48.5%** |
+
+**Half the sampling trajectory sits above sigma 64 and the ladder never looks there.** That is
+the first half of the trajectory, where the global layout is set -- exactly the region this
+report argues the error is committed in. The ladder therefore supports the claim "the
+differential degrades with noise across 0.5-64" and does NOT establish what happens in the
+region it does not measure.
+
+### What the correction reveals: a train/sample sigma mismatch
+Training draws sigma from `sigma_data * exp(N(-1.2, 1.5))`, so the fraction of training draws
+above each level is:
+
+    sigma     4      16      64     330    2560
+    training  63%    28%     5.3%   0.09%  ~0%
+
+So the model is trained almost entirely below sigma 64 (94.7% of draws) while the sampler
+spends **48.5% of its steps above it**. The high-sigma steps are the least-trained part of the
+trajectory and the part the ladder does not probe, and they are the steps that set the layout
+the rest of the run refines. Whether that mismatch matters is not established here -- it is
+normal for EDM samplers, because high-sigma outputs are close to the dataset mean and are
+"easy" -- but it is the obvious next thing to measure, and `basin_f*` arms starting at
+frac 0.0-0.3 (sigma 2560-330) already exist on disk to measure it with.

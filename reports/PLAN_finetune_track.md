@@ -429,6 +429,12 @@ Over a 200-step trajectory the steps fall:
 | 32 - 64 | 19 | 9.5% |
 | 64 - 160 | 30 | 15.0% |
 
+**THESE FIGURES ARE WRONG -- see the CORRECTION in
+RESULT_the_differential_is_lost_at_high_noise.md.** They omit `sigma_data = 16`, so the
+schedule below is understated 16-fold; the sampler runs 2560 down to 0.0064, the ladder
+covers 35% of steps not 85%, the reported band covers 23% not 48.5%, and 48.5% of steps sit
+ABOVE sigma 64 unprobed. The table is left here as written so the error is legible.
+
 So: the ladder (0.5 to 64) probes **85% of the trajectory's steps**, and the reported band
 (sigma >= 4) covers **48.5%** of them -- which is what justifies that band rather than taste.
 A third of the trajectory sits below sigma 0.5, and that is precisely the region where the
