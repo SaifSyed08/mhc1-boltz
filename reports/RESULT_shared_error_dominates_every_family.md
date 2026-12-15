@@ -10,11 +10,24 @@ are the dumps the baseline arms already wrote.
 | 4nny/4nnx | 0.733 | 0.726 | **0.543** | 0.490 | 0.218 | 0.491 | responsive |
 | 7s7e/7s7f | 0.559 | 0.486 | **0.508** | 0.129 | 0.322 | 0.378 | control |
 | 7s8f/7s8a | 0.642 | 0.789 | **0.683** | 0.218 | 0.204 | 0.645 | control |
+| 3fqt/3fqu* | 0.971 | 0.475 | **0.662** | 0.382 | 0.335 | 0.564 | marginal |
 
-(3fqt/3fqu is not in this arm's record set, so it is absent rather than zero.)
+*3fqt/3fqu is not in `bp_r0`'s record set, so it is measured on `ctamp_w0`, the UNGUIDED member
+of the amplitude sweep. That is only usable if it reproduces `bp_r0` elsewhere, so it was
+checked on both shared pairs first rather than assumed:
 
-## The shared term is larger than the differential term in four of five pairs
-And in the fifth (7ciq/7dyn) they are comparable. **On 7ciq/7cir the model misplaces the pair as
+| pair | arm | rmsA | rmsB | m | d |
+|---|---|---|---|---|---|
+| 4nny/4nnx | bp_r0 | 0.733 | 0.726 | 0.543 | 0.490 |
+| 4nny/4nnx | ctamp_w0 | 0.733 | 0.710 | 0.540 | 0.480 |
+| 7ciq/7cir | bp_r0 | 1.830 | 2.319 | 1.864 | 0.947 |
+| 7ciq/7cir | ctamp_w0 | 1.830 | 2.309 | 1.861 | 0.942 |
+
+Every quantity agrees to within 0.016 A -- the same weights under a different sampling seed --
+so `ctamp_w0`'s 3fqt/3fqu row stands as a pretrained measurement.
+
+## The shared term is larger than the differential term in five of six pairs
+And in the sixth (7ciq/7dyn) they are comparable. **On 7ciq/7cir the model misplaces the pair as
 a whole by 1.864 A -- more than the entire true state difference, which is 1.843 A** (that is
 what the zero-motion baseline measures). The project has spent its effort on the differential
 while the common position was the larger error the whole time.
@@ -24,6 +37,13 @@ guidance track tried to enlarge the predicted differential and failed to beat ze
 7ciq/7cir at 4/4 seeds (`RESULT_four_seed_sweep_primary_endpoint.md`). A method that acts only
 on the difference between two predictions cannot touch an error that is common to both, and on
 that pair the common error is the dominant one.
+
+One asymmetry worth recording from the new row: on 3fqt/3fqu the UNMODIFIED state is predicted
+much worse than the phosphorylated one (0.971 against 0.475). The same direction appeared in the
+capacity ladder above sigma=8 (rmsdB 0.78-1.03 against rmsdA 1.26-1.58) and in the 7ciq/7cir
+cross-error result. Three independent appearances of "the model handles the phosphorylated state
+better than the unmodified one" is now a pattern rather than a coincidence, and it is the
+opposite of what a model that ignores the modification would do.
 
 ## The controls confirm the reading rather than contradicting it
 7s7e/7s7f and 7s8f/7s8a are pairs where phosphorylation does NOT rearrange the peptide, so a
