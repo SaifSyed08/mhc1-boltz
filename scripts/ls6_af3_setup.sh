@@ -63,9 +63,11 @@ if [ -z "$found" ]; then
 fi
 echo "weights: $found ($(du -h "$found" | cut -f1))"
 case "$found" in
-  *.zst) echo "   NOTE: still compressed. Upstream does not state whether run_alphafold.py"
-         echo "   reads .zst directly. If inference fails to load it, decompress in place"
-         echo "   with: unzstd '$found'  (keeps the original)";;
+  *.zst) echo "   compressed, which is fine: src/alphafold3/model/params.py matches"
+         echo "   '(?P<model_name>.*)\\.bin\\.zst$' and decompresses on load, so .zst needs"
+         echo "   no unpacking. But select_model_files() iterates EVERY file in model_dir"
+         echo "   and raises 'Multiple models matched' on a second candidate, so keep the"
+         echo "   checksum and the download log in \$WORK/assets/af3_provenance, not here.";;
 esac
 
 # ---- 2. toolchain ------------------------------------------------------------
@@ -101,12 +103,20 @@ echo "alphafold3 at $(git rev-parse --short HEAD)"
 # ---- 4. environment ----------------------------------------------------------
 # uv sync builds the package; build_data writes the CCD/chemical-component data
 # that inference needs (small, unrelated to the 252 GB genetic databases).
-uv venv --python 3.12 "$ENV"
+# Idempotent: `uv venv` on an existing directory RECREATES it, which would throw
+# away a working install and force another ~20 min alphafold3 C++ build.
+if [ -x "$ENV/bin/python" ]; then
+  echo "env already exists at $ENV; leaving it as is"
+else
+  uv venv --python 3.12 "$ENV"
+fi
 # UV_PROJECT_ENVIRONMENT, not VIRTUAL_ENV: `uv sync` manages the PROJECT env and
 # would otherwise create ./.venv inside the clone and ignore $ENV entirely.
 export UV_PROJECT_ENVIRONMENT="$ENV"
 uv sync
-uv pip install -q "jax[cuda12]"
+# --python, not UV_PROJECT_ENVIRONMENT: `uv pip` ignores the latter and fails with
+# "No virtual environment found".
+uv pip install --python "$ENV/bin/python" -q "jax[cuda12]"
 uv run build_data
 echo "env ready at $ENV"
 
