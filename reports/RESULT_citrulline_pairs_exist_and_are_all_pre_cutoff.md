@@ -98,3 +98,23 @@ burial observation that fine-tuning removed the model's uncertainty rather than 
 One honest wrinkle: preserving diversity did not preserve the best sample. Best-of-50 against
 the 7CIR crystal is 1.449 Å pretrained, 1.915 Å for `ft`, and still 1.677 Å for `diff` — so
 `diff` keeps the spread but moves it, rather than keeping the part of it that was useful.
+
+---
+
+## GATE RESOLVED 2026-12-16 -- the citrulline falsification test is dead
+
+The differential measurement this report asked for has been made:
+`reports/RESULT_identical_inputs_two_conformations_pvipr.md`,
+`scripts/analysis/pvipr_polymorphism.py`.
+
+- **3ft2 / 3ft4** (the same-day matched pair): peptide Cα differential **0.246 Å**,
+  below the 0.5-0.8 Å error floor. Uninformative, exactly as feared.
+- **RRKWRRWHL**: contains a 1.5-1.8 Å differential, but it does **not** track
+  citrullination -- both states occur in modified and in unmodified deposits.
+
+**Do not spend GPU time on citrulline as a test of generality.** It cannot
+distinguish the hypotheses.
+
+The census did, however, turn up something better from the same 15 files: a
+pre-cutoff, lattice-clean, sequence-identical two-conformation benchmark with
+13 deposits. See the report above.
