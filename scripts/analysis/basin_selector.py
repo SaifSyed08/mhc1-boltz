@@ -217,29 +217,33 @@ def main():
         print(f"   {k:16s} {r:7.3f} {p:10.2e} {'--':>10s}  SEMI-ORACLE, ceiling only")
     print("   (negative rho = higher feature value means LOWER error = better)")
 
-    # STATE-SIGNATURE GATE. Added 2026-12-17 after both Holm survivors turned out
-    # to be spread signals. A score that chooses between two states must move
-    # TOWARD one reference and AWAY from the other. Same sign against both means
-    # it only finds samples far from the majority mode, which is not selection.
-    # This runs automatically so the mistake cannot be repeated silently.
+    # RELATIVE-ERROR TEST + sign DIAGNOSTIC.
+    #
+    # CORRECTED 2026-12-17. An earlier version of this block called the opposite-
+    # sign condition a GATE and declared same-sign features invalid. That was
+    # wrong: a feature can predict the state while correlating with both absolute
+    # errors in the same direction (-0.5 against A and -0.1 against B moves
+    # Delta = rmsd(A) - rmsd(B) without changing sign). The NECESSARY quantity is
+    # the correlation with Delta; the sign pattern is only a diagnostic of WHY a
+    # feature moves. Testing the wrong quantity ranked these six features almost
+    # exactly backwards -- see reports/RESULT_the_selector_fails_and_why.md C1.
     AAe = err
     ABe = np.concatenate([m["AB"] for m in mats])
+    Delta = AAe - ABe
     print()
-    print(f"   STATE-SIGNATURE GATE  (a selector needs OPPOSITE signs)")
-    print(f"   {'feature':16s} {'vs A':>7s} {'vs B':>7s}  verdict")
+    print("   RELATIVE-ERROR TEST (the necessary one) + sign diagnostic")
+    print(f"   {'feature':16s} {'vs A':>7s} {'vs B':>7s} {'vs DELTA':>9s} {'p':>9s}  verdict / why it moves")
     for k in ORACLE_FREE + SEMI_ORACLE:
-        r1, p1 = spearman(F[k], AAe)
+        r1, _ = spearman(F[k], AAe)
         r2, _ = spearman(F[k], ABe)
-        # The gate is necessary, not sufficient: the sign of a null correlation is
-        # arbitrary, so a feature with no signal against A will pass it by chance.
-        # Require a resolved correlation against A FIRST, then the opposite sign.
-        if not (p1 < 0.05):
-            v = "no signal against A (sign is arbitrary; gate not applicable)"
-        elif (r1 < 0 < r2) or (r2 < 0 < r1):
-            v = "STATE SIGNAL -- usable as a selector"
-        else:
-            v = "SPREAD ONLY -- not a selector"
-        print(f"   {k:16s} {r1:+7.3f} {r2:+7.3f}  {v}")
+        rd, pd = spearman(F[k], Delta)
+        why = "pushes off both truths" if not ((r1 < 0 < r2) or (r2 < 0 < r1)) \
+              else "trades one truth for the other"
+        v = ("SELECTS THE STATE" if pd < 0.05 else "no state signal") + f" ({why})"
+        print(f"   {k:16s} {r1:+7.3f} {r2:+7.3f} {rd:+9.3f} {pd:9.2e}  {v}")
+        if k == SEMI_ORACLE[0]:
+            print(f"   {'':16s} {'':7s} {'':7s} {'':9s} {'':9s}  "
+                  f"(semi-oracle PROXY, not a ceiling; the ceiling is rho(true rmsd, Delta))")
 
     print()
     print("=" * 96)
