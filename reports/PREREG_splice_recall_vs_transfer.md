@@ -106,3 +106,28 @@ damage. Q1, Q2 and Q3 proceed either way.
 The fine-tune is one pair in one family at ~1e-3 relative weight change. Nothing here
 generalises to a larger or differently-targeted fine-tune, and Q3's prospective test is
 the only evidence that would bear on a real fix.
+
+---
+
+## AMENDMENT 1 — seeds are staged, not run as a full grid (2026-12-18, before submission)
+
+The body above asks for ≥4 BOLTZ_SEED blocks per arm per pair. The full grid is
+12 arms × 6 pairs × 4 seeds ≈ 77 GPU-hours, which is not a sensible first spend when
+the effect has not yet been located on transfer pairs at all.
+
+**Staged instead, with the criteria unchanged:**
+- **Pass 1 (submitted now):** all 12 arms × 12 records × 50 samples at a **single**
+  seed. Locates the effect. **No uncertainty claim and no H1/H2 decision may be made
+  from Pass 1 alone** — the decision rule requires the seed spread.
+- **Pass 2:** three further seeds, on the arms Pass 1 shows carry the effect plus both
+  anchors. Only then are H1/H2 evaluated.
+
+This is a change to the *order and cost* of the measurement, not to the metric, the
+pair sets, the anchors, the decision rule, or the stopping conditions. Recording it
+here before submission so the deviation is visible rather than silent.
+
+**Pairformer structure, measured before Q2 (job output 2026-12-18):** 48 layers,
+indices 0..47, uniform at 3,070,848 parameters each, **zero** non-layer tensors. The
+pre-registered contiguous-thirds split is therefore exact and needs no judgement:
+`early` 0..15, `mid` 16..31, `late` 32..47 — 848 tensors and 49,133,568 parameters
+each.
