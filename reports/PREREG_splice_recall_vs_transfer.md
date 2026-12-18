@@ -194,3 +194,65 @@ relative L2 and parameter counts via ‖W‖ ∝ √params. That is an assumptio
 scale, not a measurement. ‖W_donor − W_base‖ is now computed directly per part and per
 Pairformer layer, with ‖W_base‖ and a mass-independent RMS-change-per-parameter
 alongside it, and the result supersedes the inferred figure.
+
+---
+
+## AMENDMENT 3 — pair audit against prior exclusions; block selection rests on ONE clean transfer pair (2026-12-18, written before any Q1 result was inspected)
+
+### My error
+
+I built the transfer set from `PAIRS` in `score_phosbench.py` and **never consulted the
+exclusion ledger**. `reports/LEDGER_every_direction.md` records 4no0/4no2 as
+**"RETIRED: confounded, not repairable"**, with `ERRATUM_4no0_is_a_receptor_complex.md`
+and `RESULT_4no_sensitivity_analysis.md` behind it: **4NO0 is an MHC-I–peptide–LILRB1
+complex and 4NO2 is MHC-I–peptide alone**, so its 2.540 Å displacement mixes
+phosphorylation with inhibitory-receptor binding. My own MSA check printed
+`4no0: chains=5 protein=4` against `protein=3` for every other record, and I read past
+it. A pair this project had already retired re-entered primary selection because I
+re-derived the set from code instead of from the decisions.
+
+### Full audit, against `RESULT_the_benchmark.md`
+
+| pair | crystal pepCα change | MHC fit | status for block selection |
+|---|---:|---:|---|
+| **3fqt/3fqu** | **0.755** | **0.076** | **CLEAN — the only usable transfer pair** |
+| 4no5/4no3 | 0.504 | 0.618 | **sensitivity only** — worst receptor fit of any non-retired pair |
+| 3fqw/3fqx | 0.145 | 0.123 | **non-responder** — displacement at the error floor |
+| 5iek/5ieh | 0.113 | 0.128 | **non-responder** — displacement at the error floor |
+| 4no0/4no2 | 2.540 | 0.753 | **RETIRED — LILRB1 confound, demoted to sensitivity** |
+| 4nny/4nnx *(trained)* | 1.698 | 0.209 | recall pair, unchanged |
+
+Two of the five "transfer" pairs have crystal displacements of 0.113 and 0.145 Å.
+**Transfer damage cannot be measured on a pair whose true displacement is at the error
+floor** — there is no signal to degrade.
+
+### Consequence, stated plainly
+
+**Block selection in Q2 rests on exactly ONE clean transfer pair, 3fqt/3fqu.** Not
+three, as the body of this pre-registration assumed. The running Q1 jobs score
+`4nny:4nnx, 3fqt:3fqu, 4no0:4no2`; **4no0/4no2 is hereby demoted to a sensitivity
+analysis, reported separately and excluded from every selection decision and every
+headline.** Its numbers will exist in the logs; they carry no weight.
+
+**The three held-out families are preserved and are NOT promoted into selection to
+compensate.** Doing so would destroy the only prospective test. But the weakness must
+be recorded: the held-out set is `3fqw/3fqx` (0.145), `4no5/4no3` (0.504, poor fit) and
+`5iek/5ieh` (0.113) — **two non-responders and one marginal pair.** Q3's prospective
+test therefore has little power, and a null from it will be close to uninformative.
+That is a limitation of the available crystallography, not something to repair by
+reshuffling pairs.
+
+### Sampling uncertainty is not biological generalisation
+
+These are different quantities and are reported separately throughout, each with its
+own n:
+- **Sampling uncertainty** — spread across BOLTZ_SEED blocks on a fixed pair.
+  Pass 2 gives `n_seeds = 4`. It says whether a measurement is stable.
+- **Biological generalisation** — spread across independent peptide families. For
+  block selection, **`n_families = 1`**.
+
+**Four seeds on 3fqt/3fqu give a tight interval around a single family's result and no
+evidence whatever about generalisation.** No interval computed across seeds may be
+described as a generalisation estimate, and no claim that a block subset "retains
+recall without transfer damage" may be made on `n_families = 1` beyond that single
+pair. Every reported interval states which n it is over.
