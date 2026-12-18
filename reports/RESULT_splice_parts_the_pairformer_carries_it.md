@@ -81,8 +81,28 @@ on the output, and the pairformer transplant actually changes the prediction.
 - **AMENDED — "recycle moved most yet did nothing" is weaker than I stated.** That is
   true of *relative* L2 (1.843e-03 vs the pairformer's 1.636e-03) but recycle holds
   164,864 parameters against the pairformer's 147,400,704. Since relative L2 is
-  ‖Δ‖/‖W‖, the pairformer's **absolute** parameter movement is roughly 30× larger
-  (‖W‖ scales about as √params). So movement and responsibility are dissociated on the
+  ‖Δ‖/‖W‖, the pairformer's **absolute** parameter movement is much larger.
+  **MEASURED 2026-12-18 (job 3692459), replacing that inference:**
+
+  | part | params | ‖ΔW‖ | ‖W‖ | relative | RMS change / param |
+  |---|---:|---:|---:|---:|---:|
+  | pairformer | 147,400,704 | **5.8430** | 3571.71 | 1.636e-03 | 4.813e-04 |
+  | diffusion | 294,345,246 | 2.7572 | 2308.55 | 1.194e-03 | 1.607e-04 |
+  | msa | 3,211,904 | 0.7168 | 744.07 | 9.634e-04 | 4.000e-04 |
+  | embed | 1,399,408 | 0.2489 | 339.86 | 7.324e-04 | 2.104e-04 |
+  | recycle | 164,864 | **0.2472** | 134.14 | 1.843e-03 | **6.087e-04** |
+  | TRUNK | 152,176,880 | 5.8972 | 3666.64 | 1.608e-03 | 4.780e-04 |
+
+  The measured ratio is **23.6×**, not the ~30× I inferred from √params — the
+  inference was the right order and the wrong number, which is why it should not have
+  been reported as one. **The pairformer is 99.1% of the trunk's ‖ΔW‖**, even more
+  concentrated than its 96.9% parameter share, so localising within the trunk captures
+  essentially the entire update and narrows almost nothing.
+
+  On the mass-independent measure, **recycle's RMS change per parameter (6.087e-04) is
+  the largest of any part, 1.26× the pairformer's** — but it holds 894× fewer
+  parameters, so its total contribution is 4% of the pairformer's. "Recycle moved most
+  and did nothing" is therefore true per-parameter and false in total. So movement and responsibility are dissociated on the
   relative measure only; on an absolute measure the pairformer did move most, and the
   nulls from embed/msa/recycle are partly explained by how little mass they hold. The
   claim that these nulls are not the trivial-inertness kind still holds — every part
