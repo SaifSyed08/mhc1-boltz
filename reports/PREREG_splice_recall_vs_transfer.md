@@ -82,8 +82,12 @@ tensors unchanged`).
 **Score `runs/captest/ft_4nny-4nnx_s20261214_frozentrunk/final.ckpt`**, which has
 existed and been freeze-verified since 2026-12-14 and has never been scored. It is the
 complement of this whole experiment — trunk frozen, everything else trained — so it
-bounds how much recall is reachable *without* touching the Pairformer at all. If it
-recovers the gain, Q2 and Q3 are unnecessary.
+bounds how much recall is reachable *without* touching the Pairformer at all.
+**If it recovers the gain, that is an alternative route to recovery, and it does not
+invalidate the Pairformer localisation or make the transfer question moot.** The
+localisation says where *this* fine-tune's gain lives; a frozen-trunk success would say
+a different route also exists, and both routes still have to be checked for transfer
+damage. Q1, Q2 and Q3 proceed either way.
 
 ## Stopping conditions and what would refute the programme
 

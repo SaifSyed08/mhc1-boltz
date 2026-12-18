@@ -37,8 +37,12 @@ The subtypes present the unmodified peptide identically (0.11 Å), **diverge at
 mono-CIR (1.61 Å)**, and converge again at di-CIR (0.27 Å). The interaction is real
 and is confined to the mono-CIR cell.
 
-**5def and 5deg are not B27 subtypes** (5def 77:SER/152:GLU/211:GLY; 5deg
-116:**TYR**/114:ASP) and are excluded from the factorial.
+**5def is B\*27:04 and 5deg is B\*27:06** — they *are* B27 subtypes (an earlier
+version of this file wrongly said they are not). They differ from B\*2705/09 at
+several groove positions besides 116 (5def 77:SER/152:GLU/211:GLY; 5deg
+116:**TYR**/114:ASP), so they are excluded from the **two-subtype** factorial, whose
+whole point is that B\*2705 and B\*2709 differ at 116 *and nowhere else*. They are
+retained as additional-allele context.
 
 ## The 2×3 factorial already exists — no new compute needed for it
 
