@@ -461,6 +461,13 @@ def main():
                        else [a.tensors.split(",")])
 
         rng = torch.Generator(device=dev); rng.manual_seed(a.seed + 7)
+        # `rng` above is a torch.Generator and is consumed ONLY by _matched_random's
+        # torch.randn(generator=rng). The residue-subset draw below needs numpy and
+        # must not share it: a torch.Generator has no .choice (this raised
+        # AttributeError and killed job 3683636 AFTER its measurement had printed),
+        # and sharing one stream would make the random-direction draws depend on
+        # whether --subsets was passed.
+        srng = np.random.default_rng(a.seed + 11)
         root = os.path.join(a.out, "")
         conditions = []
 
@@ -486,7 +493,7 @@ def main():
                 # same size separates "how many" from "which".
                 if a.subsets and 0 < nd < len(pep):
                     for j in range(a.subsets):
-                        ssel = sorted(rng.choice(len(pep), size=nd, replace=False).tolist())
+                        ssel = sorted(srng.choice(len(pep), size=nd, replace=False).tolist())
                         ssel = [pep[i] for i in ssel]
                         conditions.append((f"sub{j}_{label_t}_n{nd}", mk(ssel)))
                 # SEVERAL random draws per dose, not one. With a single draw, "the real

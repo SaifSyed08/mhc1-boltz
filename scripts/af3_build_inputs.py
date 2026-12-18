@@ -67,6 +67,44 @@ def strip_ccd(ptm_type):
     return ptm_type[4:] if ptm_type.startswith("CCD_") else ptm_type
 
 
+# AF3 renders any modified residue it cannot map to a parent one-letter code as
+# 'X' in the query sequence, then refuses the run because the MSA's first
+# sequence no longer matches:
+#   ValueError: First MSA sequence EPRSPSHSM is not the query_sequence='EPRXPSHSM'
+# That killed 7s79_mod on job 3683561 after the other records had already run.
+# The cause is in AF3's own table: alphafold3/constants/residue_names.py maps
+# 'SEP' -> 'S' but has no entry for 'E7P'. 7S79's position-4 residue is E7P,
+# (2S)-2-amino-4-phosphonobutanoic acid -- a non-hydrolysable phosphonate
+# mimetic whose phosphorus is bonded to CARBON, with a side chain one methylene
+# longer than phosphoserine. It has no standard parent, so AF3 is right to
+# refuse it, and substituting SEP would quietly swap a phosphonate for a
+# phosphoester and make every downstream "phospho" claim about a compound the
+# crystal does not contain. Refuse at build time instead of hours into the run.
+AF3_PARENT_MAPPED = frozenset((
+    "SEP", "TPO", "PTR",          # phospho-Ser/Thr/Tyr: parents S, T, Y
+    "CIR", "MSE", "HY3", "CSO", "CME", "MLY", "OCS", "SAC", "ALY",
+))
+AF3_UNMAPPED_REASON = {
+    "E7P": "(2S)-2-amino-4-phosphonobutanoic acid: C-P phosphonate mimetic, "
+           "side chain one CH2 longer than SEP, no standard parent residue",
+}
+
+
+def check_af3_mappable(code, record_id):
+    """Die loudly on a ptmType AF3 cannot map to a parent one-letter code."""
+    if code in AF3_PARENT_MAPPED:
+        return code
+    why = AF3_UNMAPPED_REASON.get(code, "not in this script's verified-mappable set")
+    raise ValueError(
+        f"{record_id}: modification {code!r} has no parent one-letter code in AF3's "
+        f"residue_names.py, so AF3 would render the query with 'X' and then refuse the "
+        f"run on an MSA/query mismatch. {why}. Do NOT substitute a different CCD code to "
+        f"get past this -- that changes the molecule. Either exclude this record from the "
+        f"AF3 comparison and say so, or supply it through AF3's user-CCD path (which this "
+        f"script does not use; DIALECT/VERSION above declare that)."
+    )
+
+
 def read_a3m(path):
     """Read a ColabFold a3m into the string AF3 wants, or die loudly.
 
@@ -112,7 +150,7 @@ def convert_job(job, msa_free=True):
         mods = pc.get("modifications") or []
         if mods:
             protein["modifications"] = [
-                {"ptmType": strip_ccd(m["ptmType"]),
+                {"ptmType": check_af3_mappable(strip_ccd(m["ptmType"]), name),
                  "ptmPosition": int(m["ptmPosition"])}
                 for m in mods
             ]
