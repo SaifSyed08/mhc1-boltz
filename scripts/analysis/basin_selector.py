@@ -172,6 +172,7 @@ def main():
     F = {k: [] for k in ORACLE_FREE + SEMI_ORACLE}
     err, blk = [], []
     allpep = []
+    mats = []
     for bi, arm in enumerate(arms):
         ad = args.root.rstrip("/") + "/" + arm
         m = matrix(ad, args.a, args.b)
@@ -191,6 +192,7 @@ def main():
         for k in F:
             F[k].append(f[k])
         err.append(m["AA"]); blk.append(np.full(m["n"], bi)); allpep.append(peps)
+        mats.append(m)
         print(f"  block {arm[-8:]}: n={m['n']}")
 
     F = {k: np.concatenate(v) for k, v in F.items()}
@@ -214,6 +216,30 @@ def main():
         r, p = spearman(F[k], err)
         print(f"   {k:16s} {r:7.3f} {p:10.2e} {'--':>10s}  SEMI-ORACLE, ceiling only")
     print("   (negative rho = higher feature value means LOWER error = better)")
+
+    # STATE-SIGNATURE GATE. Added 2026-12-17 after both Holm survivors turned out
+    # to be spread signals. A score that chooses between two states must move
+    # TOWARD one reference and AWAY from the other. Same sign against both means
+    # it only finds samples far from the majority mode, which is not selection.
+    # This runs automatically so the mistake cannot be repeated silently.
+    AAe = err
+    ABe = np.concatenate([m["AB"] for m in mats])
+    print()
+    print(f"   STATE-SIGNATURE GATE  (a selector needs OPPOSITE signs)")
+    print(f"   {'feature':16s} {'vs A':>7s} {'vs B':>7s}  verdict")
+    for k in ORACLE_FREE + SEMI_ORACLE:
+        r1, p1 = spearman(F[k], AAe)
+        r2, _ = spearman(F[k], ABe)
+        # The gate is necessary, not sufficient: the sign of a null correlation is
+        # arbitrary, so a feature with no signal against A will pass it by chance.
+        # Require a resolved correlation against A FIRST, then the opposite sign.
+        if not (p1 < 0.05):
+            v = "no signal against A (sign is arbitrary; gate not applicable)"
+        elif (r1 < 0 < r2) or (r2 < 0 < r1):
+            v = "STATE SIGNAL -- usable as a selector"
+        else:
+            v = "SPREAD ONLY -- not a selector"
+        print(f"   {k:16s} {r1:+7.3f} {r2:+7.3f}  {v}")
 
     print()
     print("=" * 96)
