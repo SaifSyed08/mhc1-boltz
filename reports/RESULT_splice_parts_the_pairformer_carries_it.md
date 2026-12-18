@@ -1,0 +1,77 @@
+# RESULT: the pairformer is both sufficient and necessary for fine-tuning's recall gain — and three parts that moved more are neither
+
+Date: 2026-12-18. Author: saifsyed08.
+Jobs 3691075 (`only_`) and 3691076 (`without_`), arms built by
+`scripts/splice_trunk_parts.py` (job 3683548), keyed noise, 50 samples/record,
+pair 4nny/4nnx. Both jobs report `rc=1`; **the work succeeded** — the non-zero
+exit is the same cosmetic arm-name mismatch in the chemistry reporter seen on
+3684866-69 and 3691074 (`!! chemistry check produced no row for
+splice_without_pairformer`), and every arm wrote its table.
+
+This is a **weight** splice between two checkpoints (pretrained `base`, fine-tuned
+`donor`), not a representation splice between two inputs. Diffusion is taken from
+`base` in every arm.
+
+## The double dissociation
+
+Metric: RMSE of the predicted peptide displacement against the true displacement,
+Å. Predicting **no motion** scores 1.698 (= |dp|, the true 4nny→4nnx separation).
+Matched anchors from earlier runs: fully fine-tuned 0.481, the `FP` arm
+(whole donor trunk + base diffusion, which is this experiment with "part" = the
+entire trunk) 0.497, pretrained ≈ 0.97, sham control 1.340.
+
+| part | ΔL2 under FT | `only_` (sufficient?) | gain recovered | `without_` (necessary?) | gain retained |
+|---|---|---|---|---|---|
+| embed | 7.324e-04 | 0.973 | −0.6% | 0.499 | 99.6% |
+| msa | 9.634e-04 | 0.968 | 0.4% | 0.502 | 99.0% |
+| **pairformer** | 1.636e-03 | **0.504** | **98.5%** | **0.965** | **1.1%** |
+| recycle | **1.843e-03** | 0.973 | −0.6% | 0.497 | 100.0% |
+
+(Fractions against the 0.97 → 0.497 span. `heads` is inert, 0/2 tensors differ,
+and was excluded as uninformative by design.)
+
+**Transplanting only the fine-tuned pairformer into the pretrained model recovers
+essentially the whole gain. Removing only the pairformer from the fine-tuned model
+abolishes it entirely.** The other three parts are individually neither sufficient
+nor necessary. This also explains the parent script's sub-additivity puzzle
+(FP + PF = −0.8728 against FF's −0.7663): the parts do not add because one part
+carries it.
+
+## The nulls are not the trivial kind
+
+The script's own docstring warns that a null from a part that barely moved is
+trivial — the trap the conditioning arms fell into, where a pathway was reported
+as tested while its weights had never left zero. **That warning does not apply
+here.** Every one of the four parts moved, and **`recycle` moved the most of
+all** (1.843e-03, above pairformer's 1.636e-03) while recovering −0.6% and
+retaining 100%. Movement under fine-tuning and causal responsibility are
+dissociated across these parts.
+
+## Independent corroboration from the chemistry
+
+The covalent check was not part of the hypothesis and agrees with it. The three
+non-carrying `only_` arms produce near-identical structures — worst violations
+match to the third decimal across embed/msa/recycle (4nny#3 C6-N7
+1.475/1.479/1.475; #5 1.497/1.498/1.498; #8 C1-N2 1.451/1.451/1.451) and all
+three sit at 50-51/100 intact. **`only_pairformer` differs** — 60/100 intact, a
+different worst case (4nny#2 C8-N9 1.200). So those transplants are near no-ops
+on the output, and the pairformer transplant actually changes the prediction.
+
+## What this does not establish
+
+- **The narrowing is weaker than it looks in parameter terms.** The pairformer is
+  2544 of the trunk's 2869 tensors (89%) and 69% of the whole checkpoint.
+  Localising to it narrows the trunk by ~11% of its tensors. The *dissociation* is
+  clean and the three nulls are informative; the *localisation* is coarse.
+- **One pair, and it is the trained pair.** Only 4nny/4nnx was scored. This says
+  where the gain on the pair the model was fine-tuned on lives. It says nothing
+  about the transfer damage on the unseen pair (3fqt/3fqu), which is the question
+  the parent splice raised (124% of the damage attributed to the trunk) and which
+  these two jobs do not address.
+- **No within-part resolution.** "The pairformer" is 2544 tensors across many
+  blocks; this does not say which.
+- **The structures are half-broken.** 50-61/100 pass the covalent gate. Every RMSE
+  above is computed over samples of which roughly half have backbone violations,
+  the same caveat that applies to the rest of this programme.
+- **All ΔL2 are ~1e-3.** Fine-tuning moved every part very little in relative
+  terms; this is a sensitivity result about a small perturbation.
