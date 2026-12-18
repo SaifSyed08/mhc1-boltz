@@ -25,8 +25,25 @@ p7 4.56, p8 2.69, p9 1.51**, p10 0.38. The anchors are well resolved *and do not
 The whole state change sits at p5–p9, which are exactly the high-B residues.
 
 **Restricting RMSD to well-resolved residues restricts it to the residues that do not
-change state.** 7CIQ/7CIR would fall from 1.84 Å to ≈0.15 Å. The filter removes the
-phenomenon, not the noise.
+change state.** **CORRECTED 2026-12-18:** an earlier version of this memo said 7CIQ/7CIR
+"would fall from 1.84 Å to ≈0.15 Å". **0.15 was eyeballed, not computed**, and no
+threshold produces it — I had also conflated the MEAN per-residue deviation (0.17 Å)
+with the RMS, and RMSD is a root-mean-square. Computed properly, over the same ten
+residues (all-ten RMS 1.867 Å here against the benchmark's 1.843, so the frame agrees):
+
+| filter | residues kept | RMSD |
+|---|---|---:|
+| none | all 10 | **1.867 Å** |
+| B(CA) < 40 | 1–7, 9, 10 | 1.751 Å |
+| B(CA) < 35 | 1–5, 10 | 0.464 Å |
+| B(CA) < 25 (= better-resolved half) | 1, 2, 3, 4, 10 | **0.206 Å** |
+| B(CA) < 20 | 1, 2, 3 | 0.109 Å |
+
+So the effect is **threshold-dependent and that matters for how the point is made**: a
+mild filter barely changes anything (1.84 → 1.75), because it still keeps p7 and p8.
+A filter strict enough to actually "ignore badly resolved residues" collapses it to
+0.11–0.21 Å. The filter removes the phenomenon, not the noise — but only once it is
+strict enough to be worth calling a filter.
 
 This is not a confound to be corrected away. A residue sampling two conformations
 *refines with a high B-factor*. "Badly resolved" and "the residue that changes state"
