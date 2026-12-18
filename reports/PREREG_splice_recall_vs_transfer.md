@@ -131,3 +131,66 @@ indices 0..47, uniform at 3,070,848 parameters each, **zero** non-layer tensors.
 pre-registered contiguous-thirds split is therefore exact and needs no judgement:
 `early` 0..15, `mid` 16..31, `late` 32..47 — 848 tensors and 49,133,568 parameters
 each.
+
+---
+
+## AMENDMENT 2 — cost estimate corrected, exploratory/confirmatory separated, Q3 isolated mechanically (2026-12-18)
+
+### The 77 GPU-hour figure in Amendment 1 was wrong
+
+Benchmark: job 3691075 ran 4 arms × 4 records × 50 samples in **00:59:08** on 3 A100s.
+That is 16 arm-records in 59.13 min = **3.70 min per arm-record** of wall time, or
+**11.09 GPU-min per arm-record**.
+
+Full grid = 12 arms × 12 records × 4 seeds = **576 arm-records**:
+- **35.5 h** of wall time if run as a single serial stream
+- **106 GPU-hours** of A100 time
+
+**"77 GPU-hours" matches neither number.** It came from multiplying arms × *pairs* ×
+seeds and then costing a *pair* as if it were a record-pair-sized unit — the six pairs
+and the twelve records are the same twelve structures counted twice, so the figure was
+an inconsistent mix of both units, landing between the correct wall and GPU totals by
+coincidence rather than by derivation.
+
+**Consequence for Amendment 1: the staging decision was justified with a wrong number.**
+At 35.5 h wall the full grid is affordable and cost is no longer the reason to stage.
+**Staging still stands, for the correct reason, stated below: exploratory and
+confirmatory results must not be mixed.** Pass 1 as submitted is 12 arms × 12 records ×
+1 seed = 144 arm-records = **8.9 h wall / 26.6 GPU-h**, run as 4 concurrent jobs of
+~2.2 h.
+
+### Exploratory and confirmatory results are separate, and are not pooled
+
+- **Pass 1 is EXPLORATORY.** Its single seed (the default `BOLTZ_SEED`) locates the
+  effect and selects which arms go to Pass 2. It yields no uncertainty estimate, no
+  H1/H2 decision, and no reported effect size.
+- **Pass 2 is CONFIRMATORY** and uses **four fresh seeds**. **Pass 1's seed is not
+  pooled into the Pass 2 estimate** — pooling the seed that drove arm selection into
+  the estimate of the effect it selected is the selection bias this split exists to
+  avoid. Pass 1 numbers are reported in a clearly labelled exploratory section and are
+  never combined with Pass 2 numbers in a single interval.
+
+### Q3's held-out pairs cannot reach Q2 block selection, including by inspection
+
+A rule not to look is not a safeguard. **The held-out numbers will not exist** until
+block selection is committed:
+
+- Jobs 3692428/3692430/3692431/3692432 were **cancelled and resubmitted** with
+  `CAPEVAL_PAIRS='4nny:4nnx,3fqt:3fqu,4no0:4no2'` — the three selection pairs only —
+  while `CAPEVAL_IDS` still covers all twelve records. All twelve are therefore
+  **predicted and dumped**, but only the selection pairs are **scored**, so no
+  held-out displacement error is computed or printed in any log I read.
+- **Q2's evaluation config will contain only the six selection records.**
+- The held-out pairs `3fqw/3fqx`, `4no5/4no3`, `5iek/5ieh` are scored **only after** the
+  chosen block subset is committed to git, and the commit naming the selection must
+  precede the commit containing any held-out number.
+- Stated for the record: Q1 Pass 1's dumps for the held-out records exist on disk. They
+  are unscored and will stay unscored until the above condition is met.
+
+### Absolute update norms are measured, not inferred
+
+The ‖ΔW‖ comparison in the amended splice result inferred absolute movement from
+relative L2 and parameter counts via ‖W‖ ∝ √params. That is an assumption about weight
+scale, not a measurement. ‖W_donor − W_base‖ is now computed directly per part and per
+Pairformer layer, with ‖W_base‖ and a mass-independent RMS-change-per-parameter
+alongside it, and the result supersedes the inferred figure.
