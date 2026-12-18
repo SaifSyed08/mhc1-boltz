@@ -111,7 +111,9 @@ contrast("1ogt","1of2","unmod: 2705 vs 2709")
 
 # ---- emit the reference states for the scorer -------------------------------
 if len(sys.argv) > 2:
-    out = {"source": "deposit coordinates, groove frame of 1ogt",
+    # the groove reference the scorer aligns predictions onto, so it needs no CIFs
+    out = {"groove_ref_1ogt": {str(k): [round(float(c),3) for c in v] for k,v in gref.items()},
+           "source": "deposit coordinates, groove frame of 1ogt",
            "subtype_from": "heavy-chain residue 116 (ASP=B*2705, HIS=B*2709)",
            "citation": "Beltrami 2008 PMID 18650441 doi:10.1074/jbc.M802818200",
            "records": {}}
