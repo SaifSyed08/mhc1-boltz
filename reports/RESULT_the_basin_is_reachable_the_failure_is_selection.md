@@ -9,8 +9,16 @@ BOLTZ_SEED 20261216/17/18/19. N = 200 delivered, as pre-registered.
 
 ## The answer
 
+**AMENDED 2026-12-17 — read this first.** The 0.824 Å figure below is **backbone
+recovery**, and that sample carries a 1.29 Å non-bonded clash. Separating the two
+claims: the 7CIR **backbone** is reachable at 0.824 Å; the best **fully valid**
+sample (covalent gate AND no contact under 2.2 Å — only 2 of 200 qualify) reaches
+only **2.492 Å**, and is nearer 7DYN than 7CIR. "Chemically intact" below means
+the covalent-bond gate only, which does not test non-bonded contacts. See
+`RESULT_the_selector_fails_and_why.md` §C2.
+
 **The model does generate the 7CIR conformation.** Best of 200 against 7CIR's own
-crystal is **0.824 Å**, and that sample is **chemically intact**. The second best,
+crystal is **0.824 Å**, and that sample passes the covalent gate. The second best,
 **0.947 Å**, is also chemically intact and comes from a **different seed block**.
 At best-of-50 the figure was 1.449 Å, which looked like an approach; it was not
 an approach, it was an undersampled arrival.

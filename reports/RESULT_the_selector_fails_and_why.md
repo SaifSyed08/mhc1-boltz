@@ -126,3 +126,70 @@ the two truths have the state shape, which is a tempting thing to over-read at
 p = 0.52, so it is recorded here as noise.
 
 **Reproduce:** `python scripts/analysis/basin_selector.py --a 7cir --b 7dyn --arms <four blocks>`
+
+
+---
+
+# CORRECTIONS 2026-12-17 (raised by saifsyed08, all three upheld)
+
+## C1. The opposite-sign requirement was wrong. Withdrawn.
+
+I claimed a selector must show opposite-sign correlations against the two
+references. **That is not necessary.** What a state selector must predict is the
+RELATIVE error, Δ = rmsd(A) − rmsd(B). A feature can correlate with Δ while
+correlating with both absolute errors in the same direction — e.g. −0.5 against
+A and −0.1 against B moves Δ without ever changing sign. The sign test is kept
+as a **diagnostic of why** a feature moves, not as a validity criterion.
+
+Evaluated directly on Δ, the negative conclusion survives, for a better reason:
+
+| feature | rho vs A | rho vs B | **rho vs Δ** | p | sign |
+|---|---|---|---|---|---|
+| atypicality | +0.046 | −0.076 | **+0.133** | 0.061 | opposite |
+| chem_intact | +0.062 | −0.001 | +0.026 | 0.71 | opposite |
+| clash | −0.003 | +0.199 | **−0.137** | 0.052 | opposite |
+| phos_partners | +0.089 | −0.041 | +0.049 | 0.49 | opposite |
+| phos_arg_any | +0.202 | +0.107 | +0.089 | 0.21 | same |
+| pep_strain | −0.241 | −0.091 | −0.054 | 0.44 | same |
+| *arg5_dist* | *+0.177* | *+0.131* | *+0.063* | *0.38* | *same* |
+
+**Nothing is resolved on Δ.** Note the reversal this correction produces: the two
+features that survived Holm on *absolute* error (phos_arg_any, pep_strain) are
+the two LEAST predictive of Δ, while the two closest to significance on Δ
+(`clash` −0.137, `atypicality` +0.133) are the ones the absolute test discarded.
+Testing the wrong quantity ranked the features almost exactly backwards. The
+`basin_selector.py` gate has been relabelled a diagnostic accordingly.
+
+## C2. Backbone recovery is not structural validity. The headline was overstated.
+
+The 0.824 Å sample's worst non-bonded heavy-atom contact is **1.29 Å** — a severe
+clash, worse than the 1.99 Å phosphate-arginine contact reported above. A full
+scan over all peptide-involving non-bonded pairs gives:
+
+```
+  covalent gate passed            51/200
+  no non-bonded contact < 2.2 A   15/200
+  BOTH (fully valid)               2/200
+```
+
+| quantity | value |
+|---|---|
+| best **backbone** recovery, all 200 | **0.824 Å** (clashing) |
+| best over covalent-gate passers | 0.824 Å (same sample) |
+| best over clash-free samples | 1.633 Å |
+| **best over FULLY VALID samples** | **2.492 Å** — and that sample is nearer 7DYN (1.482 Å) |
+
+**The two claims must be separated. The 7CIR backbone is reachable at 0.824 Å;
+a physically valid structure in the 7CIR basin was NOT produced in 200 samples.**
+`RESULT_the_basin_is_reachable_the_failure_is_selection.md` is amended to say so.
+The covalent gate and the clash gate are near-independent (2 observed against 3.8
+expected), so passing one says little about the other.
+
+## C3. The negative result applies to the six features tested, not to a family.
+
+`arg5_dist` is a **semi-oracle proxy** — minimum distance to the crystal's partner
+arginine — not a mathematical ceiling on what any feature could achieve. Its
+weakness shows that *this particular proxy* is weak, not that the family is
+capped. The actual ceiling is the error itself: rho(true rmsd, Δ) = **+0.497**
+against arg5_dist's +0.063. The claim is therefore restricted: **these six
+oracle-free features do not select the state.** A different feature class may.
