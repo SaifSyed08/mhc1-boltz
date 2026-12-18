@@ -59,10 +59,35 @@ on the output, and the pairformer transplant actually changes the prediction.
 
 ## What this does not establish
 
-- **The narrowing is weaker than it looks in parameter terms.** The pairformer is
-  2544 of the trunk's 2869 tensors (89%) and 69% of the whole checkpoint.
-  Localising to it narrows the trunk by ~11% of its tensors. The *dissociation* is
-  clean and the three nulls are informative; the *localisation* is coarse.
+- **AMENDED 2026-12-18 — the narrowing is far weaker than the tensor count implied,
+  and one of my inferences above is weakened by it.** Measured in **parameters**, not
+  tensors:
+
+  | part | tensors | % tensors | parameters | % params |
+  |---|---|---|---|---|
+  | diffusion | 838 | 22.6% | 294,345,246 | **65.9%** |
+  | pairformer | 2544 | 68.6% | 147,400,704 | 33.0% |
+  | msa | 226 | 6.1% | 3,211,904 | 0.7% |
+  | embed | 93 | 2.5% | 1,399,408 | 0.3% |
+  | recycle | 6 | 0.2% | **164,864** | 0.04% |
+  | heads | 2 | 0.1% | 8,256 | 0.002% |
+
+  Diffusion is held fixed in every arm, so the experiment only varied the trunk
+  (152,176,880 params). **The pairformer is 96.9% of trunk parameters.** Localising
+  the gain to it therefore excludes only **3.1%** of what varied — in parameter terms
+  this is close to vacuous as a narrowing, where "2544 of 2869 tensors" (88.7%) made
+  it sound like a real one. The *dissociation* stands; the *localisation* adds little
+  to the parent trunk result.
+- **AMENDED — "recycle moved most yet did nothing" is weaker than I stated.** That is
+  true of *relative* L2 (1.843e-03 vs the pairformer's 1.636e-03) but recycle holds
+  164,864 parameters against the pairformer's 147,400,704. Since relative L2 is
+  ‖Δ‖/‖W‖, the pairformer's **absolute** parameter movement is roughly 30× larger
+  (‖W‖ scales about as √params). So movement and responsibility are dissociated on the
+  relative measure only; on an absolute measure the pairformer did move most, and the
+  nulls from embed/msa/recycle are partly explained by how little mass they hold. The
+  claim that these nulls are not the trivial-inertness kind still holds — every part
+  moved — but they are not the strong counterexample to "movement predicts
+  responsibility" that I presented.
 - **One pair, and it is the trained pair.** Only 4nny/4nnx was scored. This says
   where the gain on the pair the model was fine-tuned on lives. It says nothing
   about the transfer damage on the unseen pair (3fqt/3fqu), which is the question
