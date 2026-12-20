@@ -14,9 +14,17 @@ so it is keyed-noise safe. See `reports/MEMO_apegen2_and_af3red_read.md`.
 ## Dependency, stated plainly
 
 The repulsion rides `guidance_update`, so it cannot run with potentials off. **The matched
-baseline is therefore job 3696434** (`PREREG_steering_pilot_potentials_were_off.md`), not the
-original potentials-off basin run. If 3696434 shows the guidance channel does nothing on our
-path, this pilot has no route in and does not run.
+baseline is therefore the potentials-on run** (`PREREG_steering_pilot_potentials_were_off.md`),
+not the original potentials-off basin run. If the guidance channel does nothing on our path,
+this pilot has no route in and does not run.
+
+**Run-identity note, added before any result exists.** The baseline is four matched seed
+blocks of 50 at `BOLTZ_SEED` 20261216-19 (`configs/mhc1_eval_cirdyn_s50_guid.yaml`), NOT a
+single block of 200. The potentials-off basin run has that same four-block structure, and a
+single 200-sample block would draw from one keyed noise field and make seed-block variance
+unrecoverable. Both earlier attempts at a single 200 were withdrawn for this reason: 3696434
+by cancellation when the dev-queue duplicate won the race, and 3696605 by the patch-state
+guard, which refused the tree because the AF3-ReD wiring was not yet a declared state.
 
 ## Reference set
 
@@ -54,6 +62,20 @@ run**.
 seed the sampler is deterministic, so this arm must come out **bit-identical** to job
 3696434's output for the same record and seed.
 
+**Amendment, written before any repulsion job runs: "bit-identical" is too strong and is
+withdrawn.** Boltz's potential gradients go through `torch.Tensor.scatter_reduce(..., "sum")`,
+which is non-deterministic on CUDA -- the summation order over atom tuples varies between
+runs -- so two runs of the same code with the same seed can differ in the low bits and then
+diverge slowly over 200 denoising steps. The sanity arm's criterion is therefore:
+
+- **every scored count identical** -- B0, B1, B2, B3 must match the matched potentials-on
+  blocks exactly, on every seed block, because a float wobble far below the 1.10 A threshold
+  cannot flip a criterion; and
+- **max per-atom coordinate deviation < 1e-3 A** against the matched baseline run.
+
+A difference in any scored count, or a deviation above that tolerance, means the repulsion
+is applying a force it should not and the wiring is wrong.
+
 This is the most important arm in the pilot and it is not a formality. **Ported at the
 published settings with a peptide-scoped CV, AF3-ReD applies no bias at all** — and the
 resulting clean null would read as "repulsive guidance does not help peptide-MHC", which is
@@ -63,10 +85,10 @@ the wiring is wrong and everything downstream is void.
 ## Stage 2 — CONFIRMATORY, pre-specified before stage 1 is inspected
 
 One setting, chosen by the stage-1 rule, run on all four seed blocks (200 samples) for 7CIR
-and 7DYN. Reported against job 3696434 on the basin run's own criteria, unchanged:
+and 7DYN. Reported against the matched potentials-on blocks on the basin run's own criteria, unchanged:
 
 1. **Physically valid recovery** — B0 covalent-gate rate. Potentials-off baseline 51/200 =
-   0.255; the potentials-on value from 3696434 replaces it as the comparator.
+   0.255; the matched potentials-on value replaces it as the comparator.
 2. **State-specific recovery** — B1 `rmsd(7CIR) < rmsd(7DYN)`, B2 `rmsd(7CIR) ≤ 1.10 Å`,
    B3 both, raw and B0-gated, Jeffreys 95%. Potentials-off baselines 31/200 = 0.155,
    2/200 = 0.010, 2/200 = 0.010.
