@@ -141,3 +141,50 @@ question, and keep hydra for training, fine-tuning and matched-depth validation.
 changes above are still worth keeping: they unblock the two potentials that bear on our
 validity question on the path where all our baselines already live, which is what makes a
 within-record paired comparison possible at all.
+
+---
+
+## 6. Numerical equivalence with potentials disabled: exact
+
+Job 3696852, `mhc1_eval_cirdyn_s50.yaml` (potentials off), `BOLTZ_SEED=20261216`,
+`BOLTZ_EVAL_POTENTIALS` unset, against the stored pre-patch block
+`capeval_zeroshot_4nny-4nnx_s20261214_keyed_basin_20261216`:
+
+```
+7cir   pre (50, 3184, 3)   post (50, 3184, 3)   max |delta| 0.000e+00 A   50/50 bitwise identical
+7dyn   pre (50, 3188, 3)   post (50, 3188, 3)   max |delta| 0.000e+00 A   50/50 bitwise identical
+```
+
+Not "within tolerance" — **exactly zero across all 100 samples and 318,600 atoms**. The
+eleventh patch state is inert with the flag unset, demonstrated rather than argued, so every
+number produced to date stands unchanged.
+
+Incidentally this shows the sampler is **bitwise reproducible** under keyed noise when
+guidance is off. That does not revive the withdrawn bit-identity claim for the AF3-ReD sanity
+arm: that arm runs with `guidance_update: true`, where the potential gradients go through
+`scatter_reduce(..., "sum")` and determinism is not guaranteed. The withdrawal was correctly
+scoped.
+
+## 7. The same inversion explains the missing dump metadata
+
+The equivalence job logged:
+
+```
+[structure_dump] 7cir: remove_invalid_chains failed, coords.npz kept: KeyError: np.int32(3111)
+[structure_dump] 7dyn: remove_invalid_chains failed, coords.npz kept: KeyError: np.int32(3111)
+```
+
+**3111 is the inverted `chain_1` value.** `types.py:269` does
+`new_connection["chain_1"] = chain_map[chain_1]`, and 3111 is not a chain. So the reason
+7CIR, 7CIS and 7DYN never get residue metadata in their dumps — which forced the
+`data/processed/structures/<id>.npz` fallback in `src/afred_repulsion.py` — is this same
+field inversion, **not** the explanation recorded in `structure_dump.py`'s comment ("a record
+carrying a connection whose residue or chain was dropped"). That comment described the
+mechanism correctly and attributed the cause wrongly.
+
+One bug, three symptoms: the steering crash is a missing key for a no-op potential, the
+missing dump metadata is a `KeyError` on an atom index used as a chain index, and the
+connectivity restraint would have protected the wrong atoms. Normalising the stored data
+would fix all three at the source; the read-time fix in the featurizer addresses only the
+third, deliberately, because regenerating the structures would touch files every run to date
+depends on.
