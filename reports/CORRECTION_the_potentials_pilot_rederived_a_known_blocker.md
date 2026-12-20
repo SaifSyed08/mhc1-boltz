@@ -58,10 +58,21 @@ takes its empty-tensor branch and `Potential.compute_gradient` returns zeros at
 | SymmetricChainCOM | no-op | no symmetric chains in pMHC-I (MHC alpha + b2m + peptide) |
 | **VDWOverlap** | **live** | needs only standard feats + `connected_chain_index` |
 | **Connections** | **live** | needs `connected_atom_index`, computable from `structure.connections` |
-| PoseBusters | no-op | `rdkit_bounds_index` empty without `residue_constraints` |
-| ChiralAtom | no-op | `chiral_atom_index` empty |
-| StereoBond | no-op | `stereo_bond_index` empty |
-| PlanarBond | no-op | `planar_bond_index` empty |
+| PoseBusters | no-op **after potfix2** | `rdkit_bounds_index` empty without `residue_constraints` |
+| ChiralAtom | no-op **after potfix2** | `chiral_atom_index` empty |
+| StereoBond | no-op **after potfix2** | `stereo_bond_index` empty |
+| PlanarBond | no-op **after potfix2** | `planar_bond_index` empty |
+
+**Correction, 2026-12-19, from job 3696853.** The four rows above originally read plain
+"no-op", and that was wrong. With `compute_constraint_features` False the residue feature
+dict is never built, so those keys are **absent, not empty**, and the potentials raise
+`KeyError: 'rdkit_bounds_index'` rather than returning zeros. Emitting only the chain
+constraints (patch state `potfix`) therefore just moved the crash from
+`symmetric_chain_index` to the next missing key. State `potfix2` also calls
+`process_residue_constraint_features`, whose else-branch emits all fourteen keys as empty
+tensors when `data.residue_constraints is None`, which is what makes them genuine no-ops via
+the `index.shape[1] == 0` guard. It reads nothing from disk. `potfix` was left intact rather
+than overwritten, because job 3696852's exact-equivalence proof attests to that tree.
 
 **Two of seven.** They happen to be the two that bear on our validity question -- steric
 overlap and covalent connectivity, which is what the covalent gate measures -- so the
