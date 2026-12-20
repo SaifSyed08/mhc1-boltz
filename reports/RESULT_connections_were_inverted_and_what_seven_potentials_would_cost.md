@@ -159,6 +159,17 @@ Not "within tolerance" — **exactly zero across all 100 samples and 318,600 ato
 eleventh patch state is inert with the flag unset, demonstrated rather than argued, so every
 number produced to date stands unchanged.
 
+Repeated on the **twelfth** state (`potfix2`, job 3696890), which adds the residue-constraint
+key emission, since the proof must attest to the tree that will actually run:
+
+```
+7cir   max |delta| 0.000e+00 A   50/50 bitwise identical
+7dyn   max |delta| 0.000e+00 A   50/50 bitwise identical
+```
+
+Both declared states are inert with `BOLTZ_EVAL_POTENTIALS` unset, each verified against the
+same stored pre-patch block.
+
 Incidentally this shows the sampler is **bitwise reproducible** under keyed noise when
 guidance is off. That does not revive the withdrawn bit-identity claim for the AF3-ReD sanity
 arm: that arm runs with `guidance_update: true`, where the potential gradients go through
