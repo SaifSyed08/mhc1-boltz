@@ -23,6 +23,43 @@ Differences at the **0.001 Å** level on all three endpoints at once. This corro
 hydra path and at a matched seed, the indirect hint recorded in `RESULT_eval_cannot_steer.md`
 ("on `boltz predict`, enabling potentials barely moved pose quality on 7DYN").
 
+### But the ensemble is NOT unchanged — correcting my own framing
+
+The line above is about **endpoints**. I first read it as "steering is inert", and that is
+wrong. The coordinates move a great deal:
+
+```
+7cir   off-vs-on per-atom displacement, 50 x 3184 atoms
+       max 3.865 A   mean 0.097 A   18.71% of atoms moved > 0.1 A   2337 moved > 1.0 A
+       samples bitwise identical: 0/50
+7dyn   max 2.920 A   mean 0.008 A    0.58% moved > 0.1 A
+       samples bitwise identical: 0/50
+```
+
+And it moves the peptide, including the atoms we score:
+
+```
+7cir peptide   CA only       mean 0.116 A  max 1.794 A   22.0% of CA moved > 0.1 A
+               side chain    mean 0.153 A  max 2.749 A   33.0%
+7dyn peptide   CA only       mean 0.012 A  max 0.073 A    0.0%
+               side chain    mean 0.069 A  max 2.371 A   16.8%
+```
+
+The peptide is 3% of the atoms and takes 4.8% (7cir) and **50.2%** (7dyn) of the total
+squared displacement, so the guidance is not merely rearranging the heavy chain.
+
+So the finding is sharper than a null: **steering perturbs the ensemble substantially and
+redirects it not at all.** 7CIR's scored Cα move by 0.116 Å on average and up to 1.79 Å,
+every one of the 50 samples changes, and the basin assignment stays at exactly 6/50 with the
+mean RMSD moving 2.322 -> 2.321 Å. The motion is non-directional with respect to the question
+we are asking: individual samples change, the distribution does not.
+
+That is the expected behaviour of potentials that encode **local physics** — clash relief and
+chain connectivity — against a question about **which of two global conformational states**
+the peptide occupies. No physical potential knows that 7CIR and 7DYN are different answers.
+This supports rather than undercuts `RESULT_the_basin_is_reachable_the_failure_is_selection.md`:
+selection needs a term that distinguishes the states, and none of the seven does.
+
 ## Why: the potential and the defect are on opposite sides of the bound
 
 `ConnectionsPotential` is a `FlatBottomPotential` whose `compute_args` sets
@@ -52,6 +89,28 @@ Measured distances at the restrained bonds, 50 samples, potentials off
 buffer.** The largest distance seen anywhere is 1.696 Å. Meanwhile the dominant violation is
 compression — down to **0.788 Å**, against a 1.33 Å crystal bond — which is exactly the
 0.972 Å failure this project documented in `check_chem_validity.py`'s own header.
+
+### The full trajectory-wide potential table (job 3696966)
+
+```
+potential                     max_w  steps_on   first_on  max||grad||  max_nnz
+ChiralAtomPotential          0.1000 3184/3184          0   0.0000e+00        0  zero gradient
+ConnectionsPotential         0.1500 3184/3184          0   1.4142e+00        6  LIVE
+PlanarBondPotential          0.0500 3184/3184          0   0.0000e+00        0  zero gradient
+PoseBustersPotential         0.0500 3184/3184          0   0.0000e+00        0  zero gradient
+StereoBondPotential          0.0500 3184/3184          0   0.0000e+00        0  zero gradient
+SymmetricChainCOMPotential   0.5000 3184/3184          0   0.0000e+00        0  zero gradient
+VDWOverlapPotential          0.1250 1264/3184        120   5.6305e+01     1440  LIVE
+```
+
+**VDWOverlapPotential is strongly live** — first enabled at step 120 of 200 (the predicted
+60% point, since its weight is `PiecewiseStepFunction([0.4], [0.125, 0.0])` against
+`steering_t = 1 - step_idx/num_sampling_steps`), on for 1264 of 3184 guidance iterations,
+with a gradient forty times Connections' and 1440 nonzero components against 6.
+
+I predicted before seeing this that a live VDW would move validity and possibly accuracy.
+It does neither, while moving thousands of atoms. That prediction was wrong, and the way it
+was wrong is the result: force applied is not direction supplied.
 
 So the diagnostic's step-0 reading of `‖grad‖ = 1.414, nnz = 6` is real but misleading about
 utility: at step 0 the structure is near-pure noise and every distance is enormous, so the
