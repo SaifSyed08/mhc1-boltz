@@ -81,3 +81,52 @@ describe but never quantified.
 fields, not a sampling experiment. It shows what the smoothing kernel does to a force of
 the right shape; it does not show that a bias of that shape moves Boltz into the second
 basin. It rules a configuration out and narrows the rest — nothing more.
+
+---
+
+## ADDENDUM, same day: measured on model samples, the complex-wide conclusion was wrong
+
+The tables above use **crystal-to-crystal** displacement fields. The bias does not act on
+those; it acts on the model's **sample-to-sample spread**. Measured on the real 50-sample
+7CIR dump, those are differently distributed, and the difference inverts the recommendation.
+
+Peptide share of the repulsive gradient with a complex-wide collective variable:
+
+| | crystal displacement | model sampling spread |
+|---|---:|---:|
+| 7CIQ→7CIR | 26.4% | **24.6%** at n_smooth 0 → **13.5%** at n_smooth 2 |
+| 7CIQ (own dump) | — | 20.5% → 9.6% |
+| 7DYN | — | 9.8% → 5.5% |
+
+Smoothing *halves* the peptide's share, because the model's spread is mostly
+long-wavelength MHC motion — which a window average preserves — while the peptide's is
+short-chain motion, which it attenuates. **"A complex-wide CV is effectively
+peptide-targeted on our system" holds for crystal motion and not for model sampling.
+Withdrawn for the purpose it was offered.**
+
+That forces a third option the paper does not consider: **align on the groove, measure on
+the peptide** — which is the frame our scorers already use, so the collective variable
+becomes the same quantity we report. Measured on the 7CIR dump (29 of 50 samples inside
+r_cut = 0.5 Å):
+
+| scope | align / measure | ‖grad‖ n=0 | n=2 | n=10 |
+|---|---|---:|---:|---:|
+| **groove** | 376 / 10 Cα | 3.640 | **2.187** | **1.323** |
+| peptide | 10 / 10 Cα | 3.810 | 1.636 | **8.5e-15** |
+| complex | 386 / 386 Cα | 0.371 | 0.298 | 0.217 |
+
+Three things follow. The groove frame puts **100%** of the force on the peptide and carries
+roughly **10× the magnitude** of the complex-wide option. It **does not collapse at any
+n_smooth**, including the published 10, because peptide displacement in the MHC frame has a
+physical non-zero mean — unlike a self-aligned peptide, where Kabsch forces the mean to zero
+and the bias vanishes (8.5e-15, the predicted exact zero, now reproduced on real model
+samples rather than crystals). And aligning peptide-onto-peptide would in any case let the
+model satisfy the repulsion by sliding the peptide along the groove without changing its
+conformation, which is not the motion we want.
+
+**`BOLTZ_RED_SCOPE=groove` is therefore the default**, with `peptide` and `complex`
+retained — `peptide` at n_smooth = 10 is the sanity arm that must reproduce the zero.
+
+This correction came from integration-testing the loader against real dumps instead of
+trusting the kinematic calculation, and it is the reason to do that before submitting
+rather than after.

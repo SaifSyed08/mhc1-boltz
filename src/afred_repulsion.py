@@ -71,10 +71,13 @@ def config_from_env():
         r_cut=float(os.environ.get("BOLTZ_RED_RCUT", "0.5")),        # A, membership filter
         t_lim=float(os.environ.get("BOLTZ_RED_TLIM", "2.0")),        # off in the final stage
         max_refs=int(os.environ.get("BOLTZ_RED_MAXREFS", "64")),
-        scope=os.environ.get("BOLTZ_RED_SCOPE", "complex"),          # complex | peptide
+        scope=os.environ.get("BOLTZ_RED_SCOPE", "groove"),   # groove | peptide | complex
+        structures_dir=os.environ.get("BOLTZ_RED_STRUCTDIR",
+                                      "data/processed/structures"),
     )
-    if cfg["scope"] not in ("complex", "peptide"):
-        raise ValueError(f"BOLTZ_RED_SCOPE must be complex or peptide, got {cfg['scope']!r}")
+    if cfg["scope"] not in ("groove", "peptide", "complex"):
+        raise ValueError(
+            f"BOLTZ_RED_SCOPE must be groove, peptide or complex, got {cfg['scope']!r}")
     if cfg["n_smooth"] < 0:
         raise ValueError("BOLTZ_RED_NSMOOTH must be >= 0")
     if cfg["sigma"] <= 0:
@@ -90,7 +93,8 @@ def _name_of(v) -> str:
     return "".join(chr(int(c) + 32) for c in v if int(c) != 0).strip()
 
 
-def load_reference(path, max_refs, r_cut):
+def load_reference(path, max_refs, r_cut, structures_dir="data/processed/structures",
+                   scope="groove"):
     """Read a finished structure dump and return the Calpha reference set.
 
     Returns (refs, ca_atom_idx, res_chain) where
@@ -108,14 +112,46 @@ def load_reference(path, max_refs, r_cut):
     if not f.exists():
         raise FileNotFoundError(f"AF3-ReD reference dump not found: {f}")
     z = np.load(f, allow_pickle=False)
-    for k in ("pred", "res_atom_center", "atom_res", "chain_res_idx", "chain_res_num"):
-        if k not in z:
-            raise KeyError(
-                f"{f} lacks {k!r}: this is the minimal coords.npz written before the "
-                f"Structure loaded, which has no residue metadata. Re-dump that record."
-            )
+    if "pred" not in z:
+        raise KeyError(f"{f} has no 'pred': not a structure dump")
     pred = np.asarray(z["pred"], dtype=np.float64)           # (N, n_atoms, 3)
-    ca = np.asarray(z["res_atom_center"], dtype=np.int64)    # one centre atom per residue
+
+    # WHERE THE RESIDUE METADATA COMES FROM, and why there are two routes.
+    # structure_dump.py writes a MINIMAL coords.npz first and only rewrites it with
+    # residue metadata if Structure.load(...).remove_invalid_chains() succeeds. That call
+    # raises KeyError for any record carrying a connection whose residue or chain was
+    # dropped -- i.e. for every record with a non-standard residue. 7CIQ has none and gets
+    # metadata; 7CIR, 7CIS and 7DYN do NOT, and those are exactly the records this work is
+    # about. Requiring the metadata would therefore fail on every phosphorylated target.
+    # structure_dump.py's own comment gives the way out: atom order is the tokenizer's walk
+    # over unmasked chains, residues and atoms, so it is reconstructible from
+    # data/processed/structures/<id>.npz. The atom-count equality below is the guard that
+    # the reconstruction lines up, and it is a hard assertion, not a warning.
+    if "res_atom_center" in z and "chain_res_idx" in z:
+        ca = np.asarray(z["res_atom_center"], dtype=np.int64)
+        chain_res_idx = np.asarray(z["chain_res_idx"])
+        chain_res_num = np.asarray(z["chain_res_num"])
+        source = "dump metadata"
+    else:
+        sid = str(z["record_id"]) if "record_id" in z else p.name
+        sp = Path(structures_dir) / f"{sid}.npz"
+        if not sp.exists():
+            raise FileNotFoundError(
+                f"{f} carries no residue metadata (its Structure failed to load, which is "
+                f"normal for records with a non-standard residue) and the fallback "
+                f"{sp} does not exist either"
+            )
+        s = np.load(sp, allow_pickle=False)
+        if len(s["atoms"]) != pred.shape[1]:
+            raise ValueError(
+                f"{sp} has {len(s['atoms'])} atoms but {f} has {pred.shape[1]}: the "
+                f"processed structure and the dump are not the same atom walk, so the "
+                f"Calpha indices would be wrong. Refusing."
+            )
+        ca = np.asarray(s["residues"]["atom_center"], dtype=np.int64)
+        chain_res_idx = np.asarray(s["chains"]["res_idx"])
+        chain_res_num = np.asarray(s["chains"]["res_num"])
+        source = f"reconstructed from {sp.name}"
     if pred.ndim != 3 or pred.shape[2] != 3:
         raise ValueError(f"{f}: pred has shape {pred.shape}, expected (N, n_atoms, 3)")
     if ca.max() >= pred.shape[1]:
@@ -127,8 +163,7 @@ def load_reference(path, max_refs, r_cut):
     # residue -> chain, from the chain residue ranges
     nres = len(ca)
     res_chain = np.full(nres, -1, dtype=np.int64)
-    for ci, (r0, rn) in enumerate(zip(np.asarray(z["chain_res_idx"]),
-                                      np.asarray(z["chain_res_num"]))):
+    for ci, (r0, rn) in enumerate(zip(chain_res_idx, chain_res_num)):
         res_chain[int(r0):int(r0) + int(rn)] = ci
     if (res_chain < 0).any():
         raise ValueError(f"{f}: {(res_chain < 0).sum()} residues outside every chain range")
@@ -142,20 +177,60 @@ def load_reference(path, max_refs, r_cut):
             keep.append(m)
         if len(keep) >= max_refs:
             break
-    return cas[keep], ca, res_chain
+    # WHICH CALPHA ALIGN, AND WHICH ONE THE POTENTIAL IS MEASURED ON.
+    # Measured on the real dumps, not assumed: with the whole complex in the collective
+    # variable the peptide carries only 10-25% of the repulsive gradient and window
+    # smoothing HALVES that again (7CIR 0.246 -> 0.135 at n_smooth=2), because the model's
+    # sample-to-sample spread puts most of its variance in long-wavelength MHC motion that
+    # smoothing preserves and short-chain peptide motion that smoothing attenuates. That is
+    # the opposite of what this bias is for, and it is NOT what the crystal displacement
+    # fields suggested (26-61% peptide) -- crystal-to-crystal motion and model sampling
+    # spread are differently distributed, and only the second is what the bias acts on.
+    #
+    # So the default is neither of the paper's options: align on the GROOVE and measure on
+    # the PEPTIDE. That puts 100% of the force on the peptide, it cannot cancel to zero
+    # (peptide displacement in the MHC frame has a physical mean, unlike a self-aligned
+    # peptide where Kabsch forces the mean to 0), and the collective variable becomes the
+    # SAME quantity our scorers report -- peptide Calpha RMSD in a shared groove frame.
+    # Aligning peptide-onto-peptide instead would let the model satisfy the repulsion by
+    # sliding the peptide in the groove without changing its conformation at all.
+    pep_chain = int(np.argmin(np.bincount(res_chain)))
+    is_pep = res_chain == pep_chain
+    if is_pep.sum() < 7 or is_pep.sum() > 20:
+        raise ValueError(
+            f"shortest chain has {int(is_pep.sum())} residues, which is not a class I "
+            f"peptide; refusing to guess which chain to steer"
+        )
+    if scope == "groove":
+        align_mask, score_mask = ~is_pep, is_pep
+    elif scope == "peptide":
+        align_mask, score_mask = is_pep, is_pep
+    else:
+        align_mask = score_mask = np.ones_like(is_pep)
+    print(f"[af3red] reference metadata: {source}; {len(keep)} of {cas.shape[0]} "
+          f"structures within r_cut={r_cut} A of the first; scope={scope} "
+          f"align on {int(align_mask.sum())} Ca, measure on {int(score_mask.sum())} Ca",
+          flush=True)
+    return cas[keep], ca, res_chain, align_mask, score_mask
 
 
 # ---------------------------------------------------------------------------
 # geometry -- plain numpy, so it is testable
 # ---------------------------------------------------------------------------
-def kabsch_align(P, Q):
-    """Rigidly move Q onto P (both (L,3)). Returns Q aligned."""
+def kabsch_align(P, Q, apply_to=None):
+    """Rigidly move Q onto P (both (L,3)). Returns Q aligned.
+
+    `apply_to` lets the transform be FITTED on one atom set and APPLIED to another -- fit on
+    the groove, move the whole complex -- which is what a groove-frame collective variable
+    needs. The translation is derived from the fitted sets, never from apply_to.
+    """
     pc, qc = P.mean(0), Q.mean(0)
     H = (Q - qc).T @ (P - pc)
     U, S, Vt = np.linalg.svd(H)
     d = np.sign(np.linalg.det(Vt.T @ U.T))
     R = Vt.T @ np.diag([1.0, 1.0, d]) @ U.T
-    return (Q - qc) @ R.T + pc
+    X = Q if apply_to is None else apply_to
+    return (X - qc) @ R.T + pc
 
 
 def kabsch_rmsd(P, Q):
@@ -185,7 +260,8 @@ def smooth_window(force, res_chain, n_smooth):
     return out
 
 
-def repulsion_gradient(ca_now, refs, sigma, n_smooth, res_chain):
+def repulsion_gradient(ca_now, refs, sigma, n_smooth, res_chain,
+                       align_mask=None, score_mask=None):
     """dV/dx on Calpha for V = sum_m exp(-rmsd_m^2 / 2 sigma^2), then window-smoothed.
 
     The Kabsch rotation's own derivative is dropped, which is exact at the optimum by the
@@ -195,12 +271,25 @@ def repulsion_gradient(ca_now, refs, sigma, n_smooth, res_chain):
         dV/dx_i = -(1/(L sigma^2)) * sum_m exp(-rmsd_m^2 / 2 sigma^2) * d_m,i
     The rmsd itself cancels, so the gradient stays finite as rmsd -> 0.
     """
-    L = ca_now.shape[0]
+    n = ca_now.shape[0]
+    if align_mask is None:
+        align_mask = np.ones(n, bool)
+    if score_mask is None:
+        score_mask = np.ones(n, bool)
+    L = int(score_mask.sum())
     g = np.zeros_like(ca_now)
     for m in range(refs.shape[0]):
-        d = ca_now - kabsch_align(ca_now, refs[m])
+        # superpose the reference using the ALIGN set, then take the displacement on the
+        # SCORE set only. With align != score the rotation is not stationary for the scored
+        # atoms, so the envelope argument does not apply there; dropping the rotation
+        # derivative is then an approximation, and a deliberate one -- the alternative is
+        # differentiating an SVD inside the sampling loop for a term whose only job is to
+        # point away from a basin.
+        R_ref = kabsch_align(ca_now[align_mask], refs[m][align_mask],
+                             apply_to=refs[m])
+        d = (ca_now - R_ref)[score_mask]
         r2 = (d ** 2).sum(1).mean()
-        g -= np.exp(-r2 / (2.0 * sigma ** 2)) * d / (L * sigma ** 2)
+        g[score_mask] -= np.exp(-r2 / (2.0 * sigma ** 2)) * d / (L * sigma ** 2)
     return smooth_window(g, res_chain, n_smooth)
 
 
@@ -217,11 +306,14 @@ class RepulsivePotential:
     would mean lying about its shape.
     """
 
-    def __init__(self, cfg, refs, ca_atom_idx, res_chain, n_steps):
+    def __init__(self, cfg, refs, ca_atom_idx, res_chain, n_steps,
+                 align_mask=None, score_mask=None):
         self.cfg = cfg
         self.refs = refs
         self.ca = ca_atom_idx
         self.res_chain = res_chain
+        self.align_mask = align_mask
+        self.score_mask = score_mask
         self.n_steps = n_steps
         self.calls = 0
 
@@ -254,14 +346,16 @@ class RepulsivePotential:
         ca_np = flat[:, sel, :].detach().float().cpu().numpy().astype(np.float64)
         for b in range(ca_np.shape[0]):
             g = repulsion_gradient(ca_np[b], self.refs, self.cfg["sigma"],
-                                   self.cfg["n_smooth"], self.res_chain)
+                                   self.cfg["n_smooth"], self.res_chain,
+                                   self.align_mask, self.score_mask)
             out[b, sel, :] = torch.as_tensor(g, device=coords.device, dtype=out.dtype)
         self.calls += 1
         return out.reshape(coords.shape)
 
 
 def build(cfg, n_steps):
-    refs, ca, res_chain = load_reference(cfg["ref"], cfg["max_refs"], cfg["r_cut"])
+    refs, ca, res_chain, amask, smask = load_reference(
+        cfg["ref"], cfg["max_refs"], cfg["r_cut"], cfg["structures_dir"], cfg["scope"])
     print(
         "[af3red] repulsion ON: %d reference structures, %d Ca, scope=%s "
         "sigma=%.2f w=%.3f n_smooth=%d r_cut=%.2f"
@@ -269,7 +363,7 @@ def build(cfg, n_steps):
            cfg["n_smooth"], cfg["r_cut"]),
         flush=True,
     )
-    if cfg["n_smooth"] >= refs.shape[1]:
+    if cfg["scope"] == "peptide" and cfg["n_smooth"] >= int(smask.sum()):
         print(
             "[af3red] WARNING n_smooth=%d spans every residue in the longest chain; "
             "with a peptide-only scope the bias is mathematically zero "
@@ -277,4 +371,4 @@ def build(cfg, n_steps):
             "sanity arm." % cfg["n_smooth"],
             flush=True,
         )
-    return RepulsivePotential(cfg, refs, ca, res_chain, n_steps)
+    return RepulsivePotential(cfg, refs, ca, res_chain, n_steps, amask, smask)
