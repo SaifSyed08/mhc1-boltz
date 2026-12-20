@@ -107,14 +107,35 @@ def load_reference(path, max_refs, r_cut, structures_dir="data/processed/structu
     everything the model can do. Repelling from every sample, including the rare ones in the
     target basin, would push mass out of the basin we are trying to reach.
     """
-    p = Path(path)
-    f = p / "coords.npz" if p.is_dir() else p
-    if not f.exists():
-        raise FileNotFoundError(f"AF3-ReD reference dump not found: {f}")
-    z = np.load(f, allow_pickle=False)
-    if "pred" not in z:
-        raise KeyError(f"{f} has no 'pred': not a structure dump")
-    pred = np.asarray(z["pred"], dtype=np.float64)           # (N, n_atoms, 3)
+    # SEVERAL DUMPS, because our 200-sample reference is not one run. The basin run was
+    # four seed blocks of 50 (BOLTZ_SEED 20261216..19), each written to its own arm
+    # directory, so the reference set is a comma-separated list of them. Concatenating is
+    # legitimate here in a way it would not be for a scored endpoint: the repulsion only
+    # needs "structures the model has already produced", and samples from different keyed
+    # noise seeds are exactly that.
+    parts = [s.strip() for s in str(path).split(",") if s.strip()]
+    if not parts:
+        raise ValueError("BOLTZ_RED_REF is empty")
+    preds, z = [], None
+    for part in parts:
+        p = Path(part)
+        fp = p / "coords.npz" if p.is_dir() else p
+        if not fp.exists():
+            raise FileNotFoundError(f"AF3-ReD reference dump not found: {fp}")
+        zz = np.load(fp, allow_pickle=False)
+        if "pred" not in zz:
+            raise KeyError(f"{fp} has no 'pred': not a structure dump")
+        pp = np.asarray(zz["pred"], dtype=np.float64)
+        if preds and pp.shape[1] != preds[0].shape[1]:
+            raise ValueError(
+                f"{fp} has {pp.shape[1]} atoms but the first reference has "
+                f"{preds[0].shape[1]}: these are different records, refusing to mix them"
+            )
+        preds.append(pp)
+        # metadata is taken from the FIRST dump that carries any; they are the same record
+        if z is None or ("res_atom_center" not in z and "res_atom_center" in zz):
+            z, f, p = zz, fp, p
+    pred = np.concatenate(preds, axis=0)                     # (sum N, n_atoms, 3)
 
     # WHERE THE RESIDUE METADATA COMES FROM, and why there are two routes.
     # structure_dump.py writes a MINIMAL coords.npz first and only rewrites it with
