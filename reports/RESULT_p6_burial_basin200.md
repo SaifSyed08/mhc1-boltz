@@ -70,3 +70,27 @@ it enters the panel already "knowing" the answer in a way the six original featu
 ```
 python3 /tmp/p6_burial_basin.py   # writes burial.npy, requires freesasa (Mac .venv, not LS6)
 ```
+
+## Follow-up 1: retrieval table
+
+| | best rmsd | random best-of-k (1000 draws) | gain |
+|---|---:|---:|---:|
+| top-1 | **0.947** | 2.234 | **+1.287 Å** |
+| top-5 | **0.947** | 1.788 | **+0.840 Å** |
+| top-10 | **0.824** | 1.587 | **+0.764 Å** |
+
+Per fold (own-block ranking, own-block mean as random-best-of-1): **4/4 beat random**
+(basin_16: 1.415 vs 2.322; basin_17: 1.275 vs 2.167; basin_18: 2.143 vs 2.186; basin_19:
+0.947 vs 2.254).
+
+This is categorically different from the salt-bridge family's C3 result (+0.038 / 0.000 /
+−0.195, 1/4 folds). Burial's top-10 pick reaches the ensemble's own overall minimum
+(0.824 Å) and every fold individually beats its own random baseline.
+
+**Checked for the exact failure mode that killed the last feature, before reporting this as
+a win**: `phos_arg_any`'s top-1 "success" was a literal 1.99 Å steric clash, not a state
+signal. P6's own closest non-bonded contact to the heavy chain, for the top-10 burial
+picks, is **2.91–3.74 Å** — matching the crystal's own 3.25 Å, nowhere near the clash range
+(<2.2 Å, which only 1/200 samples in the whole ensemble reach, and none of them are in the
+top-10). High burial here means genuine close packing like the crystal's, not atoms
+overlapping. This retrieval result is not a repeat of that failure.
