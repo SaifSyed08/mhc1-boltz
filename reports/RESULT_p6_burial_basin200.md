@@ -94,3 +94,31 @@ picks, is **2.91–3.74 Å** — matching the crystal's own 3.25 Å, nowhere nea
 (<2.2 Å, which only 1/200 samples in the whole ensemble reach, and none of them are in the
 top-10). High burial here means genuine close packing like the crystal's, not atoms
 overlapping. This retrieval result is not a repeat of that failure.
+
+## Follow-up 2: generalization
+
+**7DYN-conditioned samples (same family, same 200, N=200), truth control passed exactly**
+(0.1091 vs the 0.109 reference, all 4 blocks):
+
+| | rho | p | vs 7CIR-conditioned result |
+|---|---:|---:|---|
+| burial vs rmsd-to-own-truth (7DYN) | **+0.308** | 9.0e-6 | sign-consistent (7DYN's truth is LOW burial, so higher predicted burial correctly means further from it) |
+| burial vs Delta (rmsd(7CIR)-rmsd(7DYN)) | **-0.255** | 2.7e-4 | **same sign as 7CIR's -0.748, but does not clear the pre-registered \|rho\|>0.3 bar** |
+
+**Plain statement, as instructed: this does not fully generalize.** The sign holds — burial
+still points the right direction on the second conditioning arm — but the effect size
+collapses by two-thirds (-0.748 → -0.255) and falls below the threshold that counted as "a
+real coupling" on 7CIR. Burial is a strong selector for 7CIR-conditioned samples and only a
+marginal, barely-significant one for 7DYN-conditioned samples. Call it: directionally
+consistent, not a general-purpose selector as it stands.
+
+**3FQT/3FQU: does not apply, by residue identity, not by a weak correlation.** Checked the
+peptide sequences directly (`data/processed/structures/3fqt.npz` / `3fqu.npz`, pulled from
+LS6): GLLGSPVRA's phospho-site is position 5 (SER in 3FQT, SEP in 3FQU) — **not position
+6**. Position 6 is PRO in both structures, which has no OG atom, so `pred_sasa.py`'s
+shared-SER/SEP-atom guard refuses outright rather than scoring a smaller atom set. This is
+the same register-mismatch failure mode already on record for 7CIS. "P6 burial" as defined
+is specific to the RRFSRSPIRR numbering and has no equivalent site in this family at
+position 6. An analogous "remote, unmodified-in-both-arms residue" test could be designed
+for GLLGSPVRA, but it would be a different, new test, not a rerun of this one — not done
+here, since it wasn't what was asked.
