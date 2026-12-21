@@ -1,4 +1,6 @@
-# Agenda for Ernest, Monday 2 PM
+# Agenda for Ernest, Monday 11 AM (Zoom, rescheduled from 2 PM)
+
+**Context from his Dec 18 email and the prior call, so this agenda leads with the right thing:** he wants to go deeper on forcing the phosphopeptide into the correct conformation by any means available, then compare Boltz's own confidence on that forced structure against its default top-ranked prediction. He named contact/distance restraints specifically. That is the item to lead with — the dataset-ceiling discussion below is real but secondary unless he raises scope himself.
 
 Assembled 2026-12-19. Ordered by what changes a decision, not by when it was found.
 Nothing here has been sent.
