@@ -1,0 +1,56 @@
+# Oracle-free cluster labeling: majority vote within each conditioning arm, gated by seed-stability
+
+2026-12-21. Closes the gap flagged in `RESULT_burial_shape_fingerprint.md`: unsupervised
+P4-P7 burial clustering splits samples into two real shape-groups with no crystal reference,
+but *labeling* which cluster is correct for a given target had no oracle-free answer yet.
+
+## The method
+
+1. Pool samples from both conditioning arms of a pair, compute the window burial profile
+   (same convention as the rest of tonight's work).
+2. K-means, k=2, z-scored, many random seeds (50 here).
+3. **Stability check (fully oracle-free, uses only which batch each sample came from, which
+   is always known)**: across the 50 seeds, how often does conditioning-arm-A's own majority
+   land in a different cluster than conditioning-arm-B's own majority? This needs no crystal
+   truth — it only checks whether the two arms' own sample pools disagree about which cluster
+   they belong to, which is observable from the samples alone.
+4. If stable (high agreement across seeds): **label each arm's majority cluster as that
+   arm's own state.** No reference profile, no crystal, nothing beyond arm bookkeeping.
+
+## Validation (here, oracle information is used only to CONFIRM the method -- not inside it)
+
+| family | majority-vote label agrees with crystal-truth label | seed-stability (50 runs) |
+|---|---|---:|
+| 7CIR-conditioned | yes | 100% |
+| 7DYN-conditioned | yes | (same run) |
+| 4NNX-conditioned | yes | 88% |
+| 4NNY-conditioned | yes | (same run) |
+| 3FQT/3FQU | n/a -- clustering itself doesn't separate here | 4% |
+
+**4/4 agreement** across every tested arm in the two families where clustering carries a
+real signal. Critically, **the stability check itself predicts this without any crystal
+check**: 100% and 88% (the two working families) vs. 4% (the family that doesn't work,
+already known from `RESULT_burial_shape_fingerprint.md`'s truth-divergence gate). The
+stability number and the truth-divergence number were computed independently and agree —
+two different oracle-involving and oracle-free routes to the same conclusion about which
+families this is usable on.
+
+## What this does and does not solve
+
+**Does**: gives a complete, internally self-checking, fully oracle-free procedure --
+generate both arms, cluster, check seed-stability (oracle-free gate), label by within-arm
+majority (oracle-free label), retrieve from the matched cluster. Every step after sample
+generation needs zero reference structure.
+
+**Does not**: this was validated only on families where a crystal reference existed for
+*both* states, used solely to confirm the method -- never inside it. It has not been tried
+on a genuinely novel target where neither state is solved. The stability-check gate is the
+honest substitute for that confirmation at deployment time, but it is one more inference
+step removed from ground truth than the families tested here, and should be treated with
+appropriate caution the first time it's used on something truly unknown.
+
+**Also unresolved**: *why* majority-vote tracks truth at all -- i.e. why the model's own
+majority output, at least in burial-shape space, leans toward the conditioned state rather
+than collapsing onto a shared wrong mode. `basin_selector.py`'s own atypicality hypothesis
+predicted the opposite (majority = wrong) and was refuted (rho +0.046, not negative) --
+consistent with what's found here, but not yet explained mechanistically.
