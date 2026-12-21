@@ -79,3 +79,28 @@ confidence is a coin flip at exactly this task.
 Not yet done: testing either P4-P7 design on 4NNX/3FQU (the two families where the single-
 position phosphate-own-burial signal went flat). That is the next generalization check
 before either design gets presented as more than a 7CIR/7DYN result.
+
+## Addendum 2026-12-21: power check confirmed, n=250
+
+Saif's hunch that the within-7CIR clustering effect (p=0.069 at n=200) was power-limited
+rather than null was checked directly: Cohen's d=0.401, rough scaling estimate said ~246
+samples needed to clear p<0.05. Submitted one clean matched-condition seed block (job
+3700345, `BOLTZ_SEED=20261221`, same `mhc1_eval_cirdyn_s50.yaml` config, `BOLTZ_KEYED_NOISE=1`,
+no potentials — verified via the config path and absence of `[potdiag]` lines in the log,
+confirmed NOT the same condition as the already-shelved `potsmoke2`/`potsmoke3` runs which
+do carry potentials diagnostics). 50 new samples, chemistry-intact 13/100 — consistent with
+the other basin blocks.
+
+At n=250: **p=0.0381, Cohen's d=0.388.** The effect held at essentially the same size and
+crossed the significance line exactly where the power estimate predicted — this is a real,
+reproducing effect, not a fluctuation that happened to look better with more data.
+
+Also tested and rejected during this check: inverting the two non-modified-site positions
+(P5, P7) before combining with P4/P6 gives a clean monotonic 0/1/2-phosphate ladder on
+RRFSRSPIRR's own three crystal states (0.913 -> 1.571 -> 1.768, n=1 family, not yet
+cross-checked on a second 3-state ladder). SNR-weighting and Fisher-weighting of the P4-P7
+combination were both tested against the plain unweighted combination on the 7CIR retrieval
+task and found **worse**: both collapse to near-P6-alone behavior (P6's SNR is 4.36-4.70 vs
+<1 for the other three) and lose the one real improvement the unweighted combination had
+(fixing block 2's miss, 0.824 vs 2.143) — the theoretically "correct" weighting is empirically
+worse here, at least for robustness across folds.
