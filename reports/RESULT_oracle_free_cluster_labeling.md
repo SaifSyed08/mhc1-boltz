@@ -54,3 +54,21 @@ majority output, at least in burial-shape space, leans toward the conditioned st
 than collapsing onto a shared wrong mode. `basin_selector.py`'s own atypicality hypothesis
 predicted the opposite (majority = wrong) and was refuted (rho +0.046, not negative) --
 consistent with what's found here, but not yet explained mechanistically.
+
+## Retrieval check: does the matched cluster actually buy anything?
+
+Restricting to the oracle-free matched cluster and taking its best sample, vs random
+baselines, vs the full-ensemble oracle ceiling:
+
+| arm | matched cluster size | best in matched cluster | random top-1 | full-ensemble oracle |
+|---|---:|---:|---:|---:|
+| 7CIR-conditioned | 141/200 | **0.824** | 2.232 | 0.824 |
+| 4NNX-conditioned | 40/50 | **0.459** | 0.710 | 0.459 |
+
+In both cases the matched cluster **contains the actual full-ensemble best sample** --
+filtering to it loses nothing against the oracle ceiling while discarding the worse 59/200
+(7CIR) or 10/50 (4NNX) of the ensemble, using only the fully oracle-free labeling rule above.
+This is a genuine, practical pre-filter: it doesn't by itself pick the single best sample
+(that still needs a within-cluster score, e.g. raw P6 burial, which does work within the
+matched cluster), but it safely shrinks the search space with no reference structure at any
+point in the process.
