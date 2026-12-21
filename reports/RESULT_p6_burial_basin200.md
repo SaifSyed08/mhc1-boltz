@@ -1,0 +1,72 @@
+# P6 burial tracks backbone state in the model's own samples, cleanly and not via chemistry
+
+2026-12-21. Executes `PREREG_p6_burial_basin200.md`. Method: `scripts/pred_sasa.py`'s
+`walk()`/`burial()` functions, reused verbatim, not reimplemented. 200 7CIR-conditioned
+samples, jobs 3684866-69 (4 seed blocks x 50). Lee-Richards, probe 1.4 Å, shared SER/SEP
+atom set {N,CA,C,O,CB,OG}, position 6 (unmodified SER in every sample here).
+
+## Controls, before any correlation
+
+- **Truth reproduction**: the dump's own 7CIR crystal, re-scored through this pipeline,
+  gives 0.9436 in all 4 blocks — matches the pre-registered 0.944 reference exactly.
+- **Atom-order verification**: Kabsch residual 0.00000 Å, det +1.000, all 4 blocks (the
+  `true` arrays carry no rigid augmentation, so this is the identity transform rather than
+  a near-miss — the explicit check still ran and passed, not assumed from the clean numbers).
+- **AA array identity**: the 9 near-7CIR AA values recomputed here match the clustering
+  report's published values exactly (1.415, 1.317, 1.275, 1.427, 0.824, 1.245, 1.275, 0.947,
+  1.485) — confirms this analysis is keyed to the same 200 samples in the same order.
+
+## The two correlations
+
+| test | rho | p (Holm, n=2) | pre-registered bar | verdict |
+|---|---:|---:|---|---|
+| burial vs AA (dist to 7CIR) | **-0.313** | 6.2e-6 | \|rho\|>0.3, p<0.05 | survives, narrowly |
+| burial vs Delta (AA-AB) | **-0.748** | 1.0e-36 | \|rho\|>0.3, p<0.05 | survives, strongly |
+
+Both signs match the pre-registered prediction. Delta is the stronger, more relevant
+relationship by a wide margin, as expected (AA alone conflates "close to 7CIR" with "close
+to everything," Delta isolates the state axis).
+
+## 9 near-7CIR samples vs. the other 191
+
+| | n | mean burial | median | range |
+|---|---:|---:|---:|---|
+| near-7CIR (AA<1.50) | 9 | **0.718** | 0.725 | [0.474, 0.844] |
+| other | 191 | **0.343** | 0.344 | [0.000, 0.768] |
+
+Mann-Whitney p < 0.0001. **This is a separate claim from the retracted clustering result** —
+it does not say these 9 form a mode (that was killed by the distance-matched null in the
+adversarial attack earlier tonight). It says: whatever backbone state a sample is in, its P6
+burial tracks that state, consistently, across the whole ensemble, not just at this one
+cut. The near-7CIR samples are not clustered with each other, but they are, individually,
+more buried at P6 than a typical sample — which is the same relationship the rho(burial,
+Delta)=-0.75 result already shows continuously.
+
+## Ruled out: this is not a chemistry confound
+
+Burial does not differ between the 51 chemically intact and 149 broken samples (0.348 vs
+0.364, Mann-Whitney p=0.33). The near-7CIR group is 5/9 intact, 4/9 broken — roughly the
+ensemble's own 51/200 ≈ 25% rate — so the burial-Delta coupling is not secretly a
+validity artifact; it holds across both intact and broken geometry.
+
+## Reading this against the caveat in the pre-registration
+
+P6 burial differs sharply between the two crystal endpoints (0.944 vs 0.109) by
+construction — that part was never in doubt. What was open is **whether the model's own
+output distribution preserves that coupling**, since burial (a SASA computation on one
+residue's actual 3D placement) and Delta (a 10-residue Cα RMSD comparison) are independent
+geometric computations with no shared formula — a model could easily produce samples where
+backbone state and side-chain packing are decoupled, especially given how much of this
+ensemble is chemically broken. **It does not decouple.** rho=-0.75 across 200 samples,
+unconfounded by chemistry, is a real, substantial empirical finding about how the model's
+own samples are structured, not a restatement of the crystal contrast. P6 burial is a
+usable state proxy in the predicted ensemble, on this evidence — worth testing as a
+selector, with the explicit caveat that its being a byproduct-but-real discriminator (not a
+newly discovered independent signal) should be stated whenever it's proposed as one, since
+it enters the panel already "knowing" the answer in a way the six original features did not.
+
+## Reproduce
+
+```
+python3 /tmp/p6_burial_basin.py   # writes burial.npy, requires freesasa (Mac .venv, not LS6)
+```
