@@ -27,8 +27,44 @@ import numpy as np
 sys.path.insert(0, "scripts")
 import score_phosbench as SP  # noqa: E402
 
-FF_PROTEIN = "amber14/protein.ff14SB.xml"
+# NOT OpenMM's own bundled amber14/protein.ff14SB.xml: that packaging namespaces every
+# type as "protein-N", "protein-CA" etc. to avoid collisions across its many bundled
+# forcefields, but phosaa14SB.xml's own SEP template references bare legacy AMBER type
+# names (N, CX, H1, 2C, P, ...) and fails with a KeyError against the namespaced file.
+# forcefields/ff14SB_bare.xml is pulled from openmmforcefields' own GitHub conversion of
+# the SAME AmberTools 24.8 source (confirmed: identical <DateGenerated>, same conversion
+# tool, bare type names) -- the actual intended companion for phosaa14SB.xml.
+FF_PROTEIN = "forcefields/ff14SB_bare.xml"
 FF_PHOSPHO = "forcefields/phosaa14SB.xml"
+
+
+def trigonal_h(center, knowns, bond_length):
+    """1 missing substituent on an sp2/trigonal-planar center, given 2 known neighbor
+    positions: the three unit bond vectors of a planar center sum to ~zero."""
+    v = [(_p - center) / np.linalg.norm(_p - center) for _p in knowns]
+    d = -(v[0] + v[1]); d /= np.linalg.norm(d)
+    return center + d * bond_length
+
+
+def tetra_h_one(center, knowns, bond_length):
+    """1 missing substituent on an sp3/tetrahedral center, given all 3 other neighbors."""
+    v = [(_p - center) / np.linalg.norm(_p - center) for _p in knowns]
+    d = -(v[0] + v[1] + v[2]); d /= np.linalg.norm(d)
+    return center + d * bond_length
+
+
+def tetra_h_two(center, knowns, bond_length):
+    """2 missing substituents (e.g. a CH2's hydrogens) on an sp3 center, given the other
+    2 neighbors: placed symmetric about the known pair's bisector, tilted by half the
+    ideal tetrahedral angle (109.47/2 = 54.75 deg) out of the knowns' own plane."""
+    v1 = (knowns[0] - center) / np.linalg.norm(knowns[0] - center)
+    v2 = (knowns[1] - center) / np.linalg.norm(knowns[1] - center)
+    a = v1 + v2; a /= np.linalg.norm(a)
+    b = np.cross(v1, v2); b /= np.linalg.norm(b)
+    theta = np.radians(54.75)
+    d1 = -a * np.cos(theta) + b * np.sin(theta)
+    d2 = -a * np.cos(theta) - b * np.sin(theta)
+    return center + d1 * bond_length, center + d2 * bond_length
 
 # SEP's heavy-atom bonds, read directly from forcefields/phosaa14SB.xml's own
 # <Residue name="SEP"> block (not re-derived): N-CA, CA-C, CA-CB, CB-OG, OG-P,
@@ -124,27 +160,76 @@ def main():
         if dump_i >= 0:
             an_dump[dump_i] = ra.an[src_i]
 
-    for i in range(n):
-        r = int(resnum_dump[i])
-        elem = app.Element.getByAtomicNumber(int(elem_dump[i]))
-        atom_objs[i] = top.addAtom(an_dump[i], elem, residue_objs[r])
-
-    # standard bonds (everything except SEP's intra-residue + its neighbor links)
-    top.createStandardBonds()
-
-    # SEP: add the explicit heavy-atom bonds from the force field's own template,
-    # plus the two peptide-bond links to its sequence neighbors (N<-prev C, C->next N).
     name_to_atomidx = {}
     for i in range(n):
-        r = int(resnum_dump[i])
-        name_to_atomidx[(r, an_dump[i])] = i
+        name_to_atomidx[(int(resnum_dump[i]), an_dump[i])] = i
+    last_r_per_chain = {}
+    for i in range(n):
+        c = int(reschain_dump[i])
+        last_r_per_chain[c] = max(last_r_per_chain.get(c, -1), int(resnum_dump[i]))
+
+    sep_residues = sorted(set(r for i, r in enumerate(resnum_dump) if resname_dump[i] == "SEP"))
     other_mod = set(resname_dump[i] for i in range(n) if resname_dump[i] in ("TPO", "PTR"))
     if other_mod:
         raise NotImplementedError(
             f"found modified residue(s) {other_mod} with no explicit bond list here -- "
             "SEP_BONDS only covers SEP. Add TPO/PTR bonds from their own phosaa14SB.xml "
             "templates before trusting this run; do not let them pass through unbonded.")
-    sep_residues = sorted(set(r for i, r in enumerate(resnum_dump) if resname_dump[i] == "SEP"))
+
+    # No OXT atom exists anywhere in this dataset's dumps (confirmed directly: 'OXT'
+    # never appears in data/processed/structures/<id>.npz's atom names for any record),
+    # so every chain's true C-terminal residue is missing its terminal carboxylate
+    # oxygen and has no matching AMBER template. Separately, Modeller.addHydrogens()
+    # only knows how to protonate the 20 standard amino acids -- SEP (not standard)
+    # fails there too ("missing 4 hydrogen atoms": H, HA, HB2, HB3), checked directly.
+    # Both are placed geometrically here instead of left for the matcher to fail on.
+    # Topology requires each residue's atoms to be added contiguously, so every new atom
+    # must be appended to its residue immediately, before any atom of a later residue is
+    # added -- not in a separate pass afterward, which is why both happen inline below.
+    extra_coords = []  # in exact top.addAtom() insertion order, appended after coords_nm
+    for i in range(n):
+        r = int(resnum_dump[i])
+        elem = app.Element.getByAtomicNumber(int(elem_dump[i]))
+        atom_objs[i] = top.addAtom(an_dump[i], elem, residue_objs[r])
+        c = int(reschain_dump[i])
+        at_residue_end = (i == n - 1) or (int(resnum_dump[i + 1]) != r)
+        if not at_residue_end:
+            continue
+        if r in sep_residues:
+            byname = {an_dump[j]: j for j in range(n) if int(resnum_dump[j]) == r}
+            prev_c = name_to_atomidx.get((r - 1, "C"))
+            n_pos, ca_pos = coords_nm[byname["N"]], coords_nm[byname["CA"]]
+            c_pos, cb_pos = coords_nm[byname["C"]], coords_nm[byname["CB"]]
+            if prev_c is not None and reschain_dump[prev_c] == c:
+                h_pos = trigonal_h(n_pos, [ca_pos, coords_nm[prev_c]], 0.101)
+            else:
+                h_pos = trigonal_h(n_pos, [ca_pos, c_pos], 0.101)  # N-terminus fallback
+            ha_pos = tetra_h_one(ca_pos, [n_pos, c_pos, cb_pos], 0.109)
+            hb2_pos, hb3_pos = tetra_h_two(cb_pos, [ca_pos, coords_nm[byname["OG"]]], 0.109)
+            h_parent = {"H": "N", "HA": "CA", "HB2": "CB", "HB3": "CB"}
+            for name, pos in [("H", h_pos), ("HA", ha_pos), ("HB2", hb2_pos), ("HB3", hb3_pos)]:
+                h_elem = app.Element.getByAtomicNumber(1)
+                h_atom = top.addAtom(name, h_elem, residue_objs[r])
+                top.addBond(atom_objs[byname[h_parent[name]]], h_atom)
+                extra_coords.append(pos)
+            print(f"  added 4 H to SEP residue {r}")
+        if r == last_r_per_chain[c]:
+            c_i = name_to_atomidx.get((r, "C"))
+            ca_i = name_to_atomidx.get((r, "CA"))
+            o_i = name_to_atomidx.get((r, "O"))
+            if c_i is None or ca_i is None or o_i is None:
+                raise RuntimeError(f"chain {c} residue {r}: missing C/CA/O, can't place OXT")
+            oxt_pos = trigonal_h(coords_nm[c_i], [coords_nm[ca_i], coords_nm[o_i]], 0.125)
+            oxt_atom = top.addAtom("OXT", app.Element.getByAtomicNumber(8), residue_objs[r])
+            top.addBond(atom_objs[c_i], oxt_atom)
+            extra_coords.append(oxt_pos)
+            print(f"  added OXT to chain {c} residue {r} ({resname_dump[c_i]})")
+
+    # standard bonds (everything except SEP's intra-residue + its neighbor links)
+    top.createStandardBonds()
+
+    # SEP: add the explicit heavy-atom bonds from the force field's own template,
+    # plus the two peptide-bond links to its sequence neighbors (N<-prev C, C->next N).
     for r in sep_residues:
         for a1, a2 in SEP_BONDS:
             i1, i2 = name_to_atomidx.get((r, a1)), name_to_atomidx.get((r, a2))
@@ -163,7 +248,8 @@ def main():
     print(f"topology built: {top.getNumAtoms()} atoms, {n_bonds} bonds, "
           f"{len(sep_residues)} SEP residue(s)")
 
-    positions = coords_nm * unit.nanometer
+    all_coords_nm = np.vstack([coords_nm] + extra_coords) if extra_coords else coords_nm
+    positions = all_coords_nm * unit.nanometer
 
     ff = app.ForceField(FF_PROTEIN, FF_PHOSPHO)
     modeller = app.Modeller(top, positions)
