@@ -1,4 +1,35 @@
-# The tight near-7CIR tail is a genuine mode; the broader B1 rate is not
+# RETRACTED 2026-12-21: this finding does not survive adversarial review
+
+**The "genuine mode" claim below is wrong and must not be cited as a positive result.**
+Saif asked for a six-point attack on it before presenting; full attack script:
+`scripts/analysis/attack_cluster.py`. The decisive failure is check 1 -- the exact
+objection Saif raised as "the main objection":
+
+**Check 1 (distance-matched null): FAILS, decisively.** The original null (1000 random
+size-9 subsets of all 200) is confounded -- any group selected for proximity to a FIXED
+point is mechanically tighter than a random subset, by the triangle inequality, regardless
+of whether anything real is going on. The corrected null uses every one of the 200 samples
+in turn as an alternative center and takes ITS nearest 9 neighbors, which carries the same
+"selected for proximity" structure without being specific to 7CIR. Under this null, the
+near-7CIR group's 0.757 A observed mean sits at the **77th percentile** (null median 0.549
+A) -- less tight than a typical nearest-neighbor set, not more. The 0.2nd-percentile result
+originally reported came entirely from the confound, not from anything special about 7CIR.
+
+**Check 3, done properly, adds an independent reason to distrust the group**: all 9 of 9
+near-7CIR samples carry SOME non-bonded clash under 2.0 A with the heavy chain (only 1 of 9
+carries the specific SEP4-Arg5 clash previously flagged). Every member of this "cluster" is
+sterically broken somewhere.
+
+Checks 2, 5, 6 nominally survive but don't rescue the finding given check 1's failure (full
+detail below the original report, which is kept for the record, not as a live claim).
+
+**Corrected statement:** the near-7CIR tail is not demonstrated to be a real mode. It is not
+obviously distinguishable from the ensemble's generic nearest-neighbor structure, and every
+member of it has some chemical defect. "9/200 form a real cluster" is retracted.
+
+---
+
+# [RETRACTED, kept for record] The tight near-7CIR tail is a genuine mode; the broader B1 rate is not
 
 2026-12-21. Executes `PREREG_near7cir_clustering.md` exactly, against the 200
 keyed-noise samples already on disk (jobs 3684866-3684869). CPU only. Script:
