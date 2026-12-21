@@ -88,6 +88,36 @@ is likely better than excluding residues. **3FQU position 5 is SEP at occupancy 
 - **Pair representation scaling**: lowest priority; +0.007 TM externally, and it *narrows*
   the ensemble.
 
+## 7a. Selection, worked on since this agenda was assembled -- a retraction and a real result
+
+Added 2026-12-21, after item 3's `--no_potentials` finding above. Directly answers his own
+question from the prior call (compare confidence against a forced structure, i.e. is this
+generation or scoring) with the sharpest version yet of "it's scoring, and here's a partial
+fix":
+
+- **A clustering claim from this run was made and then retracted the same night.** An initial
+  finding that 9/200 7CIR-conditioned samples formed a genuine mode near the crystal (0.2
+  percentile against a random null) failed its own adversarial check: the null was wrong --
+  tested against every one of the 200 samples as an alternative center, not just random
+  subsets, the same group lands at the 77th percentile. Retracted before being reported
+  further; the written retraction is in the repo.
+- **A different, working signal replaced it.** Boltz's own confidence cannot rank samples
+  within one peptide's ensemble better than chance (31 better / 29 worse, median 0.000 --
+  already known, re-confirmed this applies to exactly this question). A SASA burial feature at
+  the peptide's exposed phosphosite (P6 for this family) correlates strongly with which state a
+  sample actually resembles (rho -0.75). Extended to a 4-position burial shape, clustered with
+  no crystal reference and labeled by which conditioning arm's own samples are the majority in
+  each cluster (fully oracle-free -- needs no reference structure, only knowing which batch a
+  sample came from): the resulting filter contains the actual best structure in the whole
+  200-sample ensemble, while discarding the worse ~30%, on BOTH families tested so far
+  (7CIR/7DYN and 4NNX/4NNY). It fails on a third family (3FQT/3FQU) in a way that's predictable
+  in advance from the crystal structures alone, before spending any sample compute.
+- **Honest limit, worth stating to him directly:** the ranking direction inside the kept
+  cluster was calibrated using crystal truth in these specific families. The filtering step
+  is oracle-free at inference; the calibration that tells it which way to point is not yet
+  shown to transfer to a family with no solved structure at all. Two of five families have been
+  checked; the other two (EPRSPSHSM, RQASIELPSMAV) have no sample dumps yet.
+
 ## 7. Two things to settle with him
 
 - **Boltz-1 vs Boltz-2** — we are building on a model a generation behind, and the pair-scaling
