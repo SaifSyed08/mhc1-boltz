@@ -72,3 +72,31 @@ This is a genuine, practical pre-filter: it doesn't by itself pick the single be
 (that still needs a within-cluster score, e.g. raw P6 burial, which does work within the
 matched cluster), but it safely shrinks the search space with no reference structure at any
 point in the process.
+
+## Addendum, 2026-12-21: noise_scale=1.5 diversity probe -- clean negative
+
+Tested whether raising the diffusion sampler's `noise_scale` (every config in this
+project uses 1.0, never varied) surfaces the alternate phospho-state more often, on the
+theory that more sampling diversity could lower the achievable oracle-best RMSD.
+
+**Result: decisive failure, not a maybe.** At `noise_scale=1.5` (7cir/7dyn, n=50, seed
+30261221, job 3700715), chemical validity collapsed from ~13-15/100 (the established
+noise_scale=1.0 baseline) to **0/100** -- every sample broke, with peptide-bond
+violations up to 3.757 A (a real bond is ~1.33 A). Mean RMSD also got WORSE, not better
+(2.534 -> 3.080 A, flagged explicitly by the scoring script's own comparison). More
+stochasticity did not trade chemistry for coverage; it destroyed geometry outright with
+no compensating benefit. Not pursuing further tuning of this knob -- 1.5x is already
+past the point of being useful, and the direction (more noise helps) is the wrong one to
+chase here.
+
+Separately: the first confidence-head pilot (job 3700605) ran through
+`ls6_captest_eval.slurm`'s capacity-test checkpoint path
+(`runs/captest/zeroshot_4nny-4nnx_s20261214/final.ckpt`), which was directly confirmed
+to hold **zero** `confidence_module` keys -- the exact landmine `ls6_eval_val99.slurm`'s
+own comments warn about (`train.py` loads with `strict=False`, silently gives a
+randomly-initialised confidence head, no warning). The resulting pLDDT values were
+identical across all 50 samples per record and clustered near 0.49 -- noise from an
+untrained head, not real confidence. Resubmitted (job 3701045) calling
+`ls6_eval_val99.slurm` directly against `data/assets/boltz1_conf.ckpt` (documented
+elsewhere as holding 6162 real confidence_module keys), the only checkpoint path this
+project has verified actually carries trained confidence weights.
