@@ -104,3 +104,30 @@ task and found **worse**: both collapse to near-P6-alone behavior (P6's SNR is 4
 <1 for the other three) and lose the one real improvement the unweighted combination had
 (fixing block 2's miss, 0.824 vs 2.143) — the theoretically "correct" weighting is empirically
 worse here, at least for robustness across folds.
+
+## Addendum 2026-12-21, part 2: cross-family generalization test, gated on truth divergence
+
+Per Saif's explicit gate ("only if those two have distinguishable profiles"), truth burial
+divergence was checked first (see earlier addendum): 4NNY/4NNX diverges by 0.729 at P5,
+3FQT/3FQU diverges by only 0.184 at best. Both tests run, both designs (semi-oracle shape-vs-
+reference and unsupervised clustering), on the actual 50-sample arms from
+`capeval_zeroshot_4nny-4nnx_s20261214_keyed_3fqB`.
+
+| family | truth divergence | shape-vs-ref rho (vs AA) | cluster arm-recovery | within-arm Mann-Whitney p |
+|---|---:|---:|---:|---:|
+| 7CIR/7DYN | 0.835 | -0.307 | 74.5% | 0.038 (n=250) |
+| 4NNY/4NNX | 0.729 | **-0.447 (p=0.001)** | **87.0%** | **0.008** |
+| 3FQT/3FQU | 0.184 | +0.098 (p=0.50, null) | 53.0% (chance) | 0.130 (null) |
+
+**4NNX/4NNY generalizes cleanly, outperforming 7CIR/7DYN on every metric. 3FQT/3FQU does not
+generalize at all**, and the failure tracks exactly with truth-divergence magnitude — the one
+family with a small (<0.2) maximum truth difference in the window is the one where the signal
+is indistinguishable from chance. This gives a free, oracle-safe pre-check: truth burial
+divergence (computed once per family, no samples needed) predicts whether this signal class
+is worth testing at all, before spending any sample-level compute on it. Directly useful for
+the still-open oracle-free cluster-labeling problem too: it tells you in advance which
+families this approach can be trusted on, independent of solving the labeling question.
+
+Not yet resolved: how to pick which cluster is "the right one" at genuine deployment time
+with no reference available at all. This result strengthens the case that the signal is real
+and worth solving that problem for, but does not solve it.
