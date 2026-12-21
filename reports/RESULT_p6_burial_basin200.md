@@ -122,3 +122,41 @@ is specific to the RRFSRSPIRR numbering and has no equivalent site in this famil
 position 6. An analogous "remote, unmodified-in-both-arms residue" test could be designed
 for GLLGSPVRA, but it would be a different, new test, not a rerun of this one — not done
 here, since it wasn't what was asked.
+
+## Follow-up 3: trivial-baseline control
+
+Crude depth proxy: signed distance from the least-squares plane fit to the groove Cα
+cloud (A's own truth groove, the exact fixed frame `cross_error_matrix`/`cluster_near7cir`
+already use — no new frame construction). Sign fixed so 7CIR's own crystal P6 sits positive.
+Computed directly on LS6 from the already-co-registered peptide coordinates (no SASA, no
+freesasa dependency). Same 200 7CIR-conditioned samples.
+
+| proxy | rho vs Delta | p | vs burial's -0.748 |
+|---|---:|---:|---|
+| P6 Cα depth | **+0.9505** | 1.9e-102 | **exceeds it**, not just matches |
+| mean peptide Cα depth | **+0.8992** | 5.1e-73 | **exceeds it** |
+| P6 burial (SASA) | -0.7475 | 5.0e-37 | reference |
+
+**The decision this was pre-registered to make: burial adds nothing mechanistically.** Both
+crude linear proxies beat burial's correlation with Delta outright — not within 0.05 of it,
+past it, by 0.15-0.20. A one-line signed-distance calculation on coordinates already in
+hand outperforms the full Lee-Richards SASA computation at tracking state. Burial's SASA
+machinery is not finding anything a direct coordinate read does not already capture; if
+anything it is capturing somewhat less, since rho(burial, P6-depth itself) = -0.730 shows
+the two are highly related, not independent.
+
+**Caveat on this specific comparison, stated plainly**: Delta and both depth proxies are
+built from the same Kabsch-aligned coordinate frame, so this is a fair test of "does burial
+see something a cheap linear read-off of that frame does not," not an independently-sourced
+baseline the way, say, a different crystal structure would be. Burial's SASA calculation
+does use genuinely separate information (explicit atomic radii, 3D occlusion by every heavy
+chain atom) that the depth proxy ignores entirely — it simply doesn't translate into a
+stronger correlation here.
+
+**Which claim this licenses, stated per the pre-registration's own framing: burial IS still
+a usable oracle-free selector** (follow-up 1's retrieval table stands unchanged — +1.287 Å
+at top-1, 4/4 folds) **but NOT on the grounds that SASA-based packing is doing real
+mechanistic work beyond backbone position.** The honest description of what is being
+selected on is closer to "P6's displacement toward or away from the groove," which a trivial
+depth read captures better and far more cheaply (no freesasa/gemmi dependency, computable
+directly on LS6 from data already in the Kabsch frame, no Mac round-trip required).
