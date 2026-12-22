@@ -168,7 +168,7 @@ def eval_variant(name, depth_cols):
     chosen_ = 0 if mc0 > mc1 else 1
     rej_ = 1 - chosen_
     rk = rmsd[labels_==chosen_]; rr = rmsd[labels_==rej_]
-    u_, p_ = mannwhitneyu(rk, rr)
+    u_, p_ = mannwhitneyu(rk, rr, alternative="two-sided")
     print(f"{name}: sizes {( labels_==chosen_).sum()}/{(labels_==rej_).sum()}  "
           f"kept mean={rk.mean():.3f} rejected mean={rr.mean():.3f}  MWU p={p_:.3g}")
     return rk.mean(), rr.mean(), p_
@@ -187,7 +187,7 @@ print("Split by clearance ALONE (median split, no burial-shape clustering at all
 med = np.median(clearance)
 high = rmsd[clearance >= med]
 low = rmsd[clearance < med]
-u0, p0 = mannwhitneyu(high, low)
+u0, p0 = mannwhitneyu(high, low, alternative="two-sided")
 print(f"  high-clearance half (n={len(high)}): mean rmsd {high.mean():.3f}")
 print(f"  low-clearance half  (n={len(low)}): mean rmsd {low.mean():.3f}")
 print(f"  MWU p={p0:.3g}")
@@ -197,7 +197,7 @@ order = np.argsort(-clearance)
 n_keep = 106  # match the P4-P7 kept-cluster size for a fair comparison
 top_idx = order[:n_keep]
 bot_idx = order[n_keep:]
-u1, p1 = mannwhitneyu(rmsd[top_idx], rmsd[bot_idx])
+u1, p1 = mannwhitneyu(rmsd[top_idx], rmsd[bot_idx], alternative="two-sided")
 print(f"  top-{n_keep}-by-clearance mean rmsd {rmsd[top_idx].mean():.3f}, "
       f"bottom-{N-n_keep} mean rmsd {rmsd[bot_idx].mean():.3f}, MWU p={p1:.3g}")
 
@@ -248,7 +248,7 @@ print(f"\nFull pool (n={N}): mean rmsd {rmsd_full:.3f}, median {med_full:.3f}")
 print(f"Chosen cluster (n={(labels==chosen).sum()}): mean rmsd {rmsd_chosen:.3f}, median {med_chosen:.3f}")
 print(f"Rejected cluster (n={(labels==rejected).sum()}): mean rmsd {rmsd_rejected:.3f}, median {med_rejected:.3f}")
 
-u, p = mannwhitneyu(rmsd[labels == chosen], rmsd[labels == rejected])
+u, p = mannwhitneyu(rmsd[labels == chosen], rmsd[labels == rejected], alternative="two-sided")
 print(f"Mann-Whitney chosen vs rejected rmsd: U={u:.1f} p={p:.4g}")
 
 best_i = np.argmax(clearance)
@@ -256,4 +256,4 @@ oracle_i = np.argmin(rmsd)
 print(f"\nTop-1 by max clearance overall: rmsd={rmsd[best_i]:.3f} (rank {int((rmsd<rmsd[best_i]).sum())+1}/{N})")
 print(f"Oracle best overall: rmsd={rmsd[oracle_i]:.3f}, clearance={clearance[oracle_i]:.3f}, cluster={labels[oracle_i]}")
 
-np.savez("/tmp/combined_cluster_clash_7dyn.npz", depth=depth, clearance=clearance, rmsd=rmsd, labels=labels)
+np.savez("/tmp/combined_cluster_clash_7dyn.npz", depth=depth4, clearance=clearance, rmsd=rmsd, labels=labels)

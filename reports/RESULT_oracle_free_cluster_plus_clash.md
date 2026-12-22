@@ -20,6 +20,9 @@ conformational populations with no reference, then use the clash signal — not 
 samples, but to pick **which cluster to keep** — also with no reference. Neither step ever
 touches crystal truth.
 
+
+**Correction, 2026-12-22, post-audit:** every p-value in this report was originally quoted one-sided (half the correct value), because the scripts were first run via LS6's bare `python3` (system scipy 1.6.1, whose `mannwhitneyu` silently defaults to a one-sided test with no warning visible in piped output) rather than the project's `.venv-ls6` (scipy 1.18.1, two-sided default). The scripts now pass `alternative="two-sided"` explicitly so this can't recur regardless of which python picks them up. No qualitative conclusion changes -- every significant result stays significant two-sided, the one null result stays null -- but every number below is corrected from what first shipped. Caught by an independent audit, not by me.
+
 ## Method
 
 Pool: 7DYN-conditioned samples, 4 independent basin blocks
@@ -49,7 +52,7 @@ Same pool `p6_depth_proxy.py` and the shape-fingerprint work used.
 | **Kept cluster (clash-picked)** | 106 | **0.751** | **0.674** |
 | Discarded cluster | 94 | 1.194 | 1.198 |
 
-Mann-Whitney kept vs. discarded: U=1637, **p=1.3e-16**.
+Mann-Whitney kept vs. discarded (two-sided): U=1637, **p=2.69e-16**.
 
 **Holds in every one of the 4 independent blocks taken separately** (not just pooled):
 
@@ -101,9 +104,9 @@ the three tried, and adding positions makes it worse, not better:
 
 | positions | kept mean rmsd | rejected mean rmsd | p (Mann-Whitney) |
 |---|---:|---:|---:|
-| **P4-P7 (4 positions)** | **0.751** | **1.194** | **1.3e-16** |
-| P3-P7 (5 positions) | 0.816 | 1.074 | 1.9e-6 |
-| all 10 positions | 0.853 | 1.046 | 4.3e-4 |
+| **P4-P7 (4 positions)** | **0.751** | **1.194** | **2.69e-16** |
+| P3-P7 (5 positions) | 0.816 | 1.074 | 3.72e-6 |
+| all 10 positions | 0.853 | 1.046 | 8.5e-4 |
 
 Every extra position is a dimension k-means can get distracted by that doesn't carry the
 P6/P7-dominated signal (consistent with `RESULT_burial_shape_fingerprint.md`'s own finding
@@ -115,9 +118,9 @@ this?** The clash signal alone is real, but far weaker than the combined method:
 
 | method | high group mean rmsd | low group mean rmsd | p |
 |---|---:|---:|---:|
-| Clearance alone, median split (n=100/100) | 0.879 | 1.039 | 0.0029 |
-| Clearance alone, matched group sizes (106/94) | 0.884 | 1.044 | 0.0018 |
-| **Shape-cluster, then clash to pick (this result)** | **0.751** | **1.194** | **1.3e-16** |
+| Clearance alone, median split (n=100/100) | 0.879 | 1.039 | 0.00587 |
+| Clearance alone, matched group sizes (106/94) | 0.884 | 1.044 | 0.00365 |
+| **Shape-cluster, then clash to pick (this result)** | **0.751** | **1.194** | **2.69e-16** |
 
 The clustering step roughly **triples the gap** between groups (0.160 Å vs 0.443 Å) and
 improves significance by about 13 orders of magnitude. This matches the earlier finding that
@@ -132,8 +135,8 @@ P4-P7 instead of the plane-distance depth proxy, same clash-labeling step, same 
 
 | burial metric | kept mean rmsd | rejected mean rmsd | p |
 |---|---:|---:|---:|
-| **CA-depth proxy (this result)** | **0.751** | **1.194** | **1.3e-16** |
-| SASA burial | 0.928 | 0.984 | 0.193 (not significant) |
+| **CA-depth proxy (this result)** | **0.751** | **1.194** | **2.69e-16** |
+| SASA burial | 0.928 | 0.984 | 0.387 (not significant) |
 
 SASA-based clustering on the exact same positions and the exact same clash-labeling step
 produces no usable separation at all. This is consistent with — and now gives a second,

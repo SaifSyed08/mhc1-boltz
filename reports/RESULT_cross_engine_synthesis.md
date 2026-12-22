@@ -8,6 +8,9 @@ compute; this is a correctness pass on an old framing ("Across AF3, ..., Boltz-2
 Protenix, the phosphopeptide error persists") that this synthesis shows is an overclaim in
 one direction and an undersell in another.
 
+
+**Correction, 2026-12-22, post-audit:** two errors in the first version, both caught by an independent audit, not by me. (1) The CCD-census row was labeled "Boltz-2 v2.2.1" -- the cited report actually ran against `main`, not the tagged release; relabeled. (2) "2 marginal (1.07-1.39x)" for Protenix mini-ESM took the min/max across all 5 modified records and mislabeled it as the 2-marginal subset's own range; the source report's own verdict column marks 1.07 as "no chemical response", and the 2 records actually marked "marginal" span 1.24-1.39x. Fixed below.
+
 ## The honest table
 
 "Responds" = mod-vs-nomod distance exceeds the engine's own within-arm sampler noise
@@ -17,9 +20,9 @@ on arms that pass the groove fold-gate (invalid arms excluded; see each source r
 | engine | MSA | response to phosphate | source |
 |---|---|---|---|
 | Boltz-1 v1.0.0 | yes | **blind** — SEP/TPO/PTR not in `const.tokens`, 1,817 non-standard residues, names 1 | `RESULT_ptm_census.md`, `RESULT_chem_intervention.md` |
-| Boltz-2 v2.2.1 | yes | **blind**, same vocabulary gap as Boltz-1 (static code census only — see caveat) | `RESULT_ptm_census.md` |
+| Boltz-2 (`main`) | yes | **blind**, same vocabulary gap as Boltz-1 (static code census only, run against `main` — not the tagged v2.2.1 release; see caveat) | `RESULT_ptm_census.md` |
 | Chai-1 | yes | **blind**, same census | `RESULT_ptm_census.md` |
-| Protenix mini-ESM | no | barely — 3/5 modified records inside the yardstick noise band, 2 marginal (1.07-1.39x) | `RESULT_protenix_two_family_gated.md` |
+| Protenix mini-ESM | no | barely — 3/5 modified records inside the yardstick noise band (one of those at 1.07x), 2 marginal (1.24-1.39x) | `RESULT_protenix_two_family_gated.md` |
 | Protenix base | yes | marginal-to-real, 1.21-5.35x noise on 5/5 records | `RESULT_engine_response_ordering.md` |
 | AF3 | yes | **family-dependent**: responds on 7S8A (1.33x, CI entirely above noise) but NOT on 7CIR (1.08x, CI overlaps noise) | `RESULT_af3_responds_on_one_record_not_the_other.md` |
 | Mol-1 | yes | strongest responder, 2.3-10.9x noise, 5/5 records; has a real, mostly sign-stable phosphate switch (5/8 distinct inputs) | `RESULT_engine_response_ordering.md`, `RESULT_mol1_signed_direction.md` |

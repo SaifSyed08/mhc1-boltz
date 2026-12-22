@@ -184,7 +184,7 @@ print(f"\nFull pool (n={N}): mean rmsd {rmsd_full:.3f}, median {med_full:.3f}")
 print(f"Chosen cluster (n={(labels==chosen).sum()}): mean rmsd {rmsd_chosen:.3f}, median {med_chosen:.3f}")
 print(f"Rejected cluster (n={(labels==rejected).sum()}): mean rmsd {rmsd_rejected:.3f}, median {med_rejected:.3f}")
 
-u, p = mannwhitneyu(rmsd[labels == chosen], rmsd[labels == rejected])
+u, p = mannwhitneyu(rmsd[labels == chosen], rmsd[labels == rejected], alternative="two-sided")
 print(f"Mann-Whitney chosen vs rejected rmsd: U={u:.1f} p={p:.4g}")
 
 best_i = np.argmax(clearance)
