@@ -90,3 +90,61 @@ ranker. That is a real, specific claim, not "clash correlates with rmsd" restate
   margin between the two cluster means, not on a hard clash/no-clash split.
 - k-means here used 4 features and 20 restarts; not re-run with a different clustering
   algorithm or k as a robustness check beyond the per-block consistency table above.
+
+## Addendum 2026-12-22: which positions, whether clustering earns its keep, and which burial metric — all checked
+
+Four follow-up questions, same 7DYN 200-sample pool, same clash/clearance signal held fixed
+so only one thing changes at a time.
+
+**1. Is more positions better (P3-P7, or all 10)?** No — P4-P7 (4 positions) is the best of
+the three tried, and adding positions makes it worse, not better:
+
+| positions | kept mean rmsd | rejected mean rmsd | p (Mann-Whitney) |
+|---|---:|---:|---:|
+| **P4-P7 (4 positions)** | **0.751** | **1.194** | **1.3e-16** |
+| P3-P7 (5 positions) | 0.816 | 1.074 | 1.9e-6 |
+| all 10 positions | 0.853 | 1.046 | 4.3e-4 |
+
+Every extra position is a dimension k-means can get distracted by that doesn't carry the
+P6/P7-dominated signal (consistent with `RESULT_burial_shape_fingerprint.md`'s own finding
+that centroid separation concentrates in P6/P7). More features is not automatically better
+for an unsupervised split — this is a case where it measurably hurts.
+
+**2. Do we even need the shape-fingerprint clustering, or does the clash signal alone do
+this?** The clash signal alone is real, but far weaker than the combined method:
+
+| method | high group mean rmsd | low group mean rmsd | p |
+|---|---:|---:|---:|
+| Clearance alone, median split (n=100/100) | 0.879 | 1.039 | 0.0029 |
+| Clearance alone, matched group sizes (106/94) | 0.884 | 1.044 | 0.0018 |
+| **Shape-cluster, then clash to pick (this result)** | **0.751** | **1.194** | **1.3e-16** |
+
+The clustering step roughly **triples the gap** between groups (0.160 Å vs 0.443 Å) and
+improves significance by about 13 orders of magnitude. This matches the earlier finding that
+clash/clearance alone, as a per-sample *ranker*, is null (rho=-0.0985 on this same arm) — it
+only becomes strongly useful once the shape clustering has already separated the ensemble
+into two coherent conformational populations first. Neither piece alone does what the
+combination does.
+
+**3. How much does the burial metric itself matter — SASA vs. the CA-depth proxy?** A lot.
+Redid the whole pipeline with true SASA burial (freesasa, Lee-Richards, probe 1.4 Å) at
+P4-P7 instead of the plane-distance depth proxy, same clash-labeling step, same pool:
+
+| burial metric | kept mean rmsd | rejected mean rmsd | p |
+|---|---:|---:|---:|
+| **CA-depth proxy (this result)** | **0.751** | **1.194** | **1.3e-16** |
+| SASA burial | 0.928 | 0.984 | 0.193 (not significant) |
+
+SASA-based clustering on the exact same positions and the exact same clash-labeling step
+produces no usable separation at all. This is consistent with — and now gives a second,
+independent confirmation of — the project's earlier finding (`RESULT_p6_burial_basin200.md`,
+Follow-up 3) that the depth proxy outperforms SASA burial. **The choice of burial metric is
+not interchangeable here; it's load-bearing.**
+
+**4. Does the mechanism generalize to a second family?** Not yet tested, and it's not a
+small follow-up. 4NNX/4NNY (the second family the shape-clustering *half* of this method
+already generalizes to) is phosphorylated at **P4**, not P6 (`RESULT_phosphorylation_retokenises.md`).
+The P6-specific clash mechanism (phosphorylated P6 vs. the groove floor) has no reason to
+transfer to a different site without redoing the transplant/clash geometry at P4 specifically
+— new work, not a parameter change. **Say "one family, one site" until that's actually done.**
+
