@@ -19,13 +19,19 @@ on arms that pass the groove fold-gate (invalid arms excluded; see each source r
 
 | engine | MSA | response to phosphate | source |
 |---|---|---|---|
-| Boltz-1 v1.0.0 | yes | **blind** — SEP/TPO/PTR not in `const.tokens`, 1,817 non-standard residues, names 1 | `RESULT_ptm_census.md`, `RESULT_chem_intervention.md` |
-| Boltz-2 (`main`) | yes | **blind**, same vocabulary gap as Boltz-1 (static code census only, run against `main` — not the tagged v2.2.1 release; see caveat) | `RESULT_ptm_census.md` |
-| Chai-1 | yes | **blind**, same census | `RESULT_ptm_census.md` |
+| Boltz-1 v1.0.0 | yes | **no residue-level identity** — SEP/TPO/PTR not in `const.tokens` (1/1,817 named); phosphate ATOMS are still tokenized individually with full attention + own reference conformer (see note below) | `RESULT_ptm_census.md`, `RESULT_chem_intervention.md` |
+| Boltz-2 (`main`) | yes | **no residue-level identity**, same vocabulary gap as Boltz-1 (static code census only, run against `main` — not the tagged v2.2.1 release; see caveat) | `RESULT_ptm_census.md` |
+| Chai-1 | yes | **no residue-level identity**, same census | `RESULT_ptm_census.md` |
 | Protenix mini-ESM | no | barely — 3/5 modified records inside the yardstick noise band (one of those at 1.07x), 2 marginal (1.24-1.39x) | `RESULT_protenix_two_family_gated.md` |
 | Protenix base | yes | marginal-to-real, 1.21-5.35x noise on 5/5 records | `RESULT_engine_response_ordering.md` |
 | AF3 | yes | **family-dependent**: responds on 7S8A (1.33x, CI entirely above noise) but NOT on 7CIR (1.08x, CI overlaps noise) | `RESULT_af3_responds_on_one_record_not_the_other.md` |
 | Mol-1 | yes | strongest responder, 2.3-10.9x noise, 5/5 records; has a real, mostly sign-stable phosphate switch (5/8 distinct inputs) | `RESULT_engine_response_ordering.md`, `RESULT_mol1_signed_direction.md` |
+
+## Correction: Boltz/Boltz-2/Chai-1 are not actually "blind" -- the phosphate IS represented, just not as a residue
+
+**"Blind" overclaims what the vocabulary gap means, and this project already corrected this once (`RESULT_chem_intervention.md` section 11, verified against upstream source, not inferred from behavior).** `tokenize/boltz.py` branches on `res["is_standard"]`; the non-standard branch (SEP/TPO/PTR all land here) emits **one token per atom**, each with its own reference conformer, matching AF3's published per-atom scheme for modified residues. So the phosphorus and its oxygens ARE in the input, each gets its own token, and each gets full attention like any other atom token. What is actually missing is narrower: residue-level identity (`res_type` is the generic `unk` id, not a SEP-specific one), the local frame, and backbone connectivity -- not "nothing to read," as talks and earlier summaries (including the first draft of this table) have put it.
+
+**What's still genuinely unresolved:** whether that atom-level representation actually gets USED downstream to discriminate chemistry. The same report found SEP vs. TPO -- which differ only by a CG2 methyl and do carry distinct reference conformers -- non-discriminated in a fine-tuning probe (p=0.298, cosine similarity 0.937->0.975). That null is *consistent with* "the vocabulary gap matters downstream too" but equally consistent with "the information is there but undertrained," and those two explanations were explicitly NOT separated. Don't let "no residue-level identity" collapse back into "blind" in anything Ernest-facing.
 
 ## What this actually says
 
@@ -47,16 +53,13 @@ are not backed by anything real:
   reading the v2.2.1 source for bugs) — it has never actually been run for a phospho-response
   test. The vocabulary-blindness row above is inferred from the CCD census, which reads the
   model's dictionary, not a prediction. **No Boltz-2 inference has been run this project.**
-- **"OpenDDE-v2"**: not found anywhere in this repo, this session's literature search, or any
-  standard model name I could match it to. Likely a misremembering of something else — worth
-  double-checking what you meant before it goes in writing, rather than guessing a model name
-  for Ernest.
+- **"OpenDDE-v2"**: corrected -- Saif confirms this is a real model served through ColabFold-cuda, not an unidentified term. My earlier "not found anywhere" was wrong; I searched this repo and the literature but never checked ColabFold-cuda's own model list. It falls under the same deferred-install status as ESMFold2 and BioEmu2 below: named, real, but not run this session.
 - **ColabFold-cuda itself** (the actual tool named in your 3 links, which runs AF2/AF3-family,
-  ESMFold2, BioEmu2 as native binaries) was never installed this session. It was explicitly
-  scoped as a bigger lift and deferred once already (and accepted); this synthesis instead
+  ESMFold2, BioEmu2, and OpenDDE-v2 as native binaries) was never installed this session. It was
+  explicitly scoped as a bigger lift and deferred once already (and accepted); this synthesis instead
   reuses AF3/Protenix/Mol-1 results that already existed on disk from earlier sessions, which
-  answer the same underlying question without the new install. ESMFold2 and BioEmu2 specifically
-  remain untested.
+  answer the same underlying question without the new install. ESMFold2, BioEmu2, and OpenDDE-v2
+  specifically remain untested.
 - A from-scratch Boltz-2 *inference* run (not just the static audit) was investigated for
   feasibility this session: no vendored v2.2.1 checkout or weights exist on LS6 any more (the
   November audit used a clone that's since been cleaned up), and the environment's pip mirror
@@ -69,6 +72,7 @@ are not backed by anything real:
 "Across AF3, Protenix, and a third engine (Mol-1), the phosphopeptide signal is *not*
 uniformly ignored like it is in Boltz — one engine (Mol-1) clearly reacts to it, though we
 can't yet tell if its reaction points the right way, since the crystals themselves disagree
-by about as much as the signal we'd be judging. Boltz/Boltz-2/Chai-1's blindness traces to a
-concrete, checkable cause: the modified residue just isn't in their vocabulary. Haven't run
-Boltz-2 itself yet, and didn't confirm what 'OpenDDE-v2' refers to."
+by about as much as the signal we'd be judging. Boltz/Boltz-2/Chai-1 don't have a dedicated
+token for the modified residue, but the phosphate atoms themselves ARE represented, individually,
+with full attention -- what's missing is residue-level identity, not the atoms. Haven't run
+Boltz-2 itself yet; OpenDDE-v2 (via ColabFold-cuda) also remains untested."
