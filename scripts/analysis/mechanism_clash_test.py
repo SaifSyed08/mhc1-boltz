@@ -17,6 +17,21 @@ Sanity check included: apply the same transplant method using 7DYN's OWN P4 dono
 geometry onto 7DYN's OWN residue-6 frame, and compare to 7DYN's REAL P6 position. If the
 method is sound this should land reasonably close to the real phosphate (same molecule,
 same global fold) -- validating the transplant before trusting its use on 7CIR.
+
+Audited 2026-12-22 (independent agent + self-check): core clash finding CONFIRMED and
+strengthened by a full 360deg oxygen-rotamer sweep (see rotamer_sweep_check.py) -- no
+rotation clears the clash for 7CIR or 7CIQ. Two bugs the audit found and this version
+fixes: (1) ARM below only has 7cir/7dyn dumps, so a 7ciq lookup against it fails outright;
+7CIQ's dump has to come from a DIFFERENT arm (`ARM_7CIQ` below) -- confirmed its `ra.true`
+coordinates are bit-identical (max diff 0.0) across every arm checked, so this is not a
+"pick the arm that gives the answer you want" move, just picking an arm that HAS the
+record. (2) `clash_report` did not check the `resolved` mask, so an unresolved
+(placeholder-coordinate) atom could silently sit in the comparison set; now filtered out.
+Also: the audit found the specific "clashes with ILE65/LYS69" attribution is
+rotamer-dependent (the tightest contact partner changes with oxygen orientation, and
+sometimes lands on the peptide's own side chains instead) -- the ROOM problem is real and
+rotamer-independent, the NAMED PARTNER is not. Report this honestly, not the named-residue
+version.
 """
 import sys
 
@@ -27,22 +42,28 @@ sys.path.insert(0, "scripts/analysis")
 import score_phosbench as SP  # noqa: E402
 from openmm_minimize import build_metadata  # noqa: E402
 
-ARM = "runs/eval_val99/conf_real_20261216"
 P4_RES, P6_RES = 4, 6  # 1-indexed peptide positions, per RRFSRSPIRR: R R F S R S P I R R
+ARM = "runs/eval_val99/conf_real_20261216"  # has 7cir, 7dyn
+ARM_7CIQ = "runs/eval_val99/pb_off"  # 7cir/7dyn have no 7ciq dump; this arm does, and its
+# ra.true for 7ciq was confirmed bit-identical (max diff 0.0) to every other arm checked
+# that also carries a 7ciq dump -- truth coordinates don't vary by arm, only which records
+# got dumped does.
 
 
-def load_true(pid):
-    ra = SP.Rec(pid, ARM)
+def load_true(pid, arm=None):
+    ra = SP.Rec(pid, arm or ARM)
     n = ra.n_kept
     d, res, ch, at, elem_src, atom_res, atom_chain, rn = build_metadata(pid)
     resname_dump = [None] * n
     reschain_dump = np.full(n, -1, dtype=np.int64)
     resnum_dump = np.full(n, -1, dtype=np.int64)
+    resolved_dump = np.zeros(n, dtype=bool)
     for src_i, dump_i in enumerate(ra.remap):
         if dump_i >= 0:
             resname_dump[dump_i] = rn[atom_res[src_i]]
             reschain_dump[dump_i] = atom_chain[src_i]
             resnum_dump[dump_i] = atom_res[src_i]
+            resolved_dump[dump_i] = ra.resolved[src_i]
     an_dump = [None] * n
     for src_i, dump_i in enumerate(ra.remap):
         if dump_i >= 0:
@@ -71,6 +92,7 @@ def load_true(pid):
         "coords": coords, "resname_dump": resname_dump, "reschain_dump": reschain_dump,
         "resnum_dump": resnum_dump, "an_dump": an_dump, "pep_chain": pep_chain,
         "name_to_idx": name_to_idx, "pos_to_resnum": pos_to_resnum, "n": n,
+        "resolved_dump": resolved_dump,
     }
 
 
@@ -120,14 +142,18 @@ def transplant_onto(st, resnum, local_geom):
 
 def clash_report(st, resnum, new_atoms, label):
     """Min distance + contact counts from new_atoms to every OTHER atom in the
-    structure (excluding resnum's own atoms), and identifies the single closest
-    offending atom (its chain/residue/name) for the mechanistic story."""
+    structure (excluding resnum's own atoms AND unresolved/placeholder-coordinate
+    atoms -- audit found an unresolved atom can otherwise sit in the comparison set
+    undetected), and identifies the single closest offending atom (its chain/residue/
+    name) -- reported as a DATA POINT, not as THE mechanistic partner: the audit's
+    rotamer sweep showed the specific closest atom changes with oxygen orientation."""
     coords = st["coords"]
     resnum_dump = st["resnum_dump"]
     reschain_dump = st["reschain_dump"]
     resname_dump = st["resname_dump"]
     an_dump = st["an_dump"]
-    other_mask = resnum_dump != resnum
+    resolved_dump = st["resolved_dump"]
+    other_mask = (resnum_dump != resnum) & resolved_dump
     other_idx = np.where(other_mask)[0]
     other_coords = coords[other_mask]
     best_overall = (1e9, None, None)
@@ -193,18 +219,16 @@ print("\n--- Control: 7CIR's REAL Ser6 OG (unmodified, no phosphate, as-is) ---"
 cir_og = {"OG": cir["coords"][cir["name_to_idx"][(p6_resnum_cir, "OG")]]}
 clash_report(cir, p6_resnum_cir, cir_og, "7CIR real Ser6 OG only (no phosphate)")
 
-print("\n--- Extra control: 7CIQ (fully unmodified, no P4 or P6 phospho) Ser6 OG ---")
-try:
-    ciq = load_true("7ciq")
-    p6_resnum_ciq = ciq["pos_to_resnum"][P6_RES]
-    print(f"7CIQ: residue {p6_resnum_ciq}="
-          f"{ciq['resname_dump'][ciq['name_to_idx'][(p6_resnum_ciq,'CA')]]} (pos6)")
-    ciq_og = {"OG": ciq["coords"][ciq["name_to_idx"][(p6_resnum_ciq, "OG")]]}
-    clash_report(ciq, p6_resnum_ciq, ciq_og, "7CIQ real Ser6 OG only (fully unmodified)")
+print(f"\n--- Extra control: 7CIQ (fully unmodified, no P4 or P6 phospho) Ser6 OG, "
+      f"from arm {ARM_7CIQ!r} (no 7ciq dump in {ARM!r}) ---")
+ciq = load_true("7ciq", arm=ARM_7CIQ)
+p6_resnum_ciq = ciq["pos_to_resnum"][P6_RES]
+print(f"7CIQ: residue {p6_resnum_ciq}="
+      f"{ciq['resname_dump'][ciq['name_to_idx'][(p6_resnum_ciq,'CA')]]} (pos6)")
+ciq_og = {"OG": ciq["coords"][ciq["name_to_idx"][(p6_resnum_ciq, "OG")]]}
+clash_report(ciq, p6_resnum_ciq, ciq_og, "7CIQ real Ser6 OG only (fully unmodified)")
 
-    # same hypothetical-SEP6 graft test on 7CIQ's backbone, using 7CIR's P4 donor geometry
-    # (7CIQ has no phosphate of its own to borrow from)
-    ciq_hyp_p6 = transplant_onto(ciq, p6_resnum_ciq, cir_p4_geom)
-    clash_report(ciq, p6_resnum_ciq, ciq_hyp_p6, "7CIQ hypothetical SEP6 (fully unmodified backbone)")
-except Exception as e:
-    print(f"  (7CIQ not available/failed: {e})")
+# same hypothetical-SEP6 graft test on 7CIQ's backbone, using 7CIR's P4 donor geometry
+# (7CIQ has no phosphate of its own to borrow from)
+ciq_hyp_p6 = transplant_onto(ciq, p6_resnum_ciq, cir_p4_geom)
+clash_report(ciq, p6_resnum_ciq, ciq_hyp_p6, "7CIQ hypothetical SEP6 (fully unmodified backbone)")

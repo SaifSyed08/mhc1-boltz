@@ -1,5 +1,16 @@
 # Why P6 moves when it gets phosphorylated: a direct atom-level clash test
 
+**Audited 2026-12-22 by an independent agent (standing rule: a self-audit does not
+count) — verdict CONFIRMED, with two real corrections folded in below**: the core
+"no room for the phosphate here" finding holds up, and is now stronger than first
+reported (see the rotamer-sweep addition). What does NOT hold up as originally stated:
+naming ILE65/LYS69 as *the* clash partner — that's rotamer-dependent and sometimes
+lands on the peptide's own side chains instead; softened throughout. The audit also
+caught two bugs, now fixed: the script couldn't actually regenerate its own 7CIQ row
+(wrong arm, silently failed) — fixed and reproduces end to end; and the "7CIQ real Ser6
+OG alone" row below had a transcription error (said chain 0, the script always said
+chain 2 — the peptide's own PHE3, an intra-peptide contact, not a groove contact).
+
 2026-12-22. Answers the mechanism question directly, using only crystal TRUTH
 structures (no Boltz samples, no ensemble selection) -- sidesteps everything negative
 found in the OpenMM-ranking and literature-search work (`RESULT_openmm_energy_vs_rmsd.md`,
@@ -38,11 +49,18 @@ of the transplanted group, not its precise rotamer.
 
 | structure (residue-6 state, backbone as deposited) | min dist to rest of structure | contacts <2.5 A | contacts <3.0 A | closest clash |
 |---|---|---|---|---|
-| 7CIQ, hypothetical SEP6 on the fully unmodified backbone | **2.098 A** | 3 | 6 | chain-0 **LYS69 NZ** |
-| 7CIR, hypothetical SEP6 on the P4-only backbone | **1.725 A** | 4 | 13 | chain-0 **ILE65 CG2** |
+| 7CIQ, hypothetical SEP6 on the fully unmodified backbone | **2.098 A** | 3 | 6 | chain-0 LYS69 NZ |
+| 7CIR, hypothetical SEP6 on the P4-only backbone | **1.725 A** | 4 | 13 | chain-0 ILE65 CG2 |
 | 7DYN, REAL SEP6, backbone as it actually deposited (moved) | **5.294 A** | 0 | 0 | chain-2 PRO382 CD (just a distant neighbor) |
 | (for scale) 7CIR's real, unmodified Ser6 OG alone, no phosphate | 2.786 A | 0 | 1 | chain-2 PHE378 O |
-| (for scale) 7CIQ's real, unmodified Ser6 OG alone, no phosphate | 3.530 A | 0 | 0 | chain-0 PHE CD2 |
+| (for scale) 7CIQ's real, unmodified Ser6 OG alone, no phosphate | 3.530 A | 0 | 0 | chain-2 PHE378 CD2 (corrected; was mis-transcribed as chain-0 in the original write-up) |
+
+The "closest clash" column names a real contact at the one oxygen rotamer this method
+produces, but is **not** the identified mechanistic partner — see the rotamer-sweep
+section below, which the audit added: across the full range of oxygen orientations the
+tightest contact moves between several groove residues (ILE65, LYS69, TYR98) and the
+peptide's own side chains, depending on angle. The "no room" conclusion is
+rotamer-independent; the specific named atom is not.
 
 Both un-shifted backbones -- fully unmodified (7CIQ) and P4-only (7CIR) -- put the
 hypothetical phosphate group into severe steric overlap (sub-2.5 A heavy-atom contacts;
@@ -60,16 +78,41 @@ though it doesn't itself displace P6's backbone, consistent with "anchors agree 
 a bare hydroxyl to a bulky, doubly-negative phosphate group in that same slot is what
 turns a tolerable fit into an impossible one.
 
+## Rotamer sweep (added from the audit, independently re-verified)
+
+The oxygen rotamer borrowed from P4 is one specific orientation; the audit asked whether
+*some* rotation around the OG-P axis could relieve the clash instead of it being a fixed
+artifact of that one borrowed rotamer. Swept all 360 degrees of rotation (`scripts/
+analysis/rotamer_sweep_check.py`), re-run independently (not just trusting the audit's own
+numbers) with a separate implementation:
+
+- 7CIR: best achievable minimum distance over the full sweep = **2.340 A** (audit's own
+  run: 2.272 A; same conclusion, small numerical difference from sweep step size).
+- 7CIQ: best achievable minimum distance over the full sweep = **2.481 A** (audit: 2.439 A).
+
+**No rotation clears the clash to a non-clashing distance** (>3.0 A) in either structure --
+the best case anywhere in the sweep is still a real sub-2.5 A overlap. This is stronger
+evidence than the original single-rotamer result: the "no room" finding survives
+worst-case rotamer uncertainty, so it is not an artifact of which oxygen orientation got
+borrowed from P4.
+
 ## Bottom line
 
 **Direct, physical, atom-level answer**: P6 moves because its own phosphate group cannot
-physically coexist with the groove floor (specifically ILE65 / near LYS69, both on the
-MHC heavy chain) at the backbone position the peptide uses when P6 is unmodified. This
-is a real steric incompatibility, not a subtle energetic preference -- the clash is large
-(1.7-2.1 A between heavy atoms that should be >3 A apart) and appears identically whether
-the rest of the peptide is otherwise unmodified (7CIQ) or already carries the P4
-phosphate (7CIR). The peptide's only way to accommodate a P6 phosphate is to move P6 away
-from the groove floor, which is exactly the 6.8 A shift already observed crystallographically.
+physically coexist with the groove floor at the backbone position the peptide uses when
+P6 is unmodified, **regardless of how the phosphate's oxygens are rotated**. This is a
+real steric incompatibility, not a subtle energetic preference or an artifact of one
+rotamer choice -- the clash is large (1.7-2.5 A between heavy atoms that should be >3 A
+apart, even at the best achievable orientation) and appears identically whether the rest
+of the peptide is otherwise unmodified (7CIQ) or already carries the P4 phosphate (7CIR).
+The peptide's only way to accommodate a P6 phosphate is to move P6 away from the groove
+floor, which is exactly the 6.8 A shift already observed crystallographically.
+
+**What this does NOT establish**: a specific named residue as "the" clash partner. ILE65
+and LYS69 are real, confirmed groove-floor contacts at the one rotamer this method's
+transplant produces, but the rotamer sweep shows the tightest contact shifts between
+several groove residues (and sometimes the peptide's own side chains) depending on
+oxygen orientation. Report the room problem, not a specific named culprit.
 
 This is the piece Gibbs, ColabFold-cuda, and the OpenMM energy-ranking test could not
 supply (all three were no-go or null for this question, see their respective
@@ -87,10 +130,15 @@ new model or a new tool.
   there: if the equivalent pocket is already roomy in a family where phosphorylation
   *doesn't* move the peptide, that would be strong converging evidence for "room in the
   pocket" as the general explanatory variable.
-- The transplanted oxygens' exact rotamer is uncertain (1.5-2.9 A from the sanity check);
-  a different OG-P rotation could shift which specific atom clashes first, but not enough
-  to turn a 1.7-2.1 A multi-contact overlap into a non-clash -- that would need several A
-  of slack that simple bond rotation around one axis doesn't supply.
+- Oxygen rotamer uncertainty is now directly tested (see sweep above), not just flagged --
+  resolved in favor of the finding holding up.
 - This explains the *driving force* (why P6 must move), not the exact magnitude or
   direction of its 6.8 A shift -- that's a separate question about where the backbone
   actually goes once freed from this constraint.
+- `clash_report()` now filters by the `resolved` mask (an audit-found latent bug: an
+  unresolved/placeholder-coordinate atom could otherwise sit undetected in the comparison
+  set; harmless for 7CIR/7CIQ/7DYN here, since the one unresolved atom found was 47.6 A
+  away, but worth having fixed before reuse on another family).
+- 7CIQ's truth dump isn't in the same arm as 7CIR/7DYN's (`ARM_7CIQ` in the script);
+  confirmed its coordinates are bit-identical across arms before relying on this, and the
+  script now documents and automates the substitution instead of requiring a manual one.
