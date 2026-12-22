@@ -93,6 +93,45 @@ because it was never tried until now, and now that it has been, it doesn't help*
 whatever bond validity is picking up on, it isn't the same thing the clash-clearance signal
 already picks up on, and it doesn't add anything on top of it.
 
+## Addendum: yes, we already have an oracle-free detector for which position to trust -- we just hadn't connected it explicitly
+
+Saif asked directly: why not just automatically detect the correct position, oracle-free,
+rather than already knowing from this table which one works? Answer: the pieces already
+existed (the real-structure clash/relief measurement from
+`RESULT_mechanism_generalization_p4_vs_p6.md`, extended here with two more measurements
+on the same, already-available reference structures -- no new compute), and connecting
+them gives a clean, monotonic rule that is oracle-free **with respect to the ensemble**:
+it needs zero Boltz samples and zero rmsd-to-truth, only a ONE-TIME measurement of the
+phosphosite's own real/reference structure, done before generating anything.
+
+| position / record | real-structure clearance | contacts <3.0 A | ensemble labeling result |
+|---|---:|---:|---|
+| 7DYN P6 | 5.294 A | 0 | **works** (0.751 vs 1.194, p=2.7e-16, correct direction) |
+| 7CIR P4 | 3.321 A | 0 | **null** (2.321 vs 2.380, p=0.43) |
+| 7DYN P4 | 2.698 A | 3 | **backwards** (1.194 vs 0.751, p=2.7e-16, wrong direction) |
+| 4NNX P4 | 2.536 A | 2 | **backwards** (0.705 vs 0.607, p=0.018, wrong direction) |
+
+Perfectly monotonic across all 4 points: the larger the real structure's own clash
+clearance at that phosphosite, the more the ensemble-level clash-clearance signal is worth
+trusting as a cluster label, down to actively backfiring once real clearance drops under
+~3 A. This is the exact same principle `RESULT_burial_shape_fingerprint.md` already
+established for a different decision (truth-burial-divergence predicting whether a FAMILY
+is worth testing at all) -- applied here to a different decision (which PHOSPHOSITE's
+clash margin to trust), using a measurement this project had already made for an unrelated
+reason (checking whether the clean-relief mechanism generalizes).
+
+**Caveat, stated plainly:** n=4. A perfectly monotonic order at this sample size is
+consistent with a real, mechanistic effect (it was predicted qualitatively by the clash
+mechanism BEFORE this quantitative check confirmed it, not fit to it after the fact) but
+is not proof against coincidence. The honest rule to state to Ernest is "pre-screen by
+real-structure clearance before trusting a position's clash signal, with 4 points of
+support and a mechanistic reason to expect it," not "proven."
+
+**Real-deployment caveat:** all 4 points here use the deposited crystal of the modified
+state itself, which won't exist for a genuinely novel peptide. The natural next test is
+whether a MODEL'S OWN prediction of the unmodified backbone can substitute for the real
+structure in this same pre-screen -- untested, flagged as the next step, not run here.
+
 ## Bugs caught while generalizing (both before any number was trusted)
 
 1. Hardcoded 10-residue-peptide assumptions (`range(10)`, `range(9)` for backbone bonds) --
