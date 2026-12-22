@@ -81,3 +81,31 @@ was asked -- does not help.
 Raw data: `runs/eval_val99/conf_real_20261216/openmm_energy_{7cir,7dyn}.json`
 (e_before/e_after/seconds per sample), joined against `pep_rmsd` from
 `val_peptide_rank*.jsonl` by sample index for the same record_id.
+
+## Addendum: can energy at least flag bad (chemically broken) samples, separate from RMSD?
+
+Asked directly: not reliably, and `scripts/check_chem_validity.py`'s existing bond-length
+check already gives this for free, instantly, with no OpenMM run needed. Checked whether
+OpenMM energy tracks the peptide backbone C(i)-N(i+1) bond-length defect that check uses
+(1.20-1.45 A; `scratch_check_conf*`'s same criterion from the confidence report: 14/50
+intact for 7CIR, 1/50 for 7DYN), computed directly on each raw (pre-minimization) sample:
+
+- **`e_before` (raw clash energy) vs max backbone-bond deviation**: Spearman rho=0.276,
+  p=0.052 for 7CIR (borderline); rho=0.366, p=0.009 for 7DYN (significant, but with only
+  1/50 intact there's little dynamic range to test against). A real but modest signal --
+  worse chemistry trends toward higher raw energy, as expected, but not strongly.
+- **`e_after` (post-minimization) vs the same defect, good-minimization samples only**:
+  rho=-0.095 (7CIR), rho=+0.041 (7DYN) -- both flat. **Minimization erases the signal**:
+  OpenMM's own minimizer resolves/launders the broken bond toward force-field equilibrium,
+  so the thing that would flag a bad sample is gone by the time you look at `e_after`.
+- **Minimization non-convergence (the 3 flagged samples/record) as a chemistry flag**: no.
+  For 7CIR, 2 of the 3 non-converging samples were actually chemically *intact* by the
+  bond-length check -- non-convergence is catching some other severe clash, not
+  specifically the backbone defect. For 7DYN all 3 happened to be broken, but so was
+  47/50 of the whole pool, so that's uninformative.
+
+**Bottom line on this angle**: `e_before` carries a weak, partially-significant echo of
+gross chemical breakage, but `check_chem_validity.py`'s direct bond-length check already
+tells you this exactly, instantly, and for free, with no simulation needed -- OpenMM adds
+nothing a much cheaper check doesn't already give. Minimization itself actively destroys
+whatever signal was there. Not useful as a bad-sample filter either.
