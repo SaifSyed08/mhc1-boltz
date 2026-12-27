@@ -172,3 +172,37 @@ what can be tested empirically; prioritize ruthlessly over breadth.
    SPEACH_AF-style perturbation methods) — feeds "develop novel algorithms."
 
 No new LS6 job submitted yet pending threads 1 and 3. [[goal-north-star]]
+
+## Added 2026-12-27, continued — held-out generalization test submitted
+
+Before touching LS6, checked clone sync (standing rule): found one unpushed
+LS6-local commit (reconciled, see above) and verified the two openmm scorer
+files and the matched-seed interface scorer were already byte-identical
+between clones -- no regression, false alarm caught before acting on it.
+Reset LS6 to origin/master after capturing the one real difference.
+
+Also found a pre-existing, unfinished clash-guidance sandbox on LS6
+(`boltz-src-clashguid/`, `clashguid_build/` symlink farm, dated 2026-12-22)
+with the clash-guidance patch applied but NOT yet wired to any SLURM driver
+and NOT carrying today's keyed-noise fix. Applied the same fix directly to
+that sandbox's `diffusion.py` and regenerated
+`patches/boltz-src-with-clashguid.expected.diff`. The `scripts/ls6_unfrozen.slurm`
+elif-chain still has no entry for clashguid (never wired) -- the pilot needs
+a dedicated driver script, not yet built. Also noted: `forcefields/phosaa10.xml`
+now exists on LS6 (untracked) -- the ledger's "explicit solvent BLOCKED, AMBER
+phospho params don't ship with OpenMM" row may be stale; not yet investigated.
+
+**Submitted jobs 3718370 (7ciq:7cir) and 3718371 (3fqt:3fqu)** via
+`scripts/ls6_patch.slurm`, reusing the exact machinery that produced the
+original 4nny/4nnx trunk-patching result (`patch_trunk_to_diffusion.py` +
+`patch_recovery.py`), now with the pocket_feature guard from the confound
+audit. `--tensors s_trunk` only (skip the trivially-null s_inputs and the
+secondary z_trunk to control cost on two new pairs); `--samples 20`;
+`--truth-arm pb_off` (verified to hold intact structures/coords.npz for all
+four records: 7ciq, 7cir, 3fqt, 3fqu); separate `--out` roots
+(`runs/eval_val99_heldout_ciqcir`, `_3fqtu`) because condition directory
+names (`patch_real_s_trunk_n8/...`) are NOT pair-qualified and would have
+collided with the original 4nny/4nnx result if run into the same root --
+caught by reading the script before submitting, not after. This is the
+central generalization test: does the trunk-patching recovery (34% on a
+TRAINING pair) replicate on pairs Boltz-1 never trained on?
