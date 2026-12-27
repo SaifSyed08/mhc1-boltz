@@ -268,3 +268,45 @@ effect. The 3fqt/3fqu number (recovery +0.2021, cos +0.455 at n8, job 3718370 /
 `runs/eval_val99_heldout_3fqtu`) is a second TRAINING-pair replicate of the original
 4nny/4nnx finding, not a generalization data point -- useful as a robustness check
 (the mechanism isn't a 4nny/4nnx-specific fluke) but must not be pooled with 7ciq/7cir.
+
+## Added 2026-12-27, continued -- 8-random-draw specificity check on 7ciq/7cir (job 3718400)
+
+Scored against 8 independent random-direction draws (`rand0`..`rand7`, each matched in
+representation-space norm, per the existing convention), not the single draw job 3718370 used.
+
+Average cos across the two meaningful doses (n8, n9 -- the two that actually span the
+phosphosite; n1/n2/n4 are all near-zero shift and uninformative) for each of the 9 draws:
+
+| draw | avg cos (n8,n9) |
+|---|---|
+| **real** | **+0.616** |
+| rand7 | +0.217 |
+| rand2 | +0.180 |
+| rand6 | +0.145 |
+| rand4 | +0.105 |
+| rand5 | +0.020 |
+| rand0 | +0.016 |
+| rand1 | -0.118 |
+| rand3 | -0.252 |
+
+Real ranks #1 of 9 at BOTH n8 and n9 independently, on BOTH cos and rec/A (4 independent
+rank-1 finishes, though n8/n9 and cos/rec/A are correlated with each other, not 4 independent
+trials -- the honest single number is the combined-dose rank). Real is also the most STABLE
+across dose (0.613 -> 0.618, n8->n9) while every random draw swings by 0.3-1.2 cos units
+between the same two doses (e.g. rand1: -0.691 -> +0.455) -- consistent with a real, low-
+dimensional direction vs. 8 independent noise draws, though this is a qualitative observation,
+not a statistical test on its own.
+
+**Exact permutation read (the number that matters): real is the single most extreme of 9
+exchangeable draws under the null that it's no different from a random direction -- one-tailed
+p = 1/9 ~= 0.111.** Not significant at a conventional 0.05 threshold with only 8 random draws.
+Real, directionally consistent, ranks top of the set -- but "weak-to-moderate suggestive
+evidence", not a clean positive, is the honest characterization at this n.
+
+Submitted job 3718418 (same pair/config, `PATCH_NRANDOM=19`, `--out
+runs/eval_val99_heldout_ciqcir_nrand19`) to match the null-direction count published steering
+work uses for exactly this reason (noted in `RESULT_trunk_patching_produces_the_differential.md`).
+At n_random=19, real ranking #1 of 20 gives p=0.05 by the same exact test -- the smallest
+random-draw count that can clear the conventional bar on this design. This is the number to
+quote as the generalization headline, not the n=1 or n=8 passes above, which stay in the
+ledger as the audit trail.
