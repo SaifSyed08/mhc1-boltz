@@ -362,3 +362,39 @@ full EFFECT SIZE.
 Zhao-family 7s7e/7s7f or 7rzd/7rzj, both released 2022-11-02, also post-cutoff per
 `RELEASED`) scored the same way, to see whether 7ciq/7cir's borderline result replicates or
 was itself a lucky draw on one pair.
+
+## Added 2026-12-27, continued -- 7s7e/7s7f was the wrong second pair; caught before overclaiming
+
+Ran job 3718504 (7s7e:7s7f, post-cutoff, same 19-random-draw design as the 7ciq/7cir test)
+expecting a straightforward replication check. Got a sign-flipping, unstable result (real
+cos +0.307 at n4, -0.131 at n8 -- unstable across dose, the exact signature I used ABOVE to
+argue random draws, not real ones, look like noise). Before writing that up as "replication
+failed, maybe 7ciq/7cir was a fluke," checked `|true differential|` for this pair the same way
+job 3718418's score printed it: **0.4277 A total / 9 positions, rms 0.1426 A/atom.** This
+project's own established same-state crystal-reproducibility noise floor (section 7 above) is
+**0.287-0.870 A** Ca RMS between two deposits of the IDENTICAL state. 7s7e/7s7f's own
+phospho-induced differential is BELOW that floor -- this pair's two crystals barely differ at
+all, so there is effectively nothing for any method, real or random, to recover. A sign-flip on
+a near-zero target vector is not informative in either direction; this is the same shape of
+mistake as "a null is a failure to reject, never an equivalence" (section 2 of
+[[run-hygiene-rules]]) -- scoring the recovery is fine, but publishing it as bearing on the
+generalization question would not have been.
+
+**Checked every other post-cutoff candidate's differential BEFORE spending more GPU** (cheap,
+CPU-only, reusing the existing `pb_off` truth dumps, no sampling needed):
+
+| pair | released | shared pos | \|differential\| | rms/atom | verdict |
+|---|---|---|---|---|---|
+| 7ciq/7cir | 2022-03-09 | 10 | 5.828 A | 1.843 A | well-powered (already tested, p=0.05) |
+| 7ciq/7dyn | 2022-03-09 | 10 | 7.316 A | 2.314 A | well-powered -- next test |
+| 7cir/7dyn | 2022-03-09 | 10 | 8.013 A | 2.534 A | well-powered, same family as above |
+| 7s8a/7s8f | 2022-11-02 | 9 | 0.871 A | 0.290 A | borderline, right at the noise floor's edge |
+| 7s7e/7s7f | 2022-11-02 | 9 | 0.428 A | 0.143 A | **below the noise floor -- uninformative** |
+| 7rzd/7rzj | 2022-11-02 | 9 | 0.251 A | 0.084 A | **below the noise floor -- uninformative** |
+
+Submitted 7ciq:7dyn (job tracked below) as the next real test. Note it shares 7ciq with the
+already-tested pair, so it is NOT a fully independent biological system -- it tests a
+DIFFERENT chemical transition (unphosphorylated -> doubly-phosphorylated, vs. 7cir's singly-
+phosphorylated) on the same peptide/allele, which is still a genuine, informative check (the
+trunk-patching machinery has never been run on a double-phospho target), just not as strong a
+generalization claim as a second, unrelated peptide/allele would be.
