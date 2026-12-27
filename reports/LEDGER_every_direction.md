@@ -60,7 +60,8 @@ Legend: **DEAD** = refuted, don't revisit · **LIVE** = survived audit ·
 
 | direction | verdict | the number |
 |---|---|---|
-| Explicit solvent / side-chain repacking | **BLOCKED** | OpenMM 8.3.1 installed; **AMBER phospho parameters (`phosaa10.xml`) do not ship with it.** |
+| AMBER phospho parameters for OpenMM | **RESOLVED (this session, `841732e`/`272b111`)** | `phosaa10.xml` doesn't ship, but `forcefields/phosaa14SB.xml` + `ff14SB_bare.xml` (bare legacy atom-type names, matching phosaa14SB.xml's own SEP template) do the job -- `openmm_minimize.py` minimizes 7CIR crystal truth and a predicted sample from ~1.2e7 to ~-9000 kcal/mol. |
+| Explicit solvent (a real water box, PME) | **STILL OPEN, NOT the same thing as the row above** | `openmm_minimize.py` has no `addSolvent`/PME/water of any kind -- confirmed by grep, zero matches. It minimizes in VACUUM with the now-working phospho force field. Conflating "phospho parameters exist" with "explicit solvent is built" was this row's original error; they are two different capabilities, only the first is done. |
 | "Missing water explains it" | **DEAD — refuted twice** | Saif's objection: water is absent for *every* residue, so it cannot explain a phosphate-specific failure (ordinary SER chi1 is +0.026 Å under identical conditions). And my pre-registered prediction failed: the model puts the phosphate **farther** from protein with **fewer than half** the crystal's contacts (2.0 vs 5) — it under-coordinates rather than substituting. |
 
 ## 7. What the problem itself turned out to be
@@ -189,8 +190,12 @@ that sandbox's `diffusion.py` and regenerated
 `patches/boltz-src-with-clashguid.expected.diff`. The `scripts/ls6_unfrozen.slurm`
 elif-chain still has no entry for clashguid (never wired) -- the pilot needs
 a dedicated driver script, not yet built. Also noted: `forcefields/phosaa10.xml`
-now exists on LS6 (untracked) -- the ledger's "explicit solvent BLOCKED, AMBER
-phospho params don't ship with OpenMM" row may be stale; not yet investigated.
+now exists on LS6 (untracked) -- investigated and resolved below (section 6): it is a
+DEAD, abandoned leftover (dated 2026-12-21, one day before the working fix), superseded by
+`forcefields/phosaa14SB.xml`, which IS tracked, committed and in active use. No script
+references `phosaa10.xml`; grepping every `.py`/`.slurm` file for it returns nothing. Left
+untracked on LS6 and not committed -- it isn't needed and committing a dead file invites
+someone to wire it up later by mistake.
 
 **Submitted jobs 3718370 (7ciq:7cir) and 3718371 (3fqt:3fqu)** via
 `scripts/ls6_patch.slurm`, reusing the exact machinery that produced the
