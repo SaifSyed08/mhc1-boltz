@@ -107,6 +107,15 @@ been measured yet. Ballpark: under an hour of A100 time for the whole pilot, but
 should be confirmed by timing the FIRST arm (w=1, P6, n=20) before launching the rest,
 not assumed.
 
+## What's needed before this can run
+
+1. The actual patch to `boltz-src`'s `diffusion.py` (the guidance-injection code sketched
+   above) -- not written yet. Should be built and unit-tested the same way
+   `src/contrast_guidance.py` was (pure-array code, numpy/torch dual-mode, tested with
+   mutants per the project's "mutation-test the check" rule) before touching the real
+   sampler.
+2. Explicit go-ahead on GPU time, even for the pilot -- holding here per the standing
+   rule that nothing gets spent without confirming first.
 ## Addendum, before writing any code: guidance in THIS codebase already has a documented, severe side effect on validity
 
 Found while reading the existing patches to compose with, not assumed: contrast guidance
@@ -139,13 +148,3 @@ guidance would use, so there is no reason to expect it is immune.
    `w` scale, a different signal than clash guidance's gradient, not directly comparable
    in magnitude, but a real cautionary upper bound). First pilot: w in {0, 0.1, 0.3, 1.0},
    not {0,1,2,4} -- find where damage starts before pushing past it.
-
-## What's needed before this can run
-
-1. The actual patch to `boltz-src`'s `diffusion.py` (the guidance-injection code sketched
-   above) -- not written yet. Should be built and unit-tested the same way
-   `src/contrast_guidance.py` was (pure-array code, numpy/torch dual-mode, tested with
-   mutants per the project's "mutation-test the check" rule) before touching the real
-   sampler.
-2. Explicit go-ahead on GPU time, even for the pilot -- holding here per the standing
-   rule that nothing gets spent without confirming first.
