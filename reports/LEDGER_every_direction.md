@@ -398,3 +398,40 @@ DIFFERENT chemical transition (unphosphorylated -> doubly-phosphorylated, vs. 7c
 phosphorylated) on the same peptide/allele, which is still a genuine, informative check (the
 trunk-patching machinery has never been run on a double-phospho target), just not as strong a
 generalization claim as a second, unrelated peptide/allele would be.
+
+## Added 2026-12-27, continued -- 7ciq/7dyn: a clean null, and it does NOT retract the 7ciq/7cir finding
+
+Job 3718533, same design (19 random draws, s_trunk, truth-arm pb_off). Only dose available is
+n8 (this pair's shared patchable range tops out there, not n9 -- a property of the donor,
+not a bug). |true differential| = 7.316 A (rms 2.314 A/atom, the largest tested, 25% bigger
+than 7ciq/7cir's).
+
+**Real cos = +0.448, rank 10 of 20 draws, exact permutation p = 0.50 -- dead center of the
+random distribution (random mean 0.217, median 0.442).** No signal at all: real is
+statistically indistinguishable from a random direction on this transition.
+
+**This is a clean, informative null, not a retraction of the 7ciq/7cir result (p=0.05, rank
+1/20) above -- they test DIFFERENT chemistry.** 7ciq:7cir is unphosphorylated ->
+SINGLY-phosphorylated; 7ciq:7dyn is unphosphorylated -> DOUBLY-phosphorylated. The
+trunk-patching mechanism (splice one donor's s_trunk into a host, from a single captured
+state) shows weak-but-real, above-random signal for the single-phosphorylation transition on
+a held-out pair, and NO signal for the double-phosphorylation transition on the same
+peptide/allele system. Plausible reading: a one-shot linear splice of a single donor's trunk
+state captures only so much of a conformational change, and the double-phospho transition
+(2.3 A/atom, the largest differential in the whole project) may simply be too large a jump for
+this particular intervention, independent of whether the TRUNK representation itself encodes
+the double-phospho response (a representational-sufficiency question this null cannot answer,
+since a null here is also consistent with "the trunk encodes it but a single-tensor splice
+can't extract it").
+
+**Updated headline for the whole Phase-2 generalization question:** the trunk-patching
+mechanism's causal sufficiency generalizes, borderline-significantly, to a held-out
+SINGLY-phosphorylated pair (7ciq/7cir, p=0.05) and NOT to a held-out DOUBLY-phosphorylated
+pair on the same system (7ciq/7dyn, p=0.50). The claim that should go to Saif/Ernest is
+scoped to single-site phosphorylation, not phosphorylation in general -- and the
+double-phospho null is itself a finding worth a slide (it says something about the LIMITS of
+what a single-tensor trunk splice can do, a question Ernest's redirect explicitly asked us to
+separate: conditioning vs. sampling vs. confidence-ranking failures).
+
+Not pursuing 7cir:7dyn (same donor, same double-phospho transition, lower marginal value than
+diversifying to the other open threads now) unless Saif wants the extra confirmation.
