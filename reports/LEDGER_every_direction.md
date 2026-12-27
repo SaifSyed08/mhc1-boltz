@@ -206,3 +206,65 @@ collided with the original 4nny/4nnx result if run into the same root --
 caught by reading the script before submitting, not after. This is the
 central generalization test: does the trunk-patching recovery (34% on a
 TRAINING pair) replicate on pairs Boltz-1 never trained on?
+
+## Added 2026-12-27, continued -- generalization result, and a labeling error caught before it was reported
+
+**Correction first.** The job that ran as pair `3fqt:3fqu` was set up and described
+(including in this ledger's own previous entry) as a second held-out
+generalization test alongside `7ciq:7cir`. That is wrong. Checked directly against
+`scripts/score_state_contrast.py`'s own `RELEASED` table (not against memory):
+`3fqt`/`3fqu` released 2009-03-03, `4nny`/`4nnx` released 2014-11-19 -- both well
+before the 2021-09-30 Boltz-1 training cutoff. `3fqt:3fqu` is a TRAINING pair, the
+same status as `4nny:4nnx`. Only `7ciq`/`7cir` (released 2022-03-09) is genuinely
+post-cutoff. The confusion came from this project's OTHER sense of "held-out" (held
+out of checkpoint/validation selection, used earlier for fine-tuning-transfer work)
+-- a different thing from "held out of pretraining," and conflating the two is
+exactly the leakage trap `seen_in_training()`'s own docstring warns about. Caught by
+reading the table directly before writing anything to Saif, not after.
+
+**The actual held-out test: 7ciq/7cir (post-cutoff, jobs 3718370 + 3718400).**
+Scoring hit a second, smaller mistake first: `--out` was set to a pair-specific root
+(`runs/eval_val99_heldout_ciqcir`) to avoid the condition-name collision noted
+above, but `patch_recovery.py --root` resolves BOTH the prediction dumps AND the
+`--truth-arm` path under the same root (`frame_and_truth`/`preds_in_frame` both do
+`os.path.join(root, arm)`), so the truth arm `pb_off` (which lives under the
+original `runs/eval_val99/`) wasn't found there. Fixed by symlinking
+`runs/eval_val99/pb_off` into the new root rather than moving anything -- cheap,
+reversible, no GPU time lost (the expensive sampling stage had already completed
+and dumped `coords.npz` for every condition; only the final CPU-only scoring step
+had failed).
+
+Real recovery on 7ciq/7cir, dose n8/n9 (full dose), s_trunk only, n_random=1 (job
+3718370):
+
+| arm | recovery | cos | shift (A) |
+|---|---|---|---|
+| real_s_trunk_n8 | +0.0915 [+0.0795,+0.1050] | +0.613 | 0.946 |
+| real_s_trunk_n9 (all) | +0.0908 [+0.0789,+0.1038] | +0.618 | 0.931 |
+| rand0_s_trunk_n8 | +0.0198 | +0.339 | 0.330 |
+| rand0_s_trunk_n9 | -0.0149 | -0.346 | 0.221 |
+
+10 shared peptide positions, |true differential| = 5.8282 A.
+
+Read cos first, per `patch_recovery.py`'s own guidance, not recovery (recovery
+conflates direction with magnitude). The real patch's cos is positive and stable
+(+0.613, +0.618) across both doses; the single random draw's cos is smaller and
+actually FLIPS SIGN between n8 and n9 (+0.339 -> -0.346), consistent with it being
+noise rather than a specific direction -- but n_random=1 is exactly the weak-control
+case `RESULT_trunk_patching_produces_the_differential.md` itself warned about
+("a single draw cannot tell 'the real direction is special' apart from draw-to-draw
+variance"). A second job (3718400, same pair, same truth arm, n_random=8, tensors
+s_trunk only, `--out runs/eval_val99_heldout_ciqcir_nrand8`) was submitted
+immediately to firm up the specificity claim with multiple random draws before this
+number is treated as settled.
+
+**Reading so far, to be revised once 3718400 lands:** the trunk-patching mechanism
+shows a real, directionally-correct, but much WEAKER signal on a genuinely
+post-cutoff pair than on the training pair it was discovered on (cos +0.61 vs
++0.757; recovery ~9% vs ~34%). This is evidence the model's internal
+phosphorylation-response representation carries SOME information that generalizes
+beyond memorizing 4nny/4nnx specifically -- not nothing, not the full training-pair
+effect. The 3fqt/3fqu number (recovery +0.2021, cos +0.455 at n8, job 3718370 /
+`runs/eval_val99_heldout_3fqtu`) is a second TRAINING-pair replicate of the original
+4nny/4nnx finding, not a generalization data point -- useful as a robustness check
+(the mechanism isn't a 4nny/4nnx-specific fluke) but must not be pooled with 7ciq/7cir.
