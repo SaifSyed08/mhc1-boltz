@@ -367,6 +367,31 @@ def main():
     import token_correspondence as TC
     fa = TC.load_feats(x, a.feats)
     fb = TC.load_feats(y, a.feats)
+
+    # Independent confound audit, 2026-12-27 (reports/LEDGER_every_direction.md,
+    # phase-2 section): BOUNDARY_KEYS never includes pocket_feature, but it is a
+    # real, coordinate-derived channel (featurizer.py process_token_features,
+    # built from true atom coords with probability
+    # val_binder_pocket_conditioned_prop=0.3 in this eval config) that reaches the
+    # trunk through a different path. The audit verified pocket_feature is
+    # all-UNSPECIFIED (class 0) for 4nny/4nnx/3fqt/3fqu's existing ct_feats, so the
+    # original sufficiency result is clean -- but nothing enforced that, and a
+    # freshly-built ct_feats for a NEW pair (7ciq/7cir) could draw it live by
+    # chance. Assert it explicitly rather than re-trust the same luck silently.
+    for _name, _f in ((x, fa), (y, fb)):
+        if "pocket_feature" in _f:
+            _cls = _f["pocket_feature"].argmax(-1)
+            _live = int((_cls != 0).sum())
+            if _live:
+                sys.exit(
+                    f"!! {_name}: pocket_feature has {_live} token(s) NOT class 0 "
+                    "(UNSPECIFIED) -- this record's ct_feats carries a live, "
+                    "coordinate-derived pocket conditioning signal outside "
+                    "BOUNDARY_KEYS. Rebuild ct_feats with "
+                    "binder_pocket_conditioned_prop=0 before trusting any "
+                    "trunk-patching recovery number on this pair."
+                )
+
     pairs, ea, eb, atomised = TC.check(fa, fb, x, y)
 
     dev = "cuda" if torch.cuda.is_available() else "cpu"
