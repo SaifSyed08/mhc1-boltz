@@ -315,3 +315,50 @@ At n_random=19, real ranking #1 of 20 gives p=0.05 by the same exact test -- the
 random-draw count that can clear the conventional bar on this design. This is the number to
 quote as the generalization headline, not the n=1 or n=8 passes above, which stay in the
 ledger as the audit trail.
+
+## Added 2026-12-27, continued -- the decisive number: 7ciq/7cir generalization, n_random=19 (job 3718418)
+
+**This is the headline result for the whole Phase-2 redirect: does the trunk-patching
+sufficiency effect (34% recovery, cos +0.757 on the TRAINING pair 4nny/4nnx) survive on a
+pair Boltz-1 never saw in pretraining?**
+
+Scored against 19 independent random-direction draws, matching the null-direction count
+published steering work uses (see job 3718400's entry above for why). Combined-dose metric
+(average cos across n8 and n9, the two doses that actually span the phosphosite -- n1/n2/n4
+are near-zero shift and uninformative either way):
+
+**Real ranks #1 of 20 draws (1 real + 19 random). Exact permutation one-tailed p = 1/20 =
+0.05 -- exactly at the conventional significance threshold, not comfortably below it.**
+Real's value (+0.616) clears the next-highest random draw (rand4, +0.497) by a real margin
+(0.12), not a photo finish for the TOP spot -- but 0.05 itself is the threshold, not a
+cushion, and this is computed from one record pair, so it is the floor of confidence, not a
+settled conclusion.
+
+A closer look at the two doses separately is informative about WHY this is borderline rather
+than clean: at n8 alone, real (+0.613) is still rank 1 of 20, by a much tighter margin
+(next-highest random, rand15, is +0.592). At n9 alone, real (+0.618) is rank 3 of 20 -- two
+random draws exceed it (rand12 +0.703, rand4 +0.688). But both of those draws are wildly
+UNSTABLE across dose: rand12 swings from -0.615 at n8 to +0.703 at n9 (a 1.32 flip), rand4
+from +0.306 to +0.688. Real is stable (+0.613 -> +0.618, a 0.005 difference) -- no single
+random draw matches real's combination of high cos AND stability across dose. This is the
+qualitative signature of a real, low-dimensional causal direction vs. 19 independent noise
+draws, and it is why the combined/average metric (which rewards consistency, not a lucky
+single dose) is the right one to quote, not a cherry-picked single-dose number in either
+direction.
+
+**Reading, stated at the honesty level the data supports:** the trunk-patching mechanism's
+causal effect is NOT a training-pair memorization artifact -- it shows a real, specific,
+directionally correct signal on 7ciq/7cir (released 2022-03-09, two and a half years after
+the 2021-09-30 pretraining cutoff), borderline-significant at the conventional threshold with
+19 null draws, and clearly weaker than on the pair it was discovered on: cos +0.62 vs +0.757
+(82% of the training-pair alignment), recovery +9.1% vs +33.6% (27% of the training-pair
+magnitude). The trunk genuinely carries SOME of the phosphorylation-response information in a
+way that is not specific to 4nny/4nnx -- but most of the training-pair's effect size does not
+transfer, and p=0.05 on n=1 held-out pair is a floor, not a ceiling, on confidence. This
+result generalizes the MECHANISM (the trunk route suffices for part of the effect), not the
+full EFFECT SIZE.
+
+**What would make this stronger, not yet done:** a second genuinely post-cutoff pair (the
+Zhao-family 7s7e/7s7f or 7rzd/7rzj, both released 2022-11-02, also post-cutoff per
+`RELEASED`) scored the same way, to see whether 7ciq/7cir's borderline result replicates or
+was itself a lucky draw on one pair.
