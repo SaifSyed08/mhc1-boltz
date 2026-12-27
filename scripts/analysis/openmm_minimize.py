@@ -186,11 +186,22 @@ def main():
     # Topology requires each residue's atoms to be added contiguously, so every new atom
     # must be appended to its residue immediately, before any atom of a later residue is
     # added -- not in a separate pass afterward, which is why both happen inline below.
-    extra_coords = []  # in exact top.addAtom() insertion order, appended after coords_nm
+    # BUGFIX (2026-12-24): see matching fix + comment in
+    # openmm_energy_scan.build_positions_and_topology -- appending extra
+    # atoms' positions to a side list and vstacking it after coords_nm put
+    # them at the WRONG row once the topology interleaves them inline right
+    # after their owning residue (required for contiguous residue atoms).
+    # From the first extra atom onward (the first chain's own OXT), every
+    # later atom index read one row too early/late, scrambling beta-2-
+    # microglobulin's and the peptide's initial coordinates. Fixed by
+    # appending to one position list at the same call site as each
+    # top.addAtom(), so row order always matches atom-insertion order.
+    all_coords_list = []
     for i in range(n):
         r = int(resnum_dump[i])
         elem = app.Element.getByAtomicNumber(int(elem_dump[i]))
         atom_objs[i] = top.addAtom(an_dump[i], elem, residue_objs[r])
+        all_coords_list.append(coords_nm[i])
         c = int(reschain_dump[i])
         at_residue_end = (i == n - 1) or (int(resnum_dump[i + 1]) != r)
         if not at_residue_end:
@@ -211,7 +222,7 @@ def main():
                 h_elem = app.Element.getByAtomicNumber(1)
                 h_atom = top.addAtom(name, h_elem, residue_objs[r])
                 top.addBond(atom_objs[byname[h_parent[name]]], h_atom)
-                extra_coords.append(pos)
+                all_coords_list.append(pos)
             print(f"  added 4 H to SEP residue {r}")
         if r == last_r_per_chain[c]:
             c_i = name_to_atomidx.get((r, "C"))
@@ -222,7 +233,7 @@ def main():
             oxt_pos = trigonal_h(coords_nm[c_i], [coords_nm[ca_i], coords_nm[o_i]], 0.125)
             oxt_atom = top.addAtom("OXT", app.Element.getByAtomicNumber(8), residue_objs[r])
             top.addBond(atom_objs[c_i], oxt_atom)
-            extra_coords.append(oxt_pos)
+            all_coords_list.append(oxt_pos)
             print(f"  added OXT to chain {c} residue {r} ({resname_dump[c_i]})")
 
     # standard bonds (everything except SEP's intra-residue + its neighbor links)
@@ -248,7 +259,7 @@ def main():
     print(f"topology built: {top.getNumAtoms()} atoms, {n_bonds} bonds, "
           f"{len(sep_residues)} SEP residue(s)")
 
-    all_coords_nm = np.vstack([coords_nm] + extra_coords) if extra_coords else coords_nm
+    all_coords_nm = np.array(all_coords_list)
     positions = all_coords_nm * unit.nanometer
 
     ff = app.ForceField(FF_PROTEIN, FF_PHOSPHO)

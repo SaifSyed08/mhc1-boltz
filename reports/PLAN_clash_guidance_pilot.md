@@ -107,6 +107,39 @@ been measured yet. Ballpark: under an hour of A100 time for the whole pilot, but
 should be confirmed by timing the FIRST arm (w=1, P6, n=20) before launching the rest,
 not assumed.
 
+## Addendum, before writing any code: guidance in THIS codebase already has a documented, severe side effect on validity
+
+Found while reading the existing patches to compose with, not assumed: contrast guidance
+(the only other additive per-step guidance ever run here) **broke backbone geometry badly
+as a side effect**, worse than the bond-length gate alone can see.
+`RESULT_contrast_amplification_moves_the_peptide_and_breaks_the_bonds.md`: chemically
+intact samples fell from 36% (w=0) to 6% (w=4). `bond_projection.py` was built
+specifically to fix this and was applied -- and
+`RESULT_bond_projection_fixes_the_gate_not_the_backbone.md` found it fixes the bonds it
+directly projects (C-N, optionally N-CA/CA-C) but an INDEPENDENT post-hoc check
+(`check_backbone_geometry.py`, calibrated to 0 flags on the crystals) still showed omega
+distortion at 56-58% and CA-CA spacing out of band at 87-88% with guidance on, versus 2%
+and 34% unguided -- WORSE than baseline, projection notwithstanding. This is the exact
+same injection pattern (an additive nudge to `atom_coords_denoised` every step) my clash
+guidance would use, so there is no reason to expect it is immune.
+
+**Two changes to the plan because of this, decided before any code is written:**
+1. **Compose with `bond_projection.py`, don't reinvent it.** Its own docstring already
+   says it acts "after guidance and before the update" -- apply clash guidance first each
+   step (nudge toward higher clearance), then bond projection (clean up whatever that
+   nudge does to C-N/N-CA/CA-C), matching the order the project already built for exactly
+   this situation.
+2. **The success criterion now REQUIRES `check_backbone_geometry.py`'s independent
+   flags (omega, angles, CA-CA, clashes) at parity with or better than the unguided pool
+   -- not just higher clearance and lower rmsd.** Bond-length validity alone is not
+   enough evidence, because this project already watched bond-length validity pass while
+   the backbone was still wrong. This check is independent of what bond projection pins
+   by construction, so it isn't circular the way the gate alone would be.
+3. **Shrink the w-sweep.** Contrast guidance was already clearly damaging at w=2 (its own
+   `w` scale, a different signal than clash guidance's gradient, not directly comparable
+   in magnitude, but a real cautionary upper bound). First pilot: w in {0, 0.1, 0.3, 1.0},
+   not {0,1,2,4} -- find where damage starts before pushing past it.
+
 ## What's needed before this can run
 
 1. The actual patch to `boltz-src`'s `diffusion.py` (the guidance-injection code sketched

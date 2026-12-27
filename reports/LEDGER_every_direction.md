@@ -125,3 +125,50 @@ Legend: **DEAD** = refuted, don't revisit · **LIVE** = survived audit ·
 | **Is the `diff` gain specific to the true target?** | **NOT ESTABLISHED -- step size uncontrolled** | `sham` (permuted target) degrades disp_err by +0.91 A at sigma>=4 where `diff` improves it by -0.21 A, but `sham`'s gradient norm is a median 2.07x `diff`'s (4.43 vs 1.73) and clips at 10.0 on 2/15 steps where `diff` clips on 1. Overshoot along a correct direction degrades an endpoint too, so the sign does not separate target content from step magnitude. Per-step |g| matching cannot fix it: the endpoint is cumulative. Needs a scaled-sham arm with matched gradient norms. RESULT_paired_ft_vs_diff_training_trace.md |
 | **Does ANY training-free arm beat the unguided model at matched chemistry?** | **No -- 40 arms, none** | Joint sweep of every arm with 7ciq/7dyn dumps on displacement RMSE + chemical validity. No arm beats zero-motion on 7ciq/7cir (best bp_p0cn 1.906 vs 1.843). On 7ciq/7dyn every chemistry-passing arm beats it by 0.03-0.19 A, all inside the measured four-seed range (w0 2.143-2.228, w2 2.121-2.234), so none is an effect. Validity splits cleanly: unguided/light projection 93-99% intact, whole amplification family 1-16%. The displacement leaders (p2plc 2.074, p2rc 2.105) are 21/100 and 3/100 intact. RESULT_joint_endpoint_sweep_all_arms.md |
 | **Two-stage state transfer** (predict A, re-noise, denoise as B) | **PROPOSED then DOWNGRADED before running** | Mechanism needs A's error to persist into B so it cancels in the differential. The existing re-noise scan (basin_f0.0/0.5/0.7, start sigma 2560/54.6/5.2) returns pepCA 0.976/1.102/0.930, all agreeing within SE: the model erases its starting point and returns its one answer per sequence. So nothing persists and nothing cancels. NOT refuted -- the scan re-denoises with the SAME conditioning and has no point at sigma 1-2 (f0.9, sigma 0.128, is a CORRUPT file; f0.3 has no coords.npz) -- but the prior is now against it. PROPOSAL_two_stage_state_transfer.md |
+
+## Added 2026-12-27 — Phase 2: generalizable recovery mechanism (Saif's redirect)
+
+Saif's instruction, verbatim intent: stop treating this as "replicate Ernest's protocol."
+Take scientific ownership. Core question now: **does Boltz internally encode the correct
+phospho-conditioned conformation, and can we recover it at inference, in a way that
+generalizes** (not just on 4nny/4nnx, which is IN TRAINING)? Secondary: audit standing
+confounds (noised crystal coords, skip connections) in the trunk-patching result chain;
+read adjacent literature; use crystal structures for mechanistic feature engineering;
+consider non-pMHC data (Zenodo 14217158, "phosphocontrol", Correa Marrero et al., matched
+phospho/non-phospho structure pairs across many proteins, CC-BY-4.0, bioRxiv
+10.1101/2024.10.18.617420) if pMHC data scarcity limits generalization claims.
+
+**Compute constraint, stated plainly:** allocation MCB26003 expires **2027-01-08 — 12 days
+from today**, no rollover. LS6 runs one job at a time regardless of queue depth. This caps
+what can be tested empirically; prioritize ruthlessly over breadth.
+
+**Four threads opened, dispatched to independent agents before any new GPU spend:**
+1. Confound audit — does `s_trunk`/`z_trunk` computation, or the splice/patch replay
+   (`scripts/splice_trunk_parts.py`, `splice_trunk_diffusion.py`,
+   `scripts/analysis/patch_trunk_to_diffusion.py`), ever route noised/true coordinates of
+   the record being patched INTO, or of the donor, through a path other than the declared
+   tensor (recycling, templates, atom-encoder skip connections into the diffusion module)?
+   If so, "the trunk route is sufficient" (RESULT_trunk_patching_produces_the_differential.md)
+   may be partly coordinate leakage, not learned encoding. Also reconciles an apparent
+   contradiction: this ledger's own Model-Internals table calls "no SEP/TPO/PTR token,
+   res_type UNK" the "root cause" (2026-12-13-era), while mhc-boltz-project memory
+   (2026-12-15) establishes phosphorylation RE-TOKENISES at the atom level (9->18 tokens)
+   and res_type is a coarse channel that doesn't preclude richer atom-level signal reaching
+   the trunk. Likely the Model-Internals table is SUPERSEDED, not contradicted — confirm
+   and mark it.
+2. Generalization test of trunk-patching recovery (RESULT_trunk_patching_produces_the_differential.md
+   was run on 4nny/4nnx ONLY, a training pair) on genuinely held-out pairs: 7ciq/7cir,
+   3fqt/3fqu. Gated on thread 1's findings.
+3. Independent audit of never-run, GPU-affecting code sitting uncommitted in the working
+   tree: `src/clash_guidance.py`, `patches/clash_guidance_patch.py`,
+   `tests/test_clash_guidance.py` (the classifier-style P6-clash-clearance guidance pilot,
+   fully pre-registered in PLAN_clash_guidance_pilot.md, <1hr A100 estimate, built-in P4
+   negative control) — per standing audit-before-submission. Also sweeps in the
+   already-made but uncommitted `openmm_interface_score.py`/`openmm_energy_scan.py`/
+   `openmm_minimize.py` edits from the matched-seed-RNG work.
+4. Literature + Zenodo/phosphocontrol dataset scoping: usable non-pMHC held-out pairs,
+   train-cutoff status, and adjacent methods for diffusion-guidance/internal-representation
+   steering toward alternate conformational states (precedent: ConforMix, AF-cluster/
+   SPEACH_AF-style perturbation methods) — feeds "develop novel algorithms."
+
+No new LS6 job submitted yet pending threads 1 and 3. [[goal-north-star]]

@@ -1,6 +1,10 @@
 # Virtualenvs -- recreate from reports/GPU_REQUIREMENTS.md ("Environment note")
 .venv/
 .venv-gpu/
+
+# Local credentials -- never commit
+.env
+.env.*
 __pycache__/
 *.pyc
 

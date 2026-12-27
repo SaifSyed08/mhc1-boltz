@@ -35,7 +35,10 @@ def build_positions_and_topology(ra, record_id, sample, app, elem_dump, resname_
     if sample == "true":
         coords = ra.true
     else:
-        coords = ra.pred[sample]
+        # BUGFIX (2026-12-25): openmm_interface_score.py passes args.sample
+        # straight through as a string (argparse default); int() matches
+        # openmm_minimize.py's own inline copy of this same branch.
+        coords = ra.pred[int(sample)]
     coords_nm = coords * 0.1
 
     top = app.Topology()
@@ -49,11 +52,29 @@ def build_positions_and_topology(ra, record_id, sample, app, elem_dump, resname_
         if r not in residue_objs:
             residue_objs[r] = top.addResidue(resname_dump[i], chain_objs[c])
 
-    extra_coords = []
+    # BUGFIX (2026-12-24): positions must be appended in the EXACT SAME order
+    # atoms are added to the topology. The previous code built a separate
+    # `extra_coords` list for SEP's H's and each chain's OXT, then
+    # np.vstack([coords_nm] + extra_coords) stuck all of them at the very END
+    # of the position array -- but the topology inserts each extra atom
+    # INLINE, immediately after its owning residue's last dump atom (required,
+    # since Topology needs each residue's atoms added contiguously). From the
+    # first extra atom onward (the long heavy chain's own OXT, right after its
+    # last residue), every later topology atom index was off by the number of
+    # extra atoms inserted so far, so every atom from that point on (all of
+    # beta-2-microglobulin, all of the peptide) received ANOTHER atom's
+    # position. Confirmed directly: before this fix, feeding the true crystal
+    # structure through this function produced a HarmonicBondForce energy of
+    # +4.8e7 kJ/mol pre-minimization (559/6295 bonds >0.5 A from their ideal
+    # length, some by 30-55 A) -- not real strain, a bookkeeping bug. Fixed by
+    # building one position list, appended to at the same call site as each
+    # top.addAtom(), so row order always matches atom-insertion order.
+    all_coords_list = []
     for i in range(n):
         r = int(resnum_dump[i])
         elem = app.Element.getByAtomicNumber(int(elem_dump[i]))
         atom_objs[i] = top.addAtom(an_dump[i], elem, residue_objs[r])
+        all_coords_list.append(coords_nm[i])
         c = int(reschain_dump[i])
         at_residue_end = (i == n - 1) or (int(resnum_dump[i + 1]) != r)
         if not at_residue_end:
@@ -73,7 +94,7 @@ def build_positions_and_topology(ra, record_id, sample, app, elem_dump, resname_
             for name, pos in [("H", h_pos), ("HA", ha_pos), ("HB2", hb2_pos), ("HB3", hb3_pos)]:
                 h_atom = top.addAtom(name, app.Element.getByAtomicNumber(1), residue_objs[r])
                 top.addBond(atom_objs[byname[h_parent[name]]], h_atom)
-                extra_coords.append(pos)
+                all_coords_list.append(pos)
         if r == last_r_per_chain[c]:
             c_i = name_to_atomidx.get((r, "C"))
             ca_i = name_to_atomidx.get((r, "CA"))
@@ -81,7 +102,7 @@ def build_positions_and_topology(ra, record_id, sample, app, elem_dump, resname_
             oxt_pos = trigonal_h(coords_nm[c_i], [coords_nm[ca_i], coords_nm[o_i]], 0.125)
             oxt_atom = top.addAtom("OXT", app.Element.getByAtomicNumber(8), residue_objs[r])
             top.addBond(atom_objs[c_i], oxt_atom)
-            extra_coords.append(oxt_pos)
+            all_coords_list.append(oxt_pos)
 
     top.createStandardBonds()
     for r in sep_residues:
@@ -98,7 +119,7 @@ def build_positions_and_topology(ra, record_id, sample, app, elem_dump, resname_
         if c_idx is not None and next_n is not None and reschain_dump[next_n] == reschain_dump[c_idx]:
             top.addBond(atom_objs[c_idx], atom_objs[next_n])
 
-    all_coords_nm = np.vstack([coords_nm] + extra_coords) if extra_coords else coords_nm
+    all_coords_nm = np.array(all_coords_list)
     return top, all_coords_nm
 
 
@@ -157,25 +178,31 @@ def main():
     n_samples = min(args.n, ra.pred.shape[0])
     for k in range(n_samples):
         t0 = time.time()
-        top, coords_nm = build_positions_and_topology(
-            ra, args.id, k, app, elem_dump, resname_dump, reschain_dump, resnum_dump,
-            an_dump, name_to_atomidx, last_r_per_chain, sep_residues)
-        positions = coords_nm * unit.nanometer
-        modeller = app.Modeller(top, positions)
-        modeller.addHydrogens(ff)
-        system = ff.createSystem(modeller.topology, nonbondedMethod=app.NoCutoff,
-                                  constraints=None)
-        integrator = openmm.VerletIntegrator(1.0 * unit.femtosecond)
-        context = openmm.Context(system, integrator)
-        context.setPositions(modeller.positions)
-        e0 = context.getState(getEnergy=True).getPotentialEnergy().value_in_unit(
-            unit.kilocalorie_per_mole)
-        openmm.LocalEnergyMinimizer.minimize(context, maxIterations=2000)
-        e1 = context.getState(getEnergy=True).getPotentialEnergy().value_in_unit(
-            unit.kilocalorie_per_mole)
-        dt = time.time() - t0
-        results.append({"sample": k, "e_before": e0, "e_after": e1, "seconds": dt})
-        print(f"  [{args.id} #{k}] e_before={e0:.1f} e_after={e1:.1f} ({dt:.1f}s)", flush=True)
+        try:
+            top, coords_nm = build_positions_and_topology(
+                ra, args.id, k, app, elem_dump, resname_dump, reschain_dump, resnum_dump,
+                an_dump, name_to_atomidx, last_r_per_chain, sep_residues)
+            positions = coords_nm * unit.nanometer
+            modeller = app.Modeller(top, positions)
+            modeller.addHydrogens(ff)
+            system = ff.createSystem(modeller.topology, nonbondedMethod=app.NoCutoff,
+                                      constraints=None)
+            integrator = openmm.VerletIntegrator(1.0 * unit.femtosecond)
+            context = openmm.Context(system, integrator)
+            context.setPositions(modeller.positions)
+            e0 = context.getState(getEnergy=True).getPotentialEnergy().value_in_unit(
+                unit.kilocalorie_per_mole)
+            openmm.LocalEnergyMinimizer.minimize(context, maxIterations=2000)
+            e1 = context.getState(getEnergy=True).getPotentialEnergy().value_in_unit(
+                unit.kilocalorie_per_mole)
+            dt = time.time() - t0
+            results.append({"sample": k, "e_before": e0, "e_after": e1, "seconds": dt})
+            print(f"  [{args.id} #{k}] e_before={e0:.1f} e_after={e1:.1f} ({dt:.1f}s)", flush=True)
+        except Exception as exc:
+            dt = time.time() - t0
+            results.append({"sample": k, "e_before": None, "e_after": None, "seconds": dt,
+                             "error": f"{type(exc).__name__}: {exc}"})
+            print(f"  [{args.id} #{k}] FAILED {type(exc).__name__}: {exc} ({dt:.1f}s)", flush=True)
 
     with open(args.out, "w") as f:
         json.dump({"id": args.id, "arm": args.arm, "results": results}, f, indent=1)
