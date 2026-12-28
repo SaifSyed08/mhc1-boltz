@@ -156,11 +156,33 @@ visibly move. At n=3 this cannot be called a null result, but it is not nothing:
 plan most needs to work shows no visible effect on the metric that matters, only on the scalars
 standing in for it. Full account: LEDGER, 2026-12-28, the "harder question" entry.
 
-Not yet done: the full n=20/arm pilot itself, now with its scoring harness resolved
-(`score_restraint_pilot.py`, confirmed working). This pilot is the only thing that can settle
-either open question -- criterion 3's mixed residuals, and whether arm C's conformational shift
-is real or just not yet visible at n=3 -- so it proceeds as pre-registered, w=0.25 unchanged.
-If the full pilot also shows no shift in arm C's 7CIR-like fraction, that is the actual answer:
-these two intrapeptide distances, at this weight, are not sufficient to move the whole peptide
-into the crystal-measured state, and the next direction is either a stronger pull or more/
-different restrained quantities -- not a conclusion to draw now, before the pilot has run.
+**2026-12-28, PILOT RUN (job 3719507, n=20/arm). Outcome: criterion 1 not met. Closed as a
+negative result for this design.**
+
+GATE 1 (chemical validity): 40/40 both chemistries, EXIT 0.
+
+GATE 2 / criterion 3, now powered (n=20, not 3): CONFIRMED mixed, not noise. Holds for the
+SEP-native target (arm C residual 0.177/0.028 A beats arm B's 0.535/0.062 A). Reverses for the
+SER-native target (arm D residual 0.014/0.281 A beats arm A's 0.286/0.434 A). Same direction the
+smoke test saw at n=3; now with tight sds (0.04-0.19 A), so this is a real property of the
+restraint, not sampling noise.
+
+GATE 3 / criterion 1, the plan's primary success criterion -- **not met**: arm C (native SEP
+chemistry, restrained toward its own crystal-measured target -- "the actual fix, if it worked")
+classifies **0/20 7CIR-like**. Worse than every other arm, including both mismatched controls
+(B: 8/20, D: 2/20) and the matched-SER arm (A: 12/20). The two targeted scalar distances move
+exactly as intended (criterion 3's own numbers prove this) and that control has no measurable
+connection to the groove-frame conformational classification this plan was built to move. Full
+numbers, and a flagged-not-theorized-about secondary pattern (7CIR-like fraction tracks INPUT
+chemistry, not restraint target, with SER-input arms far ahead of SEP-input arms): LEDGER,
+2026-12-28, "decisive, and decisively negative" entry.
+
+**Bottom line.** This restraint design -- flat-bottom harmonic restraints on P4-P5 and P4-P7
+distances, w=0.25 -- achieves clean chemistry and precise, confirmed control of the two
+quantities it directly targets, and does not move the actual conformational state this plan
+exists to produce. A real negative result at proper power, not an underpowered maybe. Honest
+options from here, NONE chosen or run yet: (a) a stronger weight -- criterion 3 shows the
+restraint can dominate geometry at w=0.25 for one target direction, so there may be room to push
+harder; (b) restrain something closer to the classification axis itself (e.g. a per-position
+peptide-backbone term) rather than two scalar distances; (c) conclude two-point distance
+restraints are the wrong tool for this endpoint. This document does not pick one.
