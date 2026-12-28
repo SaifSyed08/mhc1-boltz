@@ -31,6 +31,26 @@
 #   D  input=sep4(SEP)  restraint target=SER-native   (mismatched -- symmetric control to B)
 # w=0.25 for ALL arms: a deliberately small, UNTUNED smoke-test value (PLAN
 # doc: "no claim about restraint weight tuning"), not a result.
+#
+# BOND_PROJECT=cn IS ON, and this matters for sep4. The first two runs of
+# this script (jobs 3718881, 3718947 -- the second after fixing the nudge-
+# nesting bug) both had it OFF, and a restraint-off sep4 control (job
+# 3719222) confirmed check_chem_validity.py's C4-N5 stretch (1.53-1.56 A)
+# is PRE-EXISTING to sep4 input on the raw, unprojected model -- unrelated
+# to the restraint, which is why that control existed. But it is exactly
+# what `reports/RESULT_bond_projection_fixes_the_gate_not_the_backbone.md`
+# already measured and named a fix for: "projection alone (p0cn, w=0) is
+# harmless... intact 96%". Turning it on was the missing piece, not a new
+# bug. sigma_max=30 and mode=cn match every other script that turns this
+# on (grep BOLTZ_BOND_SIGMA_MAX scripts/*.slurm); this patch's own nudge
+# runs BEFORE bond_projection's cleanup on the same step (by construction,
+# not by patch-application order -- see patches/state_restraint_patch.py),
+# so cleanup sees the nudged coordinates. Still only a 10-line fix at the
+# C-N bond; that older report's own ERRATA found N-CA/CA-C/CA-CB bonds
+# near the modified residue can still be broken even when C-N passes, so
+# "intact" here means C-N and phosphoester O-P only, the same two bonds
+# check_chem_validity.py has always checked -- not a claim of total
+# chemical soundness.
 # ======================================================================
 #SBATCH -J mhc1-srsmoke
 #SBATCH -o logs/srsmoke.%j.out
@@ -96,6 +116,7 @@ for spec in $ARMS; do
     echo
     echo "######## arm=$name  input=$input  P4P5_target=$p45  P4P7_target=$p47  w=$W  $(date +%H:%M:%S)"
     BOLTZ_KEYED_NOISE=1 \
+    BOLTZ_BOND_PROJECT=cn BOLTZ_BOND_SIGMA_MAX=30 \
     BOLTZ_RESTRAINT_P4P5_TARGET="$p45" BOLTZ_RESTRAINT_P4P5_W="$W" \
     BOLTZ_RESTRAINT_P4P7_TARGET="$p47" BOLTZ_RESTRAINT_P4P7_W="$W" \
     BOLTZ_RESTRAINT_PEP_ASYM="$PEP_ASYM" \
