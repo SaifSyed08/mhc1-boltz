@@ -145,9 +145,10 @@ def test_gradient_finite_at_exact_query_anchor_coincidence():
 # config_from_env properties
 # ---------------------------------------------------------------------------
 class _EnvGuard:
-    KEYS = ("BOLTZ_RESTRAINT_P4P5_TARGET", "BOLTZ_RESTRAINT_P4P5_HALFWIDTH",
+    KEYS = ("BOLTZ_RESTRAINT_P4P5_TARGET", "BOLTZ_RESTRAINT_P4P5_W",
+            "BOLTZ_RESTRAINT_P4P5_HALFWIDTH",
             "BOLTZ_RESTRAINT_P4P5_SIGMA_MIN", "BOLTZ_RESTRAINT_P4P5_SIGMA_MAX",
-            "BOLTZ_RESTRAINT_P4P7_TARGET")
+            "BOLTZ_RESTRAINT_P4P7_TARGET", "BOLTZ_RESTRAINT_P4P7_W")
 
     def __enter__(self):
         import os
@@ -172,16 +173,30 @@ def test_config_parses_when_set():
     import os
     with _EnvGuard():
         os.environ["BOLTZ_RESTRAINT_P4P5_TARGET"] = "3.321"
+        os.environ["BOLTZ_RESTRAINT_P4P5_W"] = "1.0"
         os.environ["BOLTZ_RESTRAINT_P4P5_HALFWIDTH"] = "0.1"
         cfg = sr.config_from_env("BOLTZ_RESTRAINT_P4P5")
         return (cfg["on"] and abs(cfg["target"] - 3.321) < 1e-9
+                and abs(cfg["w"] - 1.0) < 1e-9
                 and abs(cfg["half_width"] - 0.1) < 1e-9)
+
+
+def test_config_refuses_target_without_weight():
+    import os
+    with _EnvGuard():
+        os.environ["BOLTZ_RESTRAINT_P4P5_TARGET"] = "3.321"
+        try:
+            sr.config_from_env("BOLTZ_RESTRAINT_P4P5")
+            return False
+        except ValueError:
+            return True
 
 
 def test_two_prefixes_do_not_cross_talk():
     import os
     with _EnvGuard():
         os.environ["BOLTZ_RESTRAINT_P4P5_TARGET"] = "3.321"
+        os.environ["BOLTZ_RESTRAINT_P4P5_W"] = "1.0"
         cfg_p4p5 = sr.config_from_env("BOLTZ_RESTRAINT_P4P5")
         cfg_p4p7 = sr.config_from_env("BOLTZ_RESTRAINT_P4P7")
         return cfg_p4p5["on"] and not cfg_p4p7["on"]
@@ -452,7 +467,8 @@ def main():
         "gradient finite at exact query/anchor coincidence":
             test_gradient_finite_at_exact_query_anchor_coincidence,
         "config off by default": test_config_off_by_default,
-        "config parses TARGET/HALFWIDTH": test_config_parses_when_set,
+        "config parses TARGET/W/HALFWIDTH": test_config_parses_when_set,
+        "config refuses TARGET without W": test_config_refuses_target_without_weight,
         "two prefixes do not cross-talk": test_two_prefixes_do_not_cross_talk,
         "finds P4/P5/P7 at correct ranks": test_finds_p4_p5_p7_at_correct_ranks,
         "P4-P5 picks O3P when phosphorylated": test_p4_p5_picks_o3p_when_phosphorylated,

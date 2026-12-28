@@ -106,20 +106,33 @@ def pair_distance_restraint_term(query_coords, anchor_coords, target: float,
 
 def config_from_env(prefix: str) -> dict:
     """Read a state-restraint configuration from env vars named
-    `{prefix}_TARGET`, `{prefix}_HALFWIDTH`, `{prefix}_SIGMA_MIN/MAX`, so two
-    independent restraints (P4-P5 and P4-P7) can be configured side by side
-    under two different prefixes, e.g. BOLTZ_RESTRAINT_P4P5_* and
-    BOLTZ_RESTRAINT_P4P7_*, without a shared namespace -- a lesson this
-    project already paid for once with BOLTZ_CLASH_GUIDANCE_* colliding
-    conceptually with contrast guidance's env vars until they were kept
-    namespaced apart. Absent `{prefix}_TARGET` means OFF, matching
-    clash_guidance.config_from_env's "absent W means off" convention."""
+    `{prefix}_TARGET`, `{prefix}_W`, `{prefix}_HALFWIDTH`,
+    `{prefix}_SIGMA_MIN/MAX`, so two independent restraints (P4-P5 and P4-P7)
+    can be configured side by side under two different prefixes, e.g.
+    BOLTZ_RESTRAINT_P4P5_* and BOLTZ_RESTRAINT_P4P7_*, without a shared
+    namespace -- a lesson this project already paid for once with
+    BOLTZ_CLASH_GUIDANCE_* colliding conceptually with contrast guidance's env
+    vars until they were kept namespaced apart. Absent `{prefix}_TARGET` means
+    OFF, matching clash_guidance.config_from_env's "absent W means off"
+    convention -- but once a restraint IS on, `{prefix}_W` is REQUIRED, not
+    defaulted: this project's own history (clash_guidance's docstring: "contrast
+    guidance already broke backbone geometry... at w=2-4") is that restraint
+    weight is a consequential, sensitive choice, not safe to default silently,
+    same reasoning clash_guidance.config_from_env uses to refuse defaulting
+    SITE."""
     target_txt = os.environ.get(f"{prefix}_TARGET")
     if target_txt is None:
         return {"on": False}
+    w_txt = os.environ.get(f"{prefix}_W")
+    if w_txt is None:
+        raise ValueError(
+            f"{prefix}_TARGET is set but {prefix}_W is not. Refusing to default "
+            "the restraint weight."
+        )
     return {
         "on": True,
         "target": float(target_txt),
+        "w": float(w_txt),
         "half_width": float(os.environ.get(f"{prefix}_HALFWIDTH", "0.0")),
         "sigma_min": float(os.environ.get(f"{prefix}_SIGMA_MIN", "0")),
         "sigma_max": float(os.environ.get(f"{prefix}_SIGMA_MAX", "1e9")),
