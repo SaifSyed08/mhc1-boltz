@@ -737,3 +737,30 @@ p=0.79), Coulomb carries essentially the whole effect (diff=-570.61, p=2.6e-06).
 electrostatic, directly answering what Ernest's own email suggested investigating. Full account,
 caveats (one backbone, side-chain-only resampling, interface energy not binding free energy, no
 per-residue decomposition yet): `RESULT_openmm_rerun_fixed_coordinates.md`.
+
+## Added 2026-12-28, site-specific electrostatics on a second backbone (jobs 3720263, 3720504)
+
+Confirmed resnums directly: 379=P4, 381=P6, same numbering across 7ciq (SER/SER)/7cir (SEP/SER)/
+7dyn (SEP/SEP). Ran the reverse leg on 7CIQ's fully unmodified backbone: native vs each site
+phosphorylated independently (first real end-to-end use of `--phosphorylate`).
+
+**P4's effect replicates on a second backbone** (-1241.79 kcal/mol, p=1.9e-07, still entirely
+Coulomb, LJ null) **but the magnitude does not match 7CIR's own removal effect** (-570.28) --
+about 2.2x bigger, three honest candidate explanations not adjudicated (backbone-dependence, a
+graft-geometry artifact given this is --phosphorylate's first real use, or add/remove not being
+true mirror operations here). **P6 gets a real energetic test for the first time**: -489.11
+kcal/mol, p=0.0085, smaller than P4's own effect on the same backbone (~2.5x) -- first
+site-specific ranking, and a direct complement to `RESULT_p6_clash_mechanism.md`'s geometric-only
+account. P6 also shows a small but significant LJ shift (p=1.24e-06) that P4 doesn't, flagged as
+unexplained, not theorized about.
+
+**Found and fixed a real bug along the way**: 7DYN's first attempt (job 3720264) crashed on
+every leg (including the plain native baseline) with a ZeroDivisionError inside OpenMM's own
+Modeller.addHydrogens -- root-caused by frame inspection to an exact zero-vector coincidence at
+beta-2m's N-terminal amine in 7dyn's own deposited coordinates, unrelated to phosphorylation or
+to having two SEP residues (both matched their template with zero missing hydrogens). Fixed with
+a tiny fixed-seed coordinate jitter, confirmed interactively before committing. Also fixed: both
+new SLURM drivers exited 0 and printed "done" despite every leg failing -- no exit-code check
+between legs. Both now fail loudly. Resubmitted as job 3720504; 7DYN's own site-additivity
+question (does each site's contribution hold/grow/shrink with the other present?) still open.
+Full account: `RESULT_site_specific_phosphorylation_electrostatics.md`.
