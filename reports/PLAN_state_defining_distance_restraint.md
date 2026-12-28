@@ -86,6 +86,41 @@ unit-tested with mutants (commit `4aac1cb`); the feats-based atom-index lookup f
 phosphate-O/Ser-OG, P5's Arg NE, and P4/P7's CA atoms (commit `a79ca63`); independent audit of
 both, clean (this entry).
 
-Not yet done: the sampler patch itself (per-step injection + `bond_projection` composition,
-mirroring `patches/clash_guidance_patch.py`) and its SLURM driver, then the actual 2x2 pilot
-run (arms A/B/C/D above). That is the next step.
+Also done: the sampler patch (`patches/state_restraint_patch.py`, commit `12d55e0`) and a
+small smoke test (`scripts/ls6_staterestraint_smoke.slurm`, n=3/arm, w=0.25 untuned) to validate
+the mechanism on the real model before committing to the full pilot. First run (job 3718881)
+caught a real bug -- the per-step nudge was spliced inside bond_projection's own gate, making it
+silently depend on bond_projection being separately enabled, so it never fired. Fixed (both this
+patch and clash_guidance_patch.py, which had the identical defect) and re-run (job 3718947,
+commit `e967fdb`/`b39688f`; full account in LEDGER).
+
+The re-run shows the mechanism works, with one caveat that needs closing before trusting it
+further. All 200 steps nudged in every arm; the two mismatched-target arms (B, D) land close to
+the OTHER chemistry's target, not their own input chemistry's -- e.g. arm B (unphosphorylated
+input, restrained toward the SEP-native target) achieves P4-P5=3.830/P4-P7=7.609 A against a
+3.321:7.729 A target, nearly as close as arm C's own-chemistry 3.453:7.749. The restraint can
+genuinely override what the input chemistry alone would produce, on both distances, in both
+directions. But `scripts/check_chem_validity.py` against all 12 output structures found the
+"none"-input arms (A, B) 6/6 chemically intact, while the "sep4"-input arms (C, D) are only 2/6
+intact -- 4 samples have a stretched C4-N5 backbone bond (1.53-1.56 A, against the valid
+1.20-1.45 A). The failure tracks INPUT CHEMISTRY (sep4 vs none), not restraint TARGET (C and D
+fail about equally despite opposite targets), which points at an interaction between the
+restraint and the phosphorylated residue specifically, rather than at which state it's pulling
+toward -- but this has NOT been isolated from a possible pre-existing issue: no restraint-off
+sep4 control has been run on this exact boltz-src state (carry + bondproj + staterestraint) to
+check whether sep4 input alone, with the restraint OFF, already shows this stretch. This
+project has an older, related finding (double-phospho sep4_sep6, 0/20 intact, min bond 0.972 A,
+collapsed not stretched) from a much earlier boltz-src state, which is suggestive but not a
+clean comparison -- different chemistry (single- vs double-site), different failure direction
+(stretched vs collapsed), different patch state.
+
+Not yet done, in order: (1) a single cheap restraint-off sep4 control sample (same YAML, same
+checkpoint, same patched boltz-src, both `BOLTZ_RESTRAINT_*_TARGET` env vars simply unset) to
+isolate whether the C4-N5 stretch is restraint-caused or pre-existing to sep4 input on this
+boltz-src state -- deferred this session on an explicit usage-budget signal, not for a
+technical reason, so it is the very next GPU action, not a redesign; (2) depending on that
+result, either a weight sweep (w=0.25 was never tuned) if the restraint is implicated, or
+proceeding straight to the full pilot if it is not; (3) the full n=20/arm pilot itself, scored
+against the groove-frame RMSD classifier per this plan's success criteria -- still needs its
+harness question resolved (raw `boltz predict` CLI, as the smoke test uses, vs. whatever
+`pool_classify.py` expects).
