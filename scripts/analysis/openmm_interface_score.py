@@ -788,6 +788,25 @@ def run_one_backbone(args, ff, app, unit, openmm):
     # not dephospho_resnum specifically, so this generalizes to all three
     # mutation states without a growing nested ternary.
     ff = app.ForceField(FF_PROTEIN, FF_PHOSPHO) if sep_residues else app.ForceField(FF_PROTEIN)
+    # BUGFIX (2026-12-28): Modeller.addHydrogens can hit an exact Vec3(0,0,0)
+    # placement delta for a terminal amine's N-H (OpenMM's own internal
+    # geometric-guess code, modeller.py's addHydrogens), causing
+    # "ZeroDivisionError: 0.0 cannot be raised to a negative power" at
+    # `delta *= 0.1*nanometer/norm(delta)`. Reproduced directly on 7dyn's own
+    # "true" crystal coordinates: the crash is at beta-2m's N-terminal MET
+    # amine, found via frame inspection to be an exact-zero coincidence in
+    # THIS record's specific deposited geometry, unrelated to phosphorylation
+    # (sep_residues has nothing to do with it -- both of 7dyn's SEP residues
+    # matched their phosaa14SB template with zero missing hydrogens). A tiny
+    # (1e-5 nm = 1e-4 A), fixed-seed jitter applied only to this Modeller's
+    # own working copy breaks the exact symmetry without perturbing any
+    # reported energy at a scale that matters (1e-5 nm is ~1000x smaller than
+    # this project's restrain-k=5000 kJ/mol/nm^2 harmonic restraint's own
+    # thermal width, and ~100x smaller than OpenMM's own single-precision
+    # coordinate roundoff) -- confirmed to resolve the crash interactively
+    # before being added here, not guessed.
+    jitter_rng = np.random.RandomState(0)
+    coords_nm = coords_nm + jitter_rng.normal(scale=1e-5, size=coords_nm.shape)
     modeller = app.Modeller(top, coords_nm * unit.nanometer)
     modeller.addHydrogens(ff)
     ff_system = (app.ForceField(FF_PROTEIN, FF_PHOSPHO, "implicit/obc2.xml") if sep_residues

@@ -102,6 +102,7 @@ python3 -I scripts/analysis/openmm_interface_score.py \
     --arm "$POOL" --id 7ciq \
     --sample true --n-resample 24 --seed 0 \
     --out "$POOL/ifscore_7ciq_true_native.json"
+rc=$?; [ "$rc" -eq 0 ] || { echo "!! native leg failed (rc=$rc) -- stopping, not reporting a partial 'done'"; exit 1; }
 
 echo
 echo "######## 7ciq true, --phosphorylate 379 (graft P4's phosphate onto SER4)"
@@ -109,6 +110,7 @@ python3 -I scripts/analysis/openmm_interface_score.py \
     --arm "$POOL" --id 7ciq \
     --sample true --phosphorylate 379 --n-resample 24 --seed 0 \
     --out "$POOL/ifscore_7ciq_true_phospho379.json"
+rc=$?; [ "$rc" -eq 0 ] || { echo "!! phospho379 leg failed (rc=$rc) -- stopping, not reporting a partial 'done'"; exit 1; }
 
 echo
 echo "######## 7ciq true, --phosphorylate 381 (graft P6's phosphate onto SER6)"
@@ -116,6 +118,7 @@ python3 -I scripts/analysis/openmm_interface_score.py \
     --arm "$POOL" --id 7ciq \
     --sample true --phosphorylate 381 --n-resample 24 --seed 0 \
     --out "$POOL/ifscore_7ciq_true_phospho381.json"
+rc=$?; [ "$rc" -eq 0 ] || { echo "!! phospho381 leg failed (rc=$rc) -- stopping, not reporting a partial 'done'"; exit 1; }
 
 echo
 echo "######## done $(date)"

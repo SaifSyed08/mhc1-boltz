@@ -73,6 +73,7 @@ python3 -I scripts/analysis/openmm_interface_score.py \
     --arm "$POOL" --id 7dyn \
     --sample true --n-resample 24 --seed 0 \
     --out "$POOL/ifscore_7dyn_true_native.json"
+rc=$?; [ "$rc" -eq 0 ] || { echo "!! native leg failed (rc=$rc) -- stopping, not reporting a partial 'done'"; exit 1; }
 
 echo
 echo "######## 7dyn true, --dephospho 379 (remove P4 only, P6 stays SEP)"
@@ -80,6 +81,7 @@ python3 -I scripts/analysis/openmm_interface_score.py \
     --arm "$POOL" --id 7dyn \
     --sample true --dephospho 379 --n-resample 24 --seed 0 \
     --out "$POOL/ifscore_7dyn_true_dephospho379.json"
+rc=$?; [ "$rc" -eq 0 ] || { echo "!! dephospho379 leg failed (rc=$rc) -- stopping, not reporting a partial 'done'"; exit 1; }
 
 echo
 echo "######## 7dyn true, --dephospho 381 (remove P6 only, P4 stays SEP)"
@@ -87,6 +89,7 @@ python3 -I scripts/analysis/openmm_interface_score.py \
     --arm "$POOL" --id 7dyn \
     --sample true --dephospho 381 --n-resample 24 --seed 0 \
     --out "$POOL/ifscore_7dyn_true_dephospho381.json"
+rc=$?; [ "$rc" -eq 0 ] || { echo "!! dephospho381 leg failed (rc=$rc) -- stopping, not reporting a partial 'done'"; exit 1; }
 
 echo
 echo "######## done $(date)"
