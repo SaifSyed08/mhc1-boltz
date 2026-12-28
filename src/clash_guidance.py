@@ -69,10 +69,21 @@ def soft_clearance(query_coords, other_coords, tau: float):
     `-tau * logsumexp(-d / tau)` is a smooth lower bound on `min(d)` that converges
     to it as tau -> 0, standard soft-min. Differentiable everywhere, including at
     distance ties, unlike `min` itself.
+
+    The `+ 1e-12` below (negligible at Angstrom scale: shifts every distance by
+    <1e-6 A) keeps the gradient finite if a query and an other atom ever land at
+    EXACTLY the same coordinates (padding placeholders at the origin, or an
+    unresolved-density atom) -- `(diff**2).sum(-1) ** 0.5` alone has a 0/0
+    gradient at that single point (independent audit, 2026-12-27: confirmed via
+    `torch.zeros(3, requires_grad=True).pow(2).sum().pow(0.5)`.backward() ->
+    nan, reproduced through this function's real call path). Not the same
+    thing the "differentiable... at distance ties" sentence above already
+    covers (two DIFFERENT distances happening to be equal) -- this is the
+    one DISTANCE itself being exactly zero.
     """
     lib = __import__("torch") if _is_torch(query_coords) else np
     diff = query_coords[..., :, None, :] - other_coords[..., None, :, :]
-    d = (diff ** 2).sum(-1) ** 0.5  # (..., Q, O)
+    d = ((diff ** 2).sum(-1) + 1e-12) ** 0.5  # (..., Q, O)
     batch_shape = d.shape[:-2]
     flat = d.reshape(batch_shape + (-1,))
     return -tau * _logsumexp(-flat / tau, axis=-1, lib=lib)
@@ -202,14 +213,25 @@ def clash_atoms_from_feats(feats, site_ordinal: int, batch_index: int = 0,
     target_resi = phos_residues[site_ordinal]
     phospho_mask = on_chain & (resi == target_resi)
     phospho_idx = np.where(phospho_mask)[0]
-    missing = [a for a in ("P", "O1P", "O2P", "O3P")
-               if a not in set(names[phospho_idx])]
+    present = set(names[phospho_idx])
+    required_variants = (("P",), ("O1P", "OP1"), ("O2P", "OP2"), ("O3P", "OP3"))
+    missing = [variants[0] for variants in required_variants
+               if not any(v in present for v in variants)]
     if missing:
         raise ValueError(
             f"{context}: residue {target_resi} on chain {chain} is missing atoms {missing} "
-            f"(found {sorted(set(names[phospho_idx]))})"
+            f"(found {sorted(present)})"
         )
-    other_idx = np.where(real & ~phospho_mask)[0]
+    # "Other" must exclude the WHOLE phosphorylated residue (backbone + OG), not just
+    # its 4 phosphate-named atoms -- phospho_mask alone leaves the covalent P-OG bond
+    # (~1.6 A) in the "other" pool, which dominates soft_clearance's soft-min over any
+    # real steric clash (independent audit, 2026-12-27: measured 1.610 A P-OG vs 2.190 A
+    # true nearest-clash on data/7cir.cif chain C residue 4 -- ~75% of the soft-min
+    # weight at tau=0.5 was coming from this module's own covalent bond, not a real
+    # clash, before this fix). Matches combined_cluster_clash.py's own "other" definition
+    # (excludes the whole residue by number, not by atom name).
+    own_residue_mask = real & (asym == chain) & (resi == target_resi)
+    other_idx = np.where(real & ~own_residue_mask)[0]
     if len(other_idx) < 10:
         raise ValueError(f"{context}: only {len(other_idx)} other real atoms, suspiciously few")
     return phospho_idx, other_idx, dict(chain=int(chain), residue=int(target_resi),

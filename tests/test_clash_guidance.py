@@ -117,10 +117,13 @@ def test_numpy_input_refused_for_gradient():
 # ---------------------------------------------------------------------------
 # clash_atoms_from_feats properties, on a synthetic doubly-phosphorylated peptide
 # ---------------------------------------------------------------------------
-def build_feats(seed=0, double_phospho=True, second_chain_phospho=False):
+def build_feats(seed=0, double_phospho=True, second_chain_phospho=False,
+                 phospho_oxygen_names=("O1P", "O2P", "O3P")):
     """Peptide chain (asym=0): 6 residues, SEP at residue 2 and (if double_phospho)
     residue 4. MHC chain (asym=1): 8 plain residues. 3 padded slots. Atom order
-    shuffled, independent of which atoms are 'real'."""
+    shuffled, independent of which atoms are 'real'. phospho_oxygen_names lets a
+    caller build the OP1/OP2/OP3 naming variant instead of the default O1P/O2P/O3P
+    (both are real PDB/CCD conventions for the same three atoms)."""
     rng = np.random.default_rng(seed)
     atoms = []  # (asym, resi, name, xyz)
 
@@ -133,7 +136,7 @@ def build_feats(seed=0, double_phospho=True, second_chain_phospho=False):
         for k, nm in enumerate(extra):
             atoms.append((ch, r, nm, (base_x + 1.46, 1.5 + k, 1.0)))
 
-    sep_atoms = ("OG", "P", "O1P", "O2P", "O3P")
+    sep_atoms = ("OG", "P") + tuple(phospho_oxygen_names)
     for r in range(1, 7):
         extra = sep_atoms if r == 2 else ()
         if double_phospho and r == 4:
@@ -225,6 +228,42 @@ def test_asym_hint_disambiguates():
     return meta["chain"] == 0
 
 
+def test_other_excludes_whole_phospho_residue_not_just_its_phosphate_atoms():
+    """Independent audit, 2026-12-27: 'other' used to be real & ~phospho_mask, which
+    only subtracted the 4 phosphate-named atoms, leaving the SAME residue's own
+    backbone/OG (including the covalent P-OG bond partner) inside 'other' --
+    measured on data/7cir.cif to make the soft-min dominated by that ~1.6 A
+    covalent bond rather than a real clash. 'other' must exclude the whole
+    residue, matching combined_cluster_clash.py's own definition."""
+    feats, _ = build_feats(seed=20, double_phospho=False)
+    idx, other, meta = cg.clash_atoms_from_feats(feats, site_ordinal=0)
+    tok = feats["atom_to_token"][0].numpy().argmax(axis=-1)
+    asym = feats["asym_id"][0].numpy()[tok]
+    resi = feats["residue_index"][0].numpy()[tok]
+    same_residue_in_other = bool(
+        ((asym[other] == meta["chain"]) & (resi[other] == meta["residue"])).any())
+    return len(idx) == 4 and not same_residue_in_other
+
+
+def test_tolerates_op1_op2_op3_naming():
+    feats, _ = build_feats(seed=21, double_phospho=False,
+                            phospho_oxygen_names=("OP1", "OP2", "OP3"))
+    idx, other, meta = cg.clash_atoms_from_feats(feats, site_ordinal=0)
+    return len(idx) == 4
+
+
+def test_gradient_finite_at_exact_coincidence():
+    """Independent audit, 2026-12-27: a query atom and an 'other' atom at the
+    EXACT same coordinates (padding placeholders at the origin, or unresolved-
+    density atoms sharing a position) used to give clash_guidance_term a 0/0
+    gradient -- confirmed via torch.zeros(3, requires_grad=True).pow(2).sum()
+    .pow(0.5).backward() -> nan, reproduced through this real call path."""
+    q = torch.zeros((1, 3), dtype=torch.float64)
+    o = torch.zeros((1, 3), dtype=torch.float64)
+    grad, val = cg.clash_guidance_term(q, o, tau=0.5)
+    return bool(torch.isfinite(grad).all()) and bool(torch.isfinite(val).all())
+
+
 class _EnvGuard:
     """Context manager: clear the clash-guidance env vars before/after."""
     KEYS = ("BOLTZ_CLASH_GUIDANCE_W", "BOLTZ_CLASH_GUIDANCE_SITE",
@@ -259,6 +298,11 @@ def _mutant_soft_clearance(kind):
             return -cg._logsumexp(-flat / tau, axis=0, lib=lib)
         if kind == "mean_not_min":
             return -flat.mean() if lib is np else -flat.mean()
+        if kind == "no_epsilon":
+            # Correct formula, but operating on this mutant's own `d` (defined
+            # above, deliberately without the +1e-12 epsilon the real fix adds)
+            # -- reproduces the pre-fix 0/0 gradient at exact coincidence.
+            return -tau * cg._logsumexp(-flat / tau, axis=0, lib=lib)
         raise ValueError(kind)
     return fn
 
@@ -286,8 +330,20 @@ def _mutant_clash_atoms(kind):
             phos_residues = phos_residues[::-1]
         target = phos_residues[site_ordinal]
         phospho_mask = on_chain & (resi == target)
-        other_idx = np.where(real & ~phospho_mask)[0]
-        return np.where(phospho_mask)[0], other_idx, dict(chain=int(chain), residue=int(target))
+        phospho_idx = np.where(phospho_mask)[0]
+        if kind == "strict_o1p_naming":
+            # Pre-fix check: only O1P/O2P/O3P accepted, not the OP1/OP2/OP3 variant.
+            missing = [a for a in ("P", "O1P", "O2P", "O3P") if a not in set(names[phospho_idx])]
+            if missing:
+                raise ValueError(f"missing {missing}")
+        if kind == "own_residue_leak":
+            # Pre-fix bug: excludes only the 4 phosphate atoms from "other", not
+            # the whole residue (backbone/OG stay in "other").
+            other_idx = np.where(real & ~phospho_mask)[0]
+        else:
+            own_residue_mask = real & (asym == chain) & (resi == target)
+            other_idx = np.where(real & ~own_residue_mask)[0]
+        return phospho_idx, other_idx, dict(chain=int(chain), residue=int(target))
     return fn
 
 
@@ -306,6 +362,10 @@ def main():
         "refuses zero phosphate atoms": test_refuses_no_phosphate_at_all,
         "refuses ambiguous chain without hint": test_refuses_ambiguous_chain_without_hint,
         "asym hint disambiguates": test_asym_hint_disambiguates,
+        "other excludes whole phospho residue, not just its phosphate atoms":
+            test_other_excludes_whole_phospho_residue_not_just_its_phosphate_atoms,
+        "tolerates OP1/OP2/OP3 naming": test_tolerates_op1_op2_op3_naming,
+        "gradient finite at exact coincidence": test_gradient_finite_at_exact_coincidence,
     }
     failed = 0
     for name, fn in tests.items():
@@ -338,7 +398,8 @@ def main():
     print("\nmutants (each must break at least one property):")
     muts_sc = [("soft_clearance: sign flipped (ascent becomes descent)", "sign_flip"),
                ("soft_clearance: tau not used to scale the LSE", "no_tau_scale"),
-               ("soft_clearance: mean distance, not min", "mean_not_min")]
+               ("soft_clearance: mean distance, not min", "mean_not_min"),
+               ("soft_clearance: no epsilon (0/0 grad at exact coincidence)", "no_epsilon")]
     for label, kind in muts_sc:
         orig = cg.soft_clearance
         cg.soft_clearance = _mutant_soft_clearance(kind)
@@ -346,7 +407,8 @@ def main():
             caught = []
             for name, fn in (("converge", test_soft_clearance_converges_to_true_min),
                               ("gradient_away", test_gradient_points_away_from_nearest_atom),
-                              ("gradient_dominated", test_gradient_dominated_by_the_actually_closest_pair)):
+                              ("gradient_dominated", test_gradient_dominated_by_the_actually_closest_pair),
+                              ("finite_at_coincidence", test_gradient_finite_at_exact_coincidence)):
                 try:
                     if not fn():
                         caught.append(name)
@@ -358,7 +420,9 @@ def main():
         failed += not caught
 
     muts_ca = [("clash_atoms: padding not excluded", "ignore_padding"),
-               ("clash_atoms: phospho residues read in descending order", "descending_order")]
+               ("clash_atoms: phospho residues read in descending order", "descending_order"),
+               ("clash_atoms: 'other' leaks the rest of the phospho residue", "own_residue_leak"),
+               ("clash_atoms: strict O1P/O2P/O3P naming only", "strict_o1p_naming")]
     for label, kind in muts_ca:
         orig = cg.clash_atoms_from_feats
         cg.clash_atoms_from_feats = _mutant_clash_atoms(kind)
@@ -374,6 +438,16 @@ def main():
                     caught.append("disjoint_padding")
             except Exception:
                 caught.append("crash:disjoint_padding")
+            try:
+                if not test_other_excludes_whole_phospho_residue_not_just_its_phosphate_atoms():
+                    caught.append("own_residue_excluded")
+            except Exception:
+                caught.append("crash:own_residue_excluded")
+            try:
+                if not test_tolerates_op1_op2_op3_naming():
+                    caught.append("op_naming")
+            except Exception:
+                caught.append("crash:op_naming")
         finally:
             cg.clash_atoms_from_feats = orig
         print(f"  mutant: {label:<58} {'caught by ' + ', '.join(caught) if caught else 'NOT CAUGHT  <-- hole'}")

@@ -125,6 +125,22 @@ def test_numpy_input_refused_for_gradient():
         return True
 
 
+def test_gradient_finite_at_exact_query_anchor_coincidence():
+    """Preventive, not a response to a found bug here: independent audit,
+    2026-12-27, found clash_guidance.soft_clearance had a 0/0 gradient at
+    exact coincidence (its manual `(diff**2).sum(-1) ** 0.5`), while this
+    function's `.norm(dim=-1)` does not -- confirmed torch's norm gives a
+    clean zero gradient at the origin where the manual formula gives nan.
+    That was accidental, not a deliberate design choice in either module's
+    docstring, so this test exists to make it a deliberate, checked one here:
+    a future "more efficient" rewrite of this function toward a manual
+    distance formula should not silently reintroduce the same failure."""
+    q = torch.zeros((1, 3), dtype=torch.float64)
+    a = torch.zeros((1, 3), dtype=torch.float64)  # same coordinates as q
+    grad, viol = sr.pair_distance_restraint_term(q, a, target=5.0)
+    return bool(torch.isfinite(grad).all()) and bool(torch.isfinite(viol).all())
+
+
 # ---------------------------------------------------------------------------
 # config_from_env properties
 # ---------------------------------------------------------------------------
@@ -433,6 +449,8 @@ def main():
         "works under ambient torch.inference_mode()": test_works_under_ambient_inference_mode,
         "batched call matches per-row separate calls": test_batched_matches_per_row_separate_calls,
         "numpy input refused for gradient": test_numpy_input_refused_for_gradient,
+        "gradient finite at exact query/anchor coincidence":
+            test_gradient_finite_at_exact_query_anchor_coincidence,
         "config off by default": test_config_off_by_default,
         "config parses TARGET/HALFWIDTH": test_config_parses_when_set,
         "two prefixes do not cross-talk": test_two_prefixes_do_not_cross_talk,
