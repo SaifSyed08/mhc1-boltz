@@ -711,3 +711,29 @@ necessarily buying more chemical validity trouble; (b) restrain a quantity close
 classification axis (e.g. a per-position peptide-backbone RMSD term, not just two scalar
 distances); (c) accept that two-point distance restraints are the wrong tool for this endpoint
 and look elsewhere. Not decided here -- this entry reports the result, not the next direction.
+
+## Added 2026-12-28, the OpenMM rerun on fixed coordinates (job 3719522) -- one claim reconfirmed, one new clean result
+
+CPU-only, ran alongside the GPU pilot above, no allocation competition. Gated on the position/
+topology fix actually being in the live files and on `openmm_interface_score.py --selfcheck`
+passing before trusting any comparison.
+
+**Found a fourth invalidated artifact while verifying "that was never run":** it had, in fact,
+been run -- `openmm_interface_score.py` jobs 3712082/3712085, both 2026-12-24, both COMPLETED --
+but file timestamps prove both predate the real fix by three days (`.orig_before_posbug_fix`
+stamped 18:22 that day; the fix landed in the live files at Dec 27 15:35; these jobs ran
+19:38-20:31 that same evening). Never written up or sent, so nothing to retract, but no valid
+number to reuse either.
+
+**Step A (energy-vs-RMSD correlation): reconfirmed null**, same conclusion as the retracted
+report, but the actual numbers moved substantially (7dyn's rho sign flipped outright) -- the bug
+mattered; this particular question's verdict happened to survive it.
+
+**Step B (the real side-chain-resampling comparison Ernest asked for, 2026-12-24): a first valid
+result.** 7CIR's own backbone, 36 paired resamples (same rotations both legs), native SEP vs the
+same backbone dephosphorylated: **-570.28 kcal/mol mean paired difference, t=-5.60, p=2.6e-06,
+Wilcoxon p=9.4e-06, 31/36 draws agree in direction.** Decomposed: **LJ unaffected (diff=0.33,
+p=0.79), Coulomb carries essentially the whole effect (diff=-570.61, p=2.6e-06).** Entirely
+electrostatic, directly answering what Ernest's own email suggested investigating. Full account,
+caveats (one backbone, side-chain-only resampling, interface energy not binding free energy, no
+per-residue decomposition yet): `RESULT_openmm_rerun_fixed_coordinates.md`.

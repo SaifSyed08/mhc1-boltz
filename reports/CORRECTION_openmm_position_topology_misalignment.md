@@ -71,3 +71,26 @@ Fixed on LS6 in `scripts/analysis/openmm_energy_scan.py` and
 tree as of 2026-12-27** (independent audit re-verified both call sites append
 coordinates at each `top.addAtom()` call, no leftover extra_coords/vstack
 pattern) -- still uncommitted, not yet pushed.
+
+**Update 2026-12-28: committed, pushed, and the two invalidated analyses are
+rerun.** The fix landed in `8a68083` (2026-12-27). A fourth invalidated
+artifact was found while checking this report against reality:
+`openmm_interface_score.py` (built the same day the bug was fixed) ran twice
+on 2026-12-24 -- jobs 3712082 and 3712085 -- and file timestamps prove both
+runs happened on the UNFIXED code (`.orig_before_posbug_fix` is stamped Dec
+24 18:22; the fix wasn't in the live files until Dec 27 15:35; the
+interface-score jobs ran 19:38-20:31 the same evening as the backup, three
+days before the fix). Neither run was ever written up or sent, so nothing to
+retract there, but no valid prior number either.
+
+Both the energy-vs-RMSD correlation and a real interface-score comparison
+have now been rerun on the fixed code: `RESULT_openmm_rerun_fixed_coordinates.md`.
+Headline: the energy-vs-RMSD null correlation is reconfirmed (though the
+underlying numbers moved substantially, including a sign flip on 7dyn -- read
+that as the bug mattering, not as vindication of the old numbers), and a new,
+clean, paired, statistically significant result exists for the first time:
+on 7CIR's own backbone, removing the phosphate costs ~570 kcal/mol of
+interface favourability, entirely through the Coulomb term (LJ is
+unaffected, p=0.79). This CORRECTION's downstream-symptom section (true
+crystal structure still drifting under minimization) is untouched by this
+update and remains open.
