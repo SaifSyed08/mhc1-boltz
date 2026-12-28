@@ -611,3 +611,37 @@ weight; the pilot's own proper power is what resolves criterion 3, which is the 
 prerequisite, not a nice-to-have. w=0.25 carries forward unchanged, explicitly still untuned.
 Next: build the pilot's own driver, resolving the open harness question (raw `boltz predict`
 CLI vs. whatever `pool_classify.py` expects) before scaling sample count.
+
+**Added 2026-12-28, continued -- `pool_classify.py` does not exist; built the real
+classifier, and it surfaces a harder question than the harness one.** Checked directly:
+grepped and `find`-ed both the Mac clone and all of LS6 for anything named `pool_classify.py`
+-- nothing, anywhere. The plan's own reference to "pool_classify.py's method" named a METHOD,
+not a script that was ever actually built under that name. The repo's real groove-frame
+classification code (`score_phosbench.py`'s `Rec`, used by `score_state_contrast.py` and
+`cross_error_matrix.py`) loads a per-record NPZ dump the custom eval harness produces
+(`STRUCTURE_DUMP_IDS=all`), not the raw per-sample PDBs `boltz predict --output_format pdb`
+writes -- which is what this pilot's own driver uses. Rather than route the pilot through that
+harness, built `scripts/score_restraint_pilot.py`: a thin adapter over `structio.py`'s already
+self-tested `pep_rmsd_framed` (GROOVE_180 frame, `mhc_chain="A"`/`pep_chain="C"` matching this
+project's own scaffold convention exactly) -- no new superposition math, just locate PDBs,
+read CAs, classify by which crystal truth (7CIQ vs 7CIR) each sample's peptide is closer to.
+Self-tested against synthetic data with a deliberate reversed-argmin mutant that the test
+correctly catches. Confirmed working on LS6 against real data (job 3719439's own 12 samples,
+no new GPU time spent).
+
+**That real run surfaced something more important than the harness question.** The restraint
+clearly moves the two TARGETED distances (confirmed three times now). It does NOT visibly move
+the overall conformational classification: arm C -- native SEP chemistry, restrained toward its
+own native target, "the actual fix if it works" -- comes back **0/3 7CIR-like**, no different
+from arms A and B (1/3 each) or arm D (0/3). At n=3/arm this is not a definitive null (if the
+true rate for arm C were even 30%, 0/3 happens about a third of the time by chance alone), but
+it is not nothing either: the one arm the plan most wants to move shows no visible movement on
+the metric the plan actually cares about, only on the two scalar distances standing in for it.
+This is the same lesson `score_restraint_v2.py` already named once, in a different restraint
+experiment: "satisfying a restrained distance is not getting the position right." Two
+intrapeptide distances constraining ten peptide Cα positions is a loose constraint; there may be
+many conformations that satisfy P4-P5 and P4-P7 without resembling 7CIR's actual backbone
+elsewhere. Recorded here plainly, not explained away and not treated as a verdict -- n=3 cannot
+adjudicate "the restraint doesn't reach the real endpoint" any better than it could adjudicate
+criterion 3. Both open questions point the same direction: only the properly-powered n=20/arm
+pilot, scored with this same classifier, settles any of this.
