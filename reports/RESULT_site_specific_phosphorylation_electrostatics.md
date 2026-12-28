@@ -77,20 +77,49 @@ repulsive LJ, not more favourable) -- flagged as a genuine, unexplained observat
 theorized about further here, consistent with this project's standing caution against building
 an account on a single new number.
 
-## Still open
+## Still open: 7DYN blocked by a real, now-understood gap, not fixed here
 
 The 7DYN leg (both sites natively phosphorylated: does each site's contribution hold, grow, or
-shrink with the other already phosphorylated?) is running separately
-(`scripts/ls6_openmm_7dyn_sites.slurm`) -- its first attempt (job 3720264) crashed on every leg,
-including the plain native baseline, with a `ZeroDivisionError` inside OpenMM's own
-`Modeller.addHydrogens`. Root-caused by direct frame inspection, not guessed: an exact
-`Vec3(0,0,0)` placement-delta coincidence at beta-2m's own N-terminal amine, specific to 7dyn's
-real deposited coordinates and **unrelated to phosphorylation or to having two SEP residues** --
-both of 7dyn's SEP residues matched their phosphoserine template with zero missing hydrogens.
-Fixed with a tiny (1e-5 nm), fixed-seed coordinate jitter in `run_one_backbone`, confirmed to
-resolve the crash interactively before being committed; negligible next to this project's own
-restraint stiffness or OpenMM's coordinate roundoff, and irrelevant to the 7CIR/7CIQ numbers
-above (neither hit this coincidence). Resubmitted as job 3720504; results to follow in an update
-to this report. Separately, both new SLURM drivers were fixed to stop and fail loudly on a leg's
-non-zero exit rather than print a clean "done" regardless (the first 7dyn attempt did exactly
-that -- exited 0 despite three crashed legs).
+shrink with the other already phosphorylated?) is **not answered by this report**. Two attempts,
+two different failures, both root-caused by direct evidence rather than guessed:
+
+**Attempt 1 (job 3720264)** crashed on every leg, including the plain native baseline, with a
+`ZeroDivisionError` inside OpenMM's own `Modeller.addHydrogens`. Frame inspection traced it to an
+exact `Vec3(0,0,0)` placement-delta at beta-2m's own N-terminal residue -- at the time this looked
+like a one-off geometric coincidence, unrelated to phosphorylation (confirmed both of 7dyn's SEP
+residues matched their phosphoserine template with zero missing hydrogens). A tiny (1e-5 nm),
+fixed-seed coordinate jitter was added to `run_one_backbone` to break the exact-zero symmetry,
+and did stop that specific crash.
+
+**Attempt 2 (job 3720504, with the jitter in place)** no longer crashed, but every single
+resample on every leg failed with "Particle coordinate is NaN" during minimization (n_ok=0/24,
+all three legs) -- a 100% failure rate, not the occasional non-convergence a real jitter fix
+would leave behind. That pointed past the jitter to something load-bearing, and a direct
+distance check on the hydrogenated structure found it: **every heavy atom of that same
+N-terminal residue (N, CA, C, O, CB, CG, SD, CE) sits at the identical coordinate** --
+`[12.226334, 9.508162, -18.814672]`, confirmed via `data/processed/structures/7dyn.npz`:
+this residue is correctly flagged `is_present=False` / `resolved=False` -- **genuinely
+unresolved in the crystal** (ordinary, common for a flexible terminus), not a data-corruption
+bug. 7CIR and 7CIQ both have zero unresolved residues in their own structures, which is why
+neither hit this. The real defect is that `build_positions_and_topology`/`run_one_backbone`
+never checks `is_present`/`resolved` before building a `--sample true` topology, so an
+unresolved residue's placeholder coordinate gets treated as a real, 8-atom, zero-volume
+clash -- hence the universal NaN.
+
+**What this does and does not threaten.** Checked directly, not assumed: Boltz's own predicted
+samples (`ra.pred`, what Step A's energy-vs-RMSD correlation in
+`RESULT_openmm_rerun_fixed_coordinates.md` actually uses for 7dyn) give this same residue an
+entirely ordinary, non-degenerate, well-formed set of coordinates -- Boltz predicts from
+sequence and has no notion of which residue a given crystal happened to resolve. **Today's
+reconfirmed Step A result and everything reported above for 7CIR/7CIQ are unaffected.** This
+gap is specific to requesting `--sample true` on a record that has any unresolved residue, and
+of the three records in play, only 7dyn has one.
+
+**Not fixed here, deliberately.** The correct fix is to filter unresolved residues out of the
+topology entirely for `--sample true` (not jitter around them, which this session's first
+attempt wrongly did before the real cause was found) -- a real change to shared, already-audited
+topology-building code that deserves its own careful pass, not a rushed patch appended to this
+investigation. The jitter fix stays (harmless, and a reasonable defensive measure against a
+genuine future exact-zero coincidence) but is not sufficient on its own, and is not why this is
+blocked. **The 7DYN site-additivity question remains open and undecided**, not answered by
+either attempt.

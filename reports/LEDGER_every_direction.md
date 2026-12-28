@@ -754,13 +754,24 @@ site-specific ranking, and a direct complement to `RESULT_p6_clash_mechanism.md`
 account. P6 also shows a small but significant LJ shift (p=1.24e-06) that P4 doesn't, flagged as
 unexplained, not theorized about.
 
-**Found and fixed a real bug along the way**: 7DYN's first attempt (job 3720264) crashed on
-every leg (including the plain native baseline) with a ZeroDivisionError inside OpenMM's own
-Modeller.addHydrogens -- root-caused by frame inspection to an exact zero-vector coincidence at
-beta-2m's N-terminal amine in 7dyn's own deposited coordinates, unrelated to phosphorylation or
-to having two SEP residues (both matched their template with zero missing hydrogens). Fixed with
-a tiny fixed-seed coordinate jitter, confirmed interactively before committing. Also fixed: both
-new SLURM drivers exited 0 and printed "done" despite every leg failing -- no exit-code check
-between legs. Both now fail loudly. Resubmitted as job 3720504; 7DYN's own site-additivity
-question (does each site's contribution hold/grow/shrink with the other present?) still open.
-Full account: `RESULT_site_specific_phosphorylation_electrostatics.md`.
+**Found a real, two-layer bug chasing 7DYN, and did NOT force a result past it.** Attempt 1
+(job 3720264) crashed every leg with a ZeroDivisionError inside OpenMM's own
+Modeller.addHydrogens; frame inspection traced it to beta-2m's N-terminal residue. A fixed-seed
+jitter stopped that crash (attempt 2, job 3720504), but every resample then failed with
+"Particle coordinate is NaN" (n_ok=0/24, all three legs, 100% failure -- not noise). Direct
+distance checking found the real cause: that residue is genuinely unresolved in 7dyn's own
+crystal (`is_present=False`/`resolved=False` in the processed structure, confirmed, not assumed
+-- 7cir and 7ciq both have zero unresolved residues, which is why neither hit this), and
+`build_positions_and_topology`/`run_one_backbone` never filters unresolved residues before
+building a `--sample true` topology, so its placeholder coordinate (all 8 heavy atoms collapsed
+to one identical point) gets treated as a real, physically impossible clash. **Checked directly:
+Boltz's own predicted samples for this same residue are ordinary and well-formed, so today's
+reconfirmed Step A correlation result is unaffected** -- this gap is specific to `--sample true`
+on a record with any unresolved residue, which among 7cir/7ciq/7dyn is only 7dyn. The jitter
+fix is kept (harmless, a reasonable defensive measure) but is not the real fix and was not
+sufficient; the real fix (filtering unresolved residues out of the topology) is deliberately
+NOT attempted here -- a change to shared, already-audited code that deserves its own careful
+pass, not a rushed patch. **7DYN's site-additivity question remains open and undecided.**
+Separately fixed: both new SLURM drivers exited 0 and printed "done" despite every leg failing
+-- no exit-code check between legs; both now fail loudly. Full account:
+`RESULT_site_specific_phosphorylation_electrostatics.md`.
