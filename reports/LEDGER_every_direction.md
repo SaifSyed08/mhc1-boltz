@@ -486,3 +486,58 @@ local audit can close, same blocker as the still-open clash-guidance x_T check).
 2x2 pilot, PLAN_state_defining_distance_restraint.md's arms A/B/C/D). `clash_guidance.py`'s own
 pilot (PLAN_clash_guidance_pilot.md) is now also audit-clean and still has no SLURM driver --
 unblocked but not the current priority.
+
+**Added 2026-12-27, continued -- the sampler patch, a real smoke test, and the bug only a
+real smoke test could have caught.** Built `patches/state_restraint_patch.py`, mirroring
+`clash_guidance_patch.py`'s structure exactly (`12d55e0`). Verified locally against a synthetic
+stand-in `diffusion.py` built from the sibling patch's own anchor text: all 4 anchors matched,
+output parsed as valid Python, and a runtime test using the real `state_restraint.py` showed
+the nudge moving a distance from 9.513 A toward a 3.321 A target, composing cleanly with both
+restraints on, and refusing loudly on both missing preconditions. This was as far as local
+verification could go -- the real `diffusion.py` is gitignored, LS6-only, the exact gap the
+previous entry named.
+
+Applied the patch to LS6's real checkout (confirmed clean `carry` base first): all 4 anchors
+matched on the first try. Declared it the 10th boltz-src patch state. Built a deliberately small
+smoke test (`scripts/ls6_staterestraint_smoke.slurm`, n=3/arm, 4 arms matching the plan's 2x2
+design) specifically to answer two questions the synthetic stand-in could not: does the patch
+fire correctly against the real sampler, and is `BOLTZ_RESTRAINT_PEP_ASYM=2` actually right for
+this scaffold. Submitted as job 3718881.
+
+It failed, and it failed usefully. Every arm's own `[staterestraint]` report printed "nudged 0
+steps," and the post-run diagnostic -- which parses the achieved P4-P5/P4-P7 distances straight
+out of the output PDBs -- showed arms A and B bit-identical, and arms C and D bit-identical.
+A and B share input chemistry and differ ONLY in restraint target; so do C and D. Bit-identical
+results on the one comparison the test existed to make meant the restraint never touched the
+coordinates, in any arm, despite its own setup banners correctly reporting the right atoms (SER/
+OG for the unphosphorylated arms, SEP/O3P for the phosphorylated ones) and the right target and
+weight.
+
+Root cause, confirmed by reading the real patched file on LS6 directly rather than guessing:
+the per-step nudge had been spliced one block too deep. `_vb = _bpm.violations(...)` -- the
+anchor both this patch and `clash_guidance_patch.py` use to guarantee the nudge lands before
+bond projection's cleanup -- sits INSIDE bond projection's own gate, `if _bp is not None and
+float(t_hat) <= _bp["cfg"]["sigma_max"]:`. `_bp` is `None` unless bond projection's own env var
+is separately set, which this smoke test (correctly, per the plan) never set. So the whole
+nested block, nudge included, never ran -- not because of anything wrong with the restraint
+math or the atom indices, but because the splice had quietly made it a dependent of a feature
+it has no reason to depend on. `clash_guidance_patch.py` has the byte-identical bug, unnoticed
+by the independent audit two sections up, which (correctly, by its own scope) reviewed the pure
+math module and never ran on real GPU to have a chance to hit this.
+
+Fixed both patches the same way: anchor on bond projection's gate LINE itself, insert the
+restraint/guidance check as an independent sibling immediately before it, so ordering is
+preserved when bond projection IS on and the dependency is gone when it is not. Reverted LS6's
+`boltz-src` to a verified-clean `carry` state (via `git apply` of its own captured
+`boltz-src-with-carry.expected.diff`, confirmed byte-identical after), reapplied the fixed
+patch, and this time confirmed the fix by READING the resulting file's actual control flow
+directly -- not just trusting the patch script's "applied" printout or a synthetic stand-in,
+since that is exactly what missed it the first time. Regenerated and recommitted the expected-
+diff, resubmitted as job 3718947. Generalized into `run-hygiene-rules.md` principle 5: an
+anchor matching once, and valid Python syntax, do not verify the splice landed in the right
+SCOPE.
+
+This is the second time in one day this project's own audit-before-GPU discipline worked exactly
+as designed (first: the independent audit catching clash_guidance's 3 defects before GPU; now:
+a deliberately cheap smoke test catching a defect no static audit or synthetic test could have
+seen). Nothing reported to date used either patch, so nothing is retracted.
