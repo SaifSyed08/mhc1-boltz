@@ -141,11 +141,39 @@ anchors, leaving P4 as a common central/TCR-facing position across many HLA-A2 p
 depositions from this era), but it does mean these three are structurally the right shape to
 reuse this project's existing P4-P5/P4-P7 restraint and scoring machinery with no redesign.
 
-**Still open, not resolved this pass:** whether an UNPHOSPHORYLATED counterpart of any of these
-three peptides (same sequence, SER not SEP at position 4) exists as a separate PDB deposition --
-that is what a held-out generalization PAIR actually needs (one phospho, one apo, same peptide,
-differential clearing the noise floor), not the phospho structure alone. Not checked yet; the
-natural next step if this lead is pursued is a sequence search (SEQMATCH or a direct PDB
-sequence-identity search) for each of RQASIELPSM, RTYSGPMNKV, and RQASLSISV, restricted to
-pre-2021-09-30 depositions. Deferred this pass rather than spawning another research round
-immediately -- a bounded, well-specified task for whenever this thread is picked back up.
+**2026-12-28, resolved -- and the resolution lands on ground this project has already walked,
+with an existing caveat that must travel with it.** Dispatched the deferred sequence search.
+Direct RCSB sequence queries, not inference from paper text:
+
+| phospho entry | peptide | apo counterpart | verdict |
+|---|---|---|---|
+| 3BGM (PRKD2) | RQASLSISV | **4NNY** (exact match; 4NNX is its phospho duplicate) | exact apo pair exists |
+| 3BH8 (LSP1) | RQASIELPSM | **4NO0** / 4NO2 (same peptide, extended 12-mer register RQASIELPSMAV, not the exact 10-mer) | close, not exact |
+| 3BH9 (POF1B) | RTYSGPMNKV | none found anywhere in the PDB (exact and shifted-window search both exhausted) | no apo counterpart exists |
+
+4NNY/4NNX and 4NO0/4NO2 are not new discoveries -- **they are this project's own existing
+benchmark pairs** (`score_phosbench.py`'s `PAIRS`), from a 2013-2014 re-crystallization of the
+same PRKD2 and LSP1 phosphopeptide lineages by the same research group (Mohammed et al., DOI
+10.18632/oncotarget.16952) that produced 3BGM/3BH8 in 2007-2009. The sequence search closed the
+loop between a literature lead found this session and infrastructure this project has carried
+since 2026-12-14, not a new pair to add.
+
+**The caveat that must travel with this, every time:** `RESULT_why_4nnx_works_unexplained.md`
+already put this project's own thorough, multi-angle investigation of 4NNY/4NNX on record --
+phosphosite burial, sterics, H-bonds, electrostatics, and displacement-field shape all measured,
+none separating 4NNX's apparent success from pairs that fail -- and concluded **"I cannot
+explain why 4NNY/4NNX works, and the most parsimonious reading is that it does not mean
+anything... no theory should be built on this pair."** So confirming that 3BGM's peptide has a
+genuine apo counterpart does not hand this project new positive evidence; it hands back the same
+single, unexplained, possibly-coincidental data point under its older PDB codes. 4NO0/4NO2
+carries its own standing caveat too (`RESULT_4no_sensitivity_analysis.md`): a real receptor
+chain (LILRB1, a crystallisation chaperone per the primary paper, not a biological confound, but
+still an input-composition mismatch) means it is reported on its own line, never pooled with
+matched pairs. POF1B/3BH9 remains the one case with no apo counterpart at all -- not a held-out
+pair candidate, full stop, unless a future deposition creates one.
+
+**Bottom line for this lead:** it does not open a new, clean held-out generalization pair. The
+two peptides that do have apo counterparts are the project's own already-exhausted 4NNY/4NNX and
+already-caveated 4NO0/4NO2; the one peptide without prior history (POF1B) has no counterpart to
+pair it with. This closes the thread rather than advancing it -- recorded so a future pass does
+not rediscover 4NNY and mistake it for new evidence.
