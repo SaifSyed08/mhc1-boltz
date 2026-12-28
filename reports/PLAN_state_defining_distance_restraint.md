@@ -122,9 +122,24 @@ that C-N projection alone takes a phosphorylated input's intact rate to ~96%. Ad
 `BOLTZ_BOND_PROJECT=cn BOLTZ_BOND_SIGMA_MAX=30` to the smoke test (matching every other script
 that enables it) and resubmitted as job 3719439, pending at time of writing.
 
-Not yet done, in order: (1) confirm job 3719439 shows both the restraint's directional effect
-AND a healthy intact rate together (not yet observed in the same run); (2) a weight sweep
-(w=0.25 was never tuned) once (1) is confirmed clean, or diagnosis if it is not; (3) the full
-n=20/arm pilot itself, scored against the groove-frame RMSD classifier per this plan's success
-criteria -- still needs its harness question resolved (raw `boltz predict` CLI, as the smoke
-test uses, vs. whatever `pool_classify.py` expects).
+**2026-12-28, smoke test closed.** Job 3719439: 12/12 chemically intact (EXIT 0, after
+excluding the stale restraint-off control's own output from the same directory tree, which had
+inflated an initial check to 7/9). The restraint's directional effect is unchanged from the
+pre-fix run -- it composes cleanly with bond_projection, as the patch's step-ordering was
+designed to ensure.
+
+Checked this plan's own decisive criterion 3 (native chemistry must beat forced chemistry at
+the same target) against both target directions: holds for the SEP-native target (arm C
+residual 0.131/0.022 A beats arm B's 0.510/0.120 A) and REVERSES for the SER-native target (arm
+D residual 0.025/0.229 A beats arm A's 0.255/0.457 A). Mixed, at n=3/arm -- reported as
+unresolved, not explained away; the smoke test was never powered to settle criterion 3, only to
+check the mechanism fires and stays chemically valid, which it now does. Full account and the
+residual table: LEDGER, 2026-12-28 continued entry.
+
+**Decision: go straight to the full n=20/arm pilot, not a weight sweep.** Tuning w would tune a
+quantity criterion 3 hasn't been shown to behave correctly under at any weight; proper power is
+the actual prerequisite. w=0.25 carries forward unchanged, still explicitly untuned.
+
+Not yet done: the full n=20/arm pilot itself, scored against the groove-frame RMSD classifier
+per this plan's success criteria -- needs its harness question resolved first (raw `boltz
+predict` CLI, as the smoke test uses, vs. whatever `pool_classify.py` expects).
