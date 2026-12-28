@@ -16,16 +16,22 @@ unit-tested with mutants; this patch only plumbs it into `AtomDiffusion.sample()
     phosphorylated residue in peptide-chain order, 0-indexed);
   * at every step whose noise level is within [BOLTZ_CLASH_GUIDANCE_SIGMA_MIN,
     BOLTZ_CLASH_GUIDANCE_SIGMA_MAX], nudge the denoised prediction by
-    `w * grad(soft_clearance)`, BEFORE bond projection's own per-step cleanup
-    runs on the same block -- this is a hard requirement, not incidental
-    ordering: `reports/PLAN_clash_guidance_pilot.md` explains why bond
-    projection must see the nudged coordinates, not the other way around, given
-    this project's own prior finding that additive guidance damages backbone
-    geometry beyond what bond-length projection alone fixes.
+    `w * grad(soft_clearance)`, as its own sibling check immediately BEFORE
+    bond projection's `if _bp is not None...` gate -- not nested inside it.
+    Ordering still matters (`reports/PLAN_clash_guidance_pilot.md` explains
+    why bond projection must see the nudged coordinates, not the other way
+    around), but the gate must not: an earlier version of this patch anchored
+    one block deeper, inside bond_projection's own gate, which silently made
+    clash guidance fire only when bond_projection was ALSO separately turned
+    on via its own env var -- found and fixed 2026-12-27 as a direct result
+    of state_restraint_patch.py's identical mistake catching itself on a real
+    LS6 smoke test (job 3718881: "nudged 0 steps" in every arm, because that
+    run never enabled bond_projection) before clash guidance's own first GPU
+    run could repeat it.
 
-REQUIRES the bond-projection patch already applied (it anchors INSIDE that
-patch's own per-step block, deliberately, to make the ordering explicit rather
-than rely on patch-application order). REQUIRES BOLTZ_KEYED_NOISE=1 for the
+REQUIRES the bond-projection patch already applied (it anchors on that
+patch's own per-step gate line, deliberately, to make the ordering explicit
+rather than rely on patch-application order). REQUIRES BOLTZ_KEYED_NOISE=1 for the
 same reason contrast guidance does (comparing guided vs unguided across
 different noise draws would not isolate the guidance effect) -- raises its
 own ValueError when `_cg_cfg["on"]` and `self._keyed_on` is false, mirroring
@@ -113,28 +119,27 @@ G2_NEW = """            print(
                   f"({len(_phos_idx)} phospho atoms, {len(_other_idx)} other)", flush=True)
         if self._keyed_on and steering_args["fk_steering"]:"""
 
-# Per-step: anchored INSIDE bond_projection's own per-step block, between its
-# "before" violation check and its actual projection call, so the nudge is
-# applied to atom_coords_denoised and bond_projection then cleans up the
-# result -- not the reverse. Anchoring here (not on bond_projection's outer
-# `if` line) means the ORDER is a property of this patch's anchor, not of
-# which patch happened to be applied first.
-G3_OLD = """                    _vb = _bpm.violations(atom_coords_denoised, _bp["bonds"]).float().mean()
-                    atom_coords_denoised, _st = _bpm.project("""
-G3_NEW = """                    _vb = _bpm.violations(atom_coords_denoised, _bp["bonds"]).float().mean()
-                    if _cg is not None and (
-                        _cg["cfg"]["sigma_min"] <= float(t_hat) <= _cg["cfg"]["sigma_max"]
-                    ):
-                        _grad, _clear = _cgm.clash_guidance_term(
-                            atom_coords_denoised[:, _cg["phos_idx"], :],
-                            atom_coords_denoised[:, _cg["other_idx"], :],
-                            _cg["cfg"]["tau"],
-                        )
-                        atom_coords_denoised = atom_coords_denoised.clone()
-                        atom_coords_denoised[:, _cg["phos_idx"], :] += _cg["cfg"]["w"] * _grad
-                        _cg_stats["steps"] += 1
-                        _cg_stats["last_clearance"] = float(_clear.mean())
-                    atom_coords_denoised, _st = _bpm.project("""
+# Per-step: a SIBLING of bond_projection's own per-step gate, immediately
+# before it -- NOT nested inside it (see the docstring above: the previous
+# version anchored one block deeper, inside bond_projection's `if`, which
+# silently made this guidance depend on bond_projection being separately
+# turned on). Anchoring on the gate line itself still keeps the nudge
+# applied to atom_coords_denoised before bond_projection cleans it up, same
+# as before, but now independent of whether bond_projection's block runs.
+G3_OLD = """                if _bp is not None and float(t_hat) <= _bp["cfg"]["sigma_max"]:"""
+G3_NEW = """                if _cg is not None and (
+                    _cg["cfg"]["sigma_min"] <= float(t_hat) <= _cg["cfg"]["sigma_max"]
+                ):
+                    _grad, _clear = _cgm.clash_guidance_term(
+                        atom_coords_denoised[:, _cg["phos_idx"], :],
+                        atom_coords_denoised[:, _cg["other_idx"], :],
+                        _cg["cfg"]["tau"],
+                    )
+                    atom_coords_denoised = atom_coords_denoised.clone()
+                    atom_coords_denoised[:, _cg["phos_idx"], :] += _cg["cfg"]["w"] * _grad
+                    _cg_stats["steps"] += 1
+                    _cg_stats["last_clearance"] = float(_clear.mean())
+                if _bp is not None and float(t_hat) <= _bp["cfg"]["sigma_max"]:"""
 
 # Final report, placed next to bond_projection's own, same style.
 G4_OLD = """        if _bp_stats is not None:

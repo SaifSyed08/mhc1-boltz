@@ -26,17 +26,28 @@ structure and reasoning exactly:
     unlike clash guidance's soft_clearance ASCENT, which adds; getting this
     sign backwards would push distances away from target instead of toward
     it, so a property test in tests/test_state_restraint.py checks the
-    direction directly and a mutant proves it would be caught), BEFORE bond
-    projection's own per-step cleanup runs on the same block -- same hard
-    requirement as clash guidance, same reason (bond projection must see the
-    nudged coordinates, not the other way around).
+    direction directly and a mutant proves it would be caught), as its OWN
+    sibling check immediately BEFORE bond projection's `if _bp is not
+    None...` gate -- not nested inside it. An earlier version of this patch
+    anchored one block deeper, inside that gate, which silently made the
+    restraint fire only when bond_projection was ALSO separately turned on
+    via its own env var; a real smoke test on LS6 (job 3718881, 2026-12-27)
+    caught this directly -- "nudged 0 steps" in every arm, and arms that
+    should have differed by restraint target were bit-identical -- because
+    bond_projection was never enabled for that run. clash_guidance_patch.py
+    had the identical mis-nesting, caught and fixed the same day as a direct
+    consequence (it had not yet reached GPU). Placing the nudge immediately
+    before, rather than after, bond projection's gate preserves the original
+    intent where bond_projection IS on: the nudge still lands before its
+    cleanup, so cleanup sees the nudged coordinates, not the other way
+    around; it simply no longer depends on bond_projection being on at all.
 
 Both restraints (P4-P5 salt bridge, P4-P7 Cα span) can be on independently or
 together; PLAN_state_defining_distance_restraint.md's 2x2 pilot (arms A/B/C/D)
 runs them together, same target "state" each arm.
 
-REQUIRES the bond-projection patch already applied (anchors INSIDE its
-per-step block, deliberately, same reasoning as clash_guidance_patch.py).
+REQUIRES the bond-projection patch already applied (anchors on its per-step
+gate line, deliberately, same reasoning as clash_guidance_patch.py).
 REFUSES if the clash-guidance patch is ALSO applied to the same checkout:
 both anchor on bond_projection's own pristine setup/per-step text, so after
 either patch runs that text is no longer pristine for the other to match --
@@ -144,41 +155,40 @@ G2_NEW = """            print(
                       f"w={_sr_p4p7_cfg['w']} -> {_p47_meta}", flush=True)
         if self._keyed_on and steering_args["fk_steering"]:"""
 
-# Per-step: anchored INSIDE bond_projection's own per-step block, between its
-# "before" violation check and its actual projection call -- same anchor and
-# same reasoning as clash_guidance_patch.py's G3 (the nudge must land before
-# bond_projection's cleanup, not after).
-G3_OLD = """                    _vb = _bpm.violations(atom_coords_denoised, _bp["bonds"]).float().mean()
-                    atom_coords_denoised, _st = _bpm.project("""
-G3_NEW = """                    _vb = _bpm.violations(atom_coords_denoised, _bp["bonds"]).float().mean()
-                    if _sr_p4p5 is not None and (
-                        _sr_p4p5["cfg"]["sigma_min"] <= float(t_hat) <= _sr_p4p5["cfg"]["sigma_max"]
-                    ):
-                        _grad, _viol = _srm.pair_distance_restraint_term(
-                            atom_coords_denoised[:, _sr_p4p5["query"], :],
-                            atom_coords_denoised[:, _sr_p4p5["anchor"], :],
-                            _sr_p4p5["cfg"]["target"], _sr_p4p5["cfg"]["half_width"],
-                        )
-                        atom_coords_denoised = atom_coords_denoised.clone()
-                        # DESCENT: subtract the energy gradient to pull the distance
-                        # toward target (clash guidance's soft_clearance is the
-                        # opposite case, an ASCENT term, hence the opposite sign).
-                        atom_coords_denoised[:, _sr_p4p5["query"], :] -= _sr_p4p5["cfg"]["w"] * _grad
-                        _sr_stats["p4p5"]["steps"] += 1
-                        _sr_stats["p4p5"]["last_violation"] = float(_viol.mean())
-                    if _sr_p4p7 is not None and (
-                        _sr_p4p7["cfg"]["sigma_min"] <= float(t_hat) <= _sr_p4p7["cfg"]["sigma_max"]
-                    ):
-                        _grad, _viol = _srm.pair_distance_restraint_term(
-                            atom_coords_denoised[:, _sr_p4p7["query"], :],
-                            atom_coords_denoised[:, _sr_p4p7["anchor"], :],
-                            _sr_p4p7["cfg"]["target"], _sr_p4p7["cfg"]["half_width"],
-                        )
-                        atom_coords_denoised = atom_coords_denoised.clone()
-                        atom_coords_denoised[:, _sr_p4p7["query"], :] -= _sr_p4p7["cfg"]["w"] * _grad
-                        _sr_stats["p4p7"]["steps"] += 1
-                        _sr_stats["p4p7"]["last_violation"] = float(_viol.mean())
-                    atom_coords_denoised, _st = _bpm.project("""
+# Per-step: a SIBLING of bond_projection's own per-step gate, immediately
+# before it -- NOT nested inside it (see the docstring above: an earlier
+# version anchored one block deeper and silently required bond_projection
+# to be separately on). The anchor is bond_projection's gate line itself,
+# matched once, with these two independent checks inserted ahead of it.
+G3_OLD = """                if _bp is not None and float(t_hat) <= _bp["cfg"]["sigma_max"]:"""
+G3_NEW = """                if _sr_p4p5 is not None and (
+                    _sr_p4p5["cfg"]["sigma_min"] <= float(t_hat) <= _sr_p4p5["cfg"]["sigma_max"]
+                ):
+                    _grad, _viol = _srm.pair_distance_restraint_term(
+                        atom_coords_denoised[:, _sr_p4p5["query"], :],
+                        atom_coords_denoised[:, _sr_p4p5["anchor"], :],
+                        _sr_p4p5["cfg"]["target"], _sr_p4p5["cfg"]["half_width"],
+                    )
+                    atom_coords_denoised = atom_coords_denoised.clone()
+                    # DESCENT: subtract the energy gradient to pull the distance
+                    # toward target (clash guidance's soft_clearance is the
+                    # opposite case, an ASCENT term, hence the opposite sign).
+                    atom_coords_denoised[:, _sr_p4p5["query"], :] -= _sr_p4p5["cfg"]["w"] * _grad
+                    _sr_stats["p4p5"]["steps"] += 1
+                    _sr_stats["p4p5"]["last_violation"] = float(_viol.mean())
+                if _sr_p4p7 is not None and (
+                    _sr_p4p7["cfg"]["sigma_min"] <= float(t_hat) <= _sr_p4p7["cfg"]["sigma_max"]
+                ):
+                    _grad, _viol = _srm.pair_distance_restraint_term(
+                        atom_coords_denoised[:, _sr_p4p7["query"], :],
+                        atom_coords_denoised[:, _sr_p4p7["anchor"], :],
+                        _sr_p4p7["cfg"]["target"], _sr_p4p7["cfg"]["half_width"],
+                    )
+                    atom_coords_denoised = atom_coords_denoised.clone()
+                    atom_coords_denoised[:, _sr_p4p7["query"], :] -= _sr_p4p7["cfg"]["w"] * _grad
+                    _sr_stats["p4p7"]["steps"] += 1
+                    _sr_stats["p4p7"]["last_violation"] = float(_viol.mean())
+                if _bp is not None and float(t_hat) <= _bp["cfg"]["sigma_max"]:"""
 
 # Final report, placed next to bond_projection's own, same style as clash guidance.
 G4_OLD = """        if _bp_stats is not None:
