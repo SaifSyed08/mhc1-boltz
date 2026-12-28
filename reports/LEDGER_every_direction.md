@@ -435,3 +435,54 @@ separate: conditioning vs. sampling vs. confidence-ranking failures).
 
 Not pursuing 7cir:7dyn (same donor, same double-phospho transition, lower marginal value than
 diversifying to the other open threads now) unless Saif wants the extra confirmation.
+
+## Added 2026-12-27, continued -- independent audit of clash_guidance.py and state_restraint.py, before either touches GPU
+
+Closes thread 3 from this Phase's kickoff list (line 163 above), queued since the redirect
+and never separately written up. Also covers `state_restraint.py`'s new feats-wiring
+(`peptide_residue_atoms_from_feats`, `p4_p5_restraint_atoms_from_feats`,
+`p4_p7_restraint_atoms_from_feats`, committed `a79ca63`), finished today, before building its
+sampler patch -- the standing audit-before-submission rule, applied at the actual GPU boundary
+rather than at every commit.
+
+**`state_restraint.py`: no defects found.** The auditor deliberately replayed every attack
+that worked against its sibling (below) and it either passed clean or doesn't apply by
+construction (it restrains two NAMED atoms, not a pooled soft-min over a large "other" set, so
+the contamination bug below structurally can't occur here). Independently re-derived all four
+crystallographic targets (P4-P5: 5.308 A SER / 3.321 A SEP; P4-P7 Cα-Cα: 9.334 A / 7.729 A)
+straight from `data/7ciq.cif`/`data/7cir.cif` with gemmi and matched to 3 decimals --
+confirms the numbers the restraint math and PLAN doc are built on, independently of the
+session that first measured them. **Verdict: clear to build the GPU-facing sampler patch.**
+One preventive (not bug-driven) test added: finite gradient at exact query/anchor coincidence.
+
+**`clash_guidance.py`: 3 real defects, all fixed, none had touched GPU.** Confirmed via
+`scripts/ls6_unfrozen.slurm` (still no clashguid branch) that nothing reported to date used
+this code, so nothing is retracted -- this is the audit-before-submission rule doing exactly
+what it's for.
+1. `clash_atoms_from_feats`'s "other" pool excluded only the 4 phosphate-named atoms, not the
+   rest of the phosphorylated residue -- leaving the covalent P-OG bond (~1.6 A) inside
+   "other", unlike `combined_cluster_clash.py`'s own definition (excludes the whole residue).
+   Measured directly on `data/7cir.cif`: that bond supplied ~75% of `soft_clearance`'s
+   soft-min weight at tau=0.5, not a real clash. Fixed: "other" now excludes the whole residue.
+2. The missing-atom check only accepted O1P/O2P/O3P, not the OP1/OP2/OP3 variant
+   `PHOSPHATE_ATOMS` already detects -- a false-positive refusal on valid data (dormant: all
+   11 local CIFs use the O1P convention, but every other naming-sensitive spot in this project
+   handles both). Fixed with the same try-both approach `state_restraint.py` already used.
+3. `soft_clearance`'s manual `(diff**2).sum(-1)**0.5` gives a 0/0 gradient if a query and an
+   "other" atom land at exactly the same coordinates (padding at the origin; unresolved
+   density). `state_restraint.py`'s sibling function already avoided this by using `.norm()`
+   instead -- accidentally, not by design in either docstring. Fixed with a <1e-6 A epsilon.
+
+8 new properties + 4 new mutants (clash_guidance) and 1 new preventive property
+(state_restraint) committed alongside the fixes (`9d3496c`); both suites fully pass. Also
+confirmed: the inference_mode(False)/enable_grad() pattern (this project's two-time-bitten
+landmine) is correctly implemented in both modules; chain-scoping and rank-by-sorted-
+residue_index are correct in both, including under gapped/offset numbering;
+`clash_guidance_patch.py`'s anchor pre-checks fail loudly rather than silently no-op-ing (could
+not be verified against the real, gitignored `diffusion.py` -- that remains the one thing no
+local audit can close, same blocker as the still-open clash-guidance x_T check).
+
+**Next:** build the sampler patch + SLURM driver for `state_restraint.py` (the P4-P5/P4-P7
+2x2 pilot, PLAN_state_defining_distance_restraint.md's arms A/B/C/D). `clash_guidance.py`'s own
+pilot (PLAN_clash_guidance_pilot.md) is now also audit-clean and still has no SLURM driver --
+unblocked but not the current priority.

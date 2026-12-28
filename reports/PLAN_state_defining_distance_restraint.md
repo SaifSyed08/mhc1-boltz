@@ -72,9 +72,20 @@ claim of generalization past this one pair until held out on 7DYN/7CIS or the EP
 
 ## Status
 
-Not yet implemented. Needs: (a) the two distance-restraint terms as pure functions
-(numpy/torch dual-mode, unit-tested with mutants, same convention as `src/clash_guidance.py`
-once that is itself audited clean), (b) results from the in-flight confound audit on the
-splice/patch work and the clash-guidance code audit, since both bear on whether this
-project's current restraint-injection pattern is trustworthy before adding a third
-restraint type to it. Holding implementation until those two return.
+2026-12-27, updated. Both gates this plan was held on have returned:
+- The splice/patch confound audit found a real issue (`pocket_feature`, a coordinate-derived
+  channel outside the declared boundary tensors) -- confirmed inert for every pair reported so
+  far, now actively guarded going forward. See LEDGER section "Phase 2" kickoff + its resolution.
+- The clash-guidance code audit found 3 real defects in `src/clash_guidance.py` (none had
+  touched GPU) -- fixed, re-tested, committed `9d3496c`. The SAME independent audit covered
+  this plan's own math + atom lookup (`src/state_restraint.py`) and found nothing: cleared to
+  build the sampler patch on.
+
+Done: (a) the two distance-restraint terms as pure functions, numpy/torch dual-mode,
+unit-tested with mutants (commit `4aac1cb`); the feats-based atom-index lookup for P4's
+phosphate-O/Ser-OG, P5's Arg NE, and P4/P7's CA atoms (commit `a79ca63`); independent audit of
+both, clean (this entry).
+
+Not yet done: the sampler patch itself (per-step injection + `bond_projection` composition,
+mirroring `patches/clash_guidance_patch.py`) and its SLURM driver, then the actual 2x2 pilot
+run (arms A/B/C/D above). That is the next step.
