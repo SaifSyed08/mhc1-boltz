@@ -288,118 +288,11 @@ index 5593852..787e973 100644
      res: ref_atoms[res].index(atom)
      for res, atom in res_to_disto_atom.items()
 diff --git a/src/boltz/data/feature/featurizer.py b/src/boltz/data/feature/featurizer.py
-index 8fd4379..38c9f6f 100644
+index 8fd4379..876b9e5 100644
 --- a/src/boltz/data/feature/featurizer.py
 +++ b/src/boltz/data/feature/featurizer.py
-@@ -3,6 +3,8 @@ import random
- from typing import Optional
+@@ -1215,6 +1215,13 @@ class BoltzFeaturizer:
  
- import numba
-+import os
-+
- import numpy as np
- import numpy.typing as npt
- import torch
-@@ -1091,10 +1093,76 @@ def process_residue_constraint_features(
-     }
- 
- 
-+def _normalise_connections(structure, context=""):
-+    """LOCAL PATCH. Return `structure.connections` with chain/atom fields in boltz's own
-+    convention, refusing rather than guessing.
-+
-+    MEASURED 2026-12-19 on this repo's processed set: of 1084 structures, 116 carry at least
-+    one connection, and **116 of 116 store them inverted** -- `chain_1` holds the ABSOLUTE
-+    ATOM index and `atom_1` holds a within-residue offset. Zero are valid as stored; zero are
-+    ambiguous. `types.py:267` (`if atom_1 in atom_map`) fixes upstream's meaning: `atom_1` is
-+    an absolute atom index and `chain_1` a chain index.
-+
-+    This matters precisely because of what those connections ARE. A pMHC-I complex stores a
-+    connection only for a bond that standard polymer connectivity does not infer, which here
-+    means exactly the peptide bonds flanking a modified residue: 7CIR (one SEP) has 2,
-+    7DYN (two SEP) has 4, 7CIQ (none) has 0. Read by name as stored, `connected_atom_index`
-+    for 7CIR would be [[2,2],[2,2]] -- a self-pair on a heavy-chain atom -- and
-+    `connected_chain_index` would be [[3111,3124],[3120,3130]], which indexes a 3-chain array
-+    out of range. So ConnectionsPotential would restrain the wrong atoms and
-+    VDWOverlapPotential would fault, and the bonds the potentials exist to protect would be
-+    the ones left unprotected.
-+
-+    Mirrors src/step6_write.py reorder_connections, which exists for this drift but which the
-+    structures on disk evidently never went through.
-+    """
-+    conn = structure.connections
-+    if conn.shape[0] == 0:
-+        return conn
-+    chains, residues, n_atoms = structure.chains, structure.residues, len(structure.atoms)
-+
-+    def ok(rows):
-+        for c1, c2, r1, r2, a1, a2 in rows.tolist():
-+            for c, r, a in ((c1, r1, a1), (c2, r2, a2)):
-+                if c >= len(chains) or r >= len(residues) or a >= n_atoms:
-+                    return False
-+                if not 0 <= r - int(chains[c]["res_idx"]) < int(chains[c]["res_num"]):
-+                    return False
-+                if not 0 <= a - int(residues[r]["atom_idx"]) < int(residues[r]["atom_num"]):
-+                    return False
-+        return True
-+
-+    import numpy as _np
-+    cols = ("chain_1", "chain_2", "res_1", "res_2", "atom_1", "atom_2")
-+    named = _np.stack([conn[k] for k in cols], 1)
-+    swapped = named.copy()
-+    swapped[:, [0, 1, 4, 5]] = named[:, [4, 5, 0, 1]]
-+    vn, vs = ok(named), ok(swapped)
-+    if vn and vs:
-+        raise ValueError(f"{context}connection fields are ambiguous: both interpretations "
-+                         f"are valid, so swapping would be a guess")
-+    if vn:
-+        return conn
-+    if not vs:
-+        raise ValueError(f"{context}connection fields are valid in neither interpretation: "
-+                         f"chain/residue/atom membership does not hold")
-+    out = conn.copy()
-+    for end in ("1", "2"):
-+        out["chain_" + end] = conn["atom_" + end]
-+        out["atom_" + end] = conn["chain_" + end]
-+    return out
-+
-+
- def process_chain_feature_constraints(
-     data: Tokenized,
- ) -> dict[str, Tensor]:
-     structure = data.structure
-+    # LOCAL PATCH: normalise the chain/atom field convention before reading it. See
-+    # _normalise_connections -- 116 of 116 processed structures with connections store it
-+    # inverted, and those connections are exactly the peptide bonds flanking a modified
-+    # residue, so reading them as stored leaves our failure mode unprotected.
-+    structure = structure.__class__(**{**structure.__dict__,
-+                                      "connections": _normalise_connections(structure)})
-     if structure.connections.shape[0] > 0:
-         connected_chain_index, connected_atom_index = [], []
-         for connection in structure.connections:
-@@ -1213,11 +1281,50 @@ class BoltzFeaturizer:
-         if compute_symmetries:
-             symmetry_features = process_symmetry_features(data, symmetries)
- 
-+        # LOCAL PATCH: the hydra training/validation path never passes
-+        # compute_constraint_features (only data/module/inference.py:202 does), so
-+        # `symmetric_chain_index` is absent and SymmetricChainCOMPotential raises KeyError the
-+        # moment any steering is enabled -- see reports/RESULT_eval_cannot_steer.md and
-+        # reports/CORRECTION_the_potentials_pilot_rederived_a_known_blocker.md. The CHAIN
-+        # constraints are pure, cheap and derivable on the training path, so with
-+        # BOLTZ_EVAL_POTENTIALS=1 they are computed there too, by upstream's own logic rather
-+        # than stubbed to an empty tensor -- stubbing would be right for pMHC-I and silently
-+        # wrong for any record that does have symmetric chains.
-+        #
-+        # Gated on the env var, not unconditional, for two reasons: it must be provably inert
-+        # for every run to date, and the extra variable-width keys would otherwise reach the
-+        # TRAINING collator too, where batch size is > 1.
-+        #
-+        # The RESIDUE constraints stay gated: they read data.residue_constraints, which only
-+        # ResidueConstraints.load at data/module/inference.py:70 ever populates, so on this
-+        # path PoseBusters, ChiralAtom, StereoBond and PlanarBond remain no-ops regardless.
-+        _eval_potentials = os.environ.get("BOLTZ_EVAL_POTENTIALS", "0") not in ("0", "", "false")
-+
          # Compute residue constraint features
          residue_constraint_features = {}
 +        # LOCAL PATCH (see reports/UPSTREAM_PATCHES.md): chain_constraint_features
@@ -412,22 +305,6 @@ index 8fd4379..38c9f6f 100644
          if compute_constraint_features:
              residue_constraint_features = process_residue_constraint_features(data)
              chain_constraint_features = process_chain_feature_constraints(data)
-+        elif _eval_potentials:
-+            # MEASURED, job 3696853: emitting the CHAIN constraints alone only moves the
-+            # crash on -- `KeyError: 'symmetric_chain_index'` becomes
-+            # `KeyError: 'rdkit_bounds_index'`. The earlier reading that the four
-+            # constraint-based potentials would simply be no-ops here was WRONG: with
-+            # compute_constraint_features False the residue dict is never built at all, so
-+            # those keys are ABSENT, not empty. process_residue_constraint_features takes its
-+            # else-branch when data.residue_constraints is None and emits all fourteen keys as
-+            # empty tensors, which is what turns PoseBusters, ChiralAtom, StereoBond and
-+            # PlanarBond into real no-ops through the index.shape[1] == 0 guard rather than
-+            # into a KeyError. It loads nothing from disk, so it adds no data dependency.
-+            residue_constraint_features = process_residue_constraint_features(data)
-+            chain_constraint_features = process_chain_feature_constraints(data)
- 
-         return {
-             **token_features,
 diff --git a/src/boltz/data/module/training.py b/src/boltz/data/module/training.py
 index c96beee..0628763 100644
 --- a/src/boltz/data/module/training.py
@@ -1159,7 +1036,7 @@ index 1e574fd..1086c65 100644
          avg_lddt = {}
          avg_disto_lddt = {}
 diff --git a/src/boltz/model/modules/diffusion.py b/src/boltz/model/modules/diffusion.py
-index 7b38c4d..6929e89 100644
+index 7b38c4d..303a8f3 100644
 --- a/src/boltz/model/modules/diffusion.py
 +++ b/src/boltz/model/modules/diffusion.py
 @@ -4,6 +4,9 @@ from __future__ import annotations
@@ -1185,59 +1062,10 @@ index 7b38c4d..6929e89 100644
      compute_random_augmentation,
      default,
      log,
-@@ -280,6 +289,150 @@ class OutTokenFeatUpdate(Module):
+@@ -280,6 +289,101 @@ class OutTokenFeatUpdate(Module):
          return acc_a
  
  
-+def _afred_module():
-+    """Import src/afred_repulsion.py by path (repo root is five levels above)."""
-+    global _AFRED_MOD
-+    try:
-+        return _AFRED_MOD
-+    except NameError:
-+        pass
-+    import importlib.util as _ilu
-+
-+    here = os.path.dirname(os.path.abspath(__file__))
-+    root = os.path.abspath(os.path.join(here, "..", "..", "..", "..", ".."))
-+    path = os.path.join(root, "src", "afred_repulsion.py")
-+    if not os.path.exists(path):
-+        raise FileNotFoundError(f"af3red repulsion needs {path}, which is missing")
-+    spec = _ilu.spec_from_file_location("afred_repulsion", path)
-+    mod = _ilu.module_from_spec(spec)
-+    spec.loader.exec_module(mod)
-+    _AFRED_MOD = mod
-+    return mod
-+
-+
-+def _targetdist_module():
-+    """Import src/target_distance.py by path (repo root is five levels above).
-+
-+    A literal "keep/force these two atoms at distance D" restraint -- the
-+    mechanism Ernest named on the 2026-12-15 call and that
-+    reports/RESULT_phosphate_is_controllable.md showed works on Protenix but
-+    could not test on Boltz-1, since Boltz-1 ships no user-facing atom-pair
-+    distance restraint. See src/target_distance.py.
-+    """
-+    global _TARGETDIST_MOD
-+    try:
-+        return _TARGETDIST_MOD
-+    except NameError:
-+        pass
-+    import importlib.util as _ilu
-+
-+    here = os.path.dirname(os.path.abspath(__file__))
-+    root = os.path.abspath(os.path.join(here, "..", "..", "..", "..", ".."))
-+    path = os.path.join(root, "src", "target_distance.py")
-+    if not os.path.exists(path):
-+        raise FileNotFoundError(f"target distance restraint needs {path}, which is missing")
-+    spec = _ilu.spec_from_file_location("target_distance", path)
-+    mod = _ilu.module_from_spec(spec)
-+    spec.loader.exec_module(mod)
-+    _TARGETDIST_MOD = mod
-+    return mod
-+
-+
 +def _staterestraint_module():
 +    """Import src/state_restraint.py by path (repo root is five levels above)."""
 +    global _SR_MOD
@@ -1336,7 +1164,7 @@ index 7b38c4d..6929e89 100644
  class AtomDiffusion(Module):
      """Atom diffusion module"""
  
-@@ -445,6 +598,54 @@ class AtomDiffusion(Module):
+@@ -445,6 +549,54 @@ class AtomDiffusion(Module):
          sigmas = F.pad(sigmas, (0, 1), value=0.0)  # last step is sigma value of 0.
          return sigmas
  
@@ -1391,7 +1219,7 @@ index 7b38c4d..6929e89 100644
      def sample(
          self,
          atom_mask,
-@@ -454,7 +655,160 @@ class AtomDiffusion(Module):
+@@ -454,6 +606,117 @@ class AtomDiffusion(Module):
          steering_args=None,
          **network_condition_kwargs,
      ):
@@ -1507,52 +1335,9 @@ index 7b38c4d..6929e89 100644
 +            )
 +
          potentials = get_potentials()
-+        # LOCAL PATCH (potential diagnostic), inert unless BOLTZ_EVAL_POTENTIALS is set.
-+        _potdiag = {} if os.environ.get(
-+            "BOLTZ_EVAL_POTENTIALS", "0") not in ("0", "", "false") else None
-+        # LOCAL PATCH (af3red repulsion). Appended to the physical potentials so it rides the
-+        # SAME guidance_update channel and needs no new plumbing in the loop below. Inert
-+        # unless BOLTZ_RED_REF names a finished structure dump. See src/afred_repulsion.py
-+        # and reports/RESULT_afred_smoothing_sizing.md for the three deviations from the
-+        # published method and why each is forced.
-+        _red_cfg = _afred_module().config_from_env()
-+        if _red_cfg is not None:
-+            if not steering_args["guidance_update"]:
-+                raise ValueError(
-+                    "BOLTZ_RED_REF is set but guidance_update is false: the repulsion is "
-+                    "applied through the guidance channel, so it would be silently ignored "
-+                    "and the run would look like an unbiased baseline. Set steering_args "
-+                    "guidance_update: true."
-+                )
-+            if steering_args["fk_steering"]:
-+                raise ValueError("af3red repulsion does not support fk_steering")
-+            potentials = potentials + [
-+                _afred_module().build(
-+                    _red_cfg, default(num_sampling_steps, self.num_sampling_steps)
-+                )
-+            ]
-+        # LOCAL PATCH (target-distance restraint). Appended to `potentials` so it rides the
-+        # SAME guidance_update channel as everything else here -- no new plumbing in the loop
-+        # below. Inert unless BOLTZ_TD_PAIRS names at least one atom pair. See
-+        # src/target_distance.py and reports/RESULT_phosphate_is_controllable.md for why this
-+        # exists: that report could move the phosphate on Protenix but explicitly could not
-+        # test the same mechanism on Boltz-1, for want of exactly this.
-+        _td_cfg = _targetdist_module().config_from_env()
-+        if _td_cfg is not None:
-+            if not steering_args["guidance_update"]:
-+                raise ValueError(
-+                    "BOLTZ_TD_PAIRS is set but guidance_update is false: the restraint is "
-+                    "applied through the guidance channel, so it would be silently ignored "
-+                    "and the run would look like an unrestrained baseline. Set steering_args "
-+                    "guidance_update: true."
-+                )
-+            if steering_args["fk_steering"]:
-+                raise ValueError("target-distance restraint does not support fk_steering")
-+            potentials = potentials + [_targetdist_module().build(_td_cfg)]
          if steering_args["fk_steering"]:
              multiplicity = multiplicity * steering_args["num_particles"]
-             energy_traj = torch.empty((multiplicity, 0), device=self.device)
-@@ -480,7 +834,88 @@ class AtomDiffusion(Module):
+@@ -480,7 +743,88 @@ class AtomDiffusion(Module):
  
          # atom position is noise at the beginning
          init_sigma = sigmas[0]
@@ -1642,7 +1427,7 @@ index 7b38c4d..6929e89 100644
          atom_coords_denoised = None
          model_cache = {} if self.use_inference_model_cache else None
  
-@@ -489,6 +924,16 @@ class AtomDiffusion(Module):
+@@ -489,6 +833,16 @@ class AtomDiffusion(Module):
  
          # gradually denoise
          for step_idx, (sigma_tm, sigma_t, gamma) in enumerate(sigmas_and_gammas):
@@ -1659,7 +1444,7 @@ index 7b38c4d..6929e89 100644
              random_R, random_tr = compute_random_augmentation(
                  multiplicity, device=atom_coords.device, dtype=atom_coords.dtype
              )
-@@ -512,7 +957,12 @@ class AtomDiffusion(Module):
+@@ -512,7 +866,12 @@ class AtomDiffusion(Module):
              t_hat = sigma_tm * (1 + gamma)
              steering_t = 1.0 - (step_idx / num_sampling_steps)
              noise_var = self.noise_scale**2 * (t_hat**2 - sigma_tm**2)
@@ -1673,7 +1458,7 @@ index 7b38c4d..6929e89 100644
              atom_coords_noisy = atom_coords + eps
  
              with torch.no_grad():
-@@ -527,6 +977,80 @@ class AtomDiffusion(Module):
+@@ -527,6 +886,80 @@ class AtomDiffusion(Module):
                      ),
                  )
  
@@ -1710,37 +1495,37 @@ index 7b38c4d..6929e89 100644
 +                    if _ct_log is not None:
 +                        _ct_log.add(step_idx, t_hat, _den_b0, _last["den_a"])
 +
++                if _sr_p4p5 is not None and (
++                    _sr_p4p5["cfg"]["sigma_min"] <= float(t_hat) <= _sr_p4p5["cfg"]["sigma_max"]
++                ):
++                    _grad, _viol = _srm.pair_distance_restraint_term(
++                        atom_coords_denoised[:, _sr_p4p5["query"], :],
++                        atom_coords_denoised[:, _sr_p4p5["anchor"], :],
++                        _sr_p4p5["cfg"]["target"], _sr_p4p5["cfg"]["half_width"],
++                    )
++                    atom_coords_denoised = atom_coords_denoised.clone()
++                    # DESCENT: subtract the energy gradient to pull the distance
++                    # toward target (clash guidance's soft_clearance is the
++                    # opposite case, an ASCENT term, hence the opposite sign).
++                    atom_coords_denoised[:, _sr_p4p5["query"], :] -= _sr_p4p5["cfg"]["w"] * _grad
++                    _sr_stats["p4p5"]["steps"] += 1
++                    _sr_stats["p4p5"]["last_violation"] = float(_viol.mean())
++                if _sr_p4p7 is not None and (
++                    _sr_p4p7["cfg"]["sigma_min"] <= float(t_hat) <= _sr_p4p7["cfg"]["sigma_max"]
++                ):
++                    _grad, _viol = _srm.pair_distance_restraint_term(
++                        atom_coords_denoised[:, _sr_p4p7["query"], :],
++                        atom_coords_denoised[:, _sr_p4p7["anchor"], :],
++                        _sr_p4p7["cfg"]["target"], _sr_p4p7["cfg"]["half_width"],
++                    )
++                    atom_coords_denoised = atom_coords_denoised.clone()
++                    atom_coords_denoised[:, _sr_p4p7["query"], :] -= _sr_p4p7["cfg"]["w"] * _grad
++                    _sr_stats["p4p7"]["steps"] += 1
++                    _sr_stats["p4p7"]["last_violation"] = float(_viol.mean())
 +                if _bp is not None and float(t_hat) <= _bp["cfg"]["sigma_max"]:
 +                    # Project the (possibly guided) denoised prediction onto the bond
 +                    # bands. A bond already inside its band is untouched bit-for-bit.
 +                    _vb = _bpm.violations(atom_coords_denoised, _bp["bonds"]).float().mean()
-+                    if _sr_p4p5 is not None and (
-+                        _sr_p4p5["cfg"]["sigma_min"] <= float(t_hat) <= _sr_p4p5["cfg"]["sigma_max"]
-+                    ):
-+                        _grad, _viol = _srm.pair_distance_restraint_term(
-+                            atom_coords_denoised[:, _sr_p4p5["query"], :],
-+                            atom_coords_denoised[:, _sr_p4p5["anchor"], :],
-+                            _sr_p4p5["cfg"]["target"], _sr_p4p5["cfg"]["half_width"],
-+                        )
-+                        atom_coords_denoised = atom_coords_denoised.clone()
-+                        # DESCENT: subtract the energy gradient to pull the distance
-+                        # toward target (clash guidance's soft_clearance is the
-+                        # opposite case, an ASCENT term, hence the opposite sign).
-+                        atom_coords_denoised[:, _sr_p4p5["query"], :] -= _sr_p4p5["cfg"]["w"] * _grad
-+                        _sr_stats["p4p5"]["steps"] += 1
-+                        _sr_stats["p4p5"]["last_violation"] = float(_viol.mean())
-+                    if _sr_p4p7 is not None and (
-+                        _sr_p4p7["cfg"]["sigma_min"] <= float(t_hat) <= _sr_p4p7["cfg"]["sigma_max"]
-+                    ):
-+                        _grad, _viol = _srm.pair_distance_restraint_term(
-+                            atom_coords_denoised[:, _sr_p4p7["query"], :],
-+                            atom_coords_denoised[:, _sr_p4p7["anchor"], :],
-+                            _sr_p4p7["cfg"]["target"], _sr_p4p7["cfg"]["half_width"],
-+                        )
-+                        atom_coords_denoised = atom_coords_denoised.clone()
-+                        atom_coords_denoised[:, _sr_p4p7["query"], :] -= _sr_p4p7["cfg"]["w"] * _grad
-+                        _sr_stats["p4p7"]["steps"] += 1
-+                        _sr_stats["p4p7"]["last_violation"] = float(_viol.mean())
 +                    atom_coords_denoised, _st = _bpm.project(
 +                        atom_coords_denoised, _bp["bonds"],
 +                        _bp["cfg"]["classes"], _bp["cfg"]["iters"],
@@ -1754,71 +1539,7 @@ index 7b38c4d..6929e89 100644
                  if steering_args["fk_steering"] and (
                      (
                          step_idx % steering_args["fk_resampling_interval"] == 0
-@@ -579,18 +1103,60 @@ class AtomDiffusion(Module):
-                         energy_gradient = torch.zeros_like(atom_coords_denoised)
-                         for potential in potentials:
-                             parameters = potential.compute_parameters(steering_t)
-+                            # LOCAL PATCH (potential diagnostic). Weight bookkeeping happens
-+                            # BEFORE the guard, because the first version recorded only inside
-+                            # it at step_idx == 0 and therefore could not see
-+                            # VDWOverlapPotential at all: its weight is
-+                            # PiecewiseStepFunction([0.4], [0.125, 0.0]) and
-+                            # steering_t = 1 - step_idx/num_sampling_steps starts at 1.0, so it
-+                            # is OFF for the first 60% of the trajectory. A step-0 table makes
-+                            # a time-gated potential look dead.
-+                            if _potdiag is not None:
-+                                _d = _potdiag.setdefault(
-+                                    type(potential).__name__,
-+                                    {"wpos": 0, "seen": 0, "evals": 0, "maxw": 0.0,
-+                                     "maxn": 0.0, "maxnnz": 0, "first_on": None})
-+                                _w = float(parameters["guidance_weight"])
-+                                _d["seen"] += 1
-+                                if _w > 0:
-+                                    _d["wpos"] += 1
-+                                    if _d["first_on"] is None:
-+                                        _d["first_on"] = step_idx
-+                                if _w > _d["maxw"]:
-+                                    _d["maxw"] = _w
-                             if (
-                                 parameters["guidance_weight"] > 0
-                                 and (guidance_step) % parameters["guidance_interval"]
-                                 == 0
-                             ):
--                                energy_gradient += parameters[
--                                    "guidance_weight"
--                                ] * potential.compute_gradient(
-+                                _g = potential.compute_gradient(
-                                     atom_coords_denoised + guidance_update,
-                                     network_condition_kwargs["feats"],
-                                     parameters,
-                                 )
-+                                # LOCAL PATCH (potential diagnostic). Which potentials
-+                                # actually produce a nonzero gradient on THIS path, reported
-+                                # once per sample() call. Four of the seven read
-+                                # data.residue_constraints, which only
-+                                # data/module/inference.py:70 ever loads, so they return
-+                                # zeros here however the weights are set; printing the norms
-+                                # is how we stop guessing which ones are live.
-+                                # Sampled every 20th step rather than every step: the norm
-+                                # and nonzero count are GPU reductions, and 7 potentials x 16
-+                                # gd steps x 200 steps would be 22400 of them.
-+                                if (_potdiag is not None and guidance_step == 0
-+                                        and step_idx % 20 == 0):
-+                                    _d = _potdiag[type(potential).__name__]
-+                                    _d["evals"] += 1
-+                                    _n = float(_g.norm())
-+                                    _z = int(_g.count_nonzero())
-+                                    if _n > _d["maxn"]:
-+                                        _d["maxn"] = _n
-+                                    if _z > _d["maxnnz"]:
-+                                        _d["maxnnz"] = _z
-+                                energy_gradient += parameters[
-+                                    "guidance_weight"
-+                                ] * _g
-                         guidance_update -= energy_gradient
-                     atom_coords_denoised += guidance_update
-                     scaled_guidance_update = (
-@@ -670,6 +1236,48 @@ class AtomDiffusion(Module):
+@@ -670,6 +1103,34 @@ class AtomDiffusion(Module):
  
              atom_coords = atom_coords_next
  
@@ -1850,20 +1571,6 @@ index 7b38c4d..6929e89 100644
 +                os.path.join(_ct["cfg"]["log_dir"], f"{_ct['rid']}.npz"),
 +                _ct["idx_b"], _ct["idx_a"],
 +            )
-+        if _potdiag:
-+            print('[potdiag] per-potential summary over the whole trajectory', flush=True)
-+            print('[potdiag]   %-28s %8s %9s %10s %12s %8s'
-+                  % ('potential', 'max_w', 'steps_on', 'first_on', 'max||grad||', 'max_nnz'),
-+                  flush=True)
-+            for _k in sorted(_potdiag):
-+                _d = _potdiag[_k]
-+                _verdict = ('LIVE' if _d['maxnnz'] else
-+                            ('never enabled' if _d['wpos'] == 0 else 'zero gradient'))
-+                print('[potdiag]   %-28s %8.4f %4d/%-4d %10s %12.4e %8d  %s'
-+                      % (_k, _d['maxw'], _d['wpos'], _d['seen'],
-+                         str(_d['first_on']), _d['maxn'], _d['maxnnz'], _verdict),
-+                      flush=True)
-+
          return dict(sample_atom_coords=atom_coords, diff_token_repr=token_repr)
  
      def loss_weight(self, sigma):
