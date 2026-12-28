@@ -645,3 +645,69 @@ elsewhere. Recorded here plainly, not explained away and not treated as a verdic
 adjudicate "the restraint doesn't reach the real endpoint" any better than it could adjudicate
 criterion 3. Both open questions point the same direction: only the properly-powered n=20/arm
 pilot, scored with this same classifier, settles any of this.
+
+## Added 2026-12-28, the full pilot (job 3719507, n=20/arm) -- decisive, and decisively negative
+
+17 minutes of real GPU compute, 80 samples, every gate the smoke test used plus the new
+classifier. **GATE 1 (chemical validity): 40/40 intact for both chemistries, EXIT 0.** Clean at
+full scale, same as the final smoke test.
+
+**GATE 2 / criterion 3, now with real power (sd over 20, not 3):**
+
+| target | native arm | native residual (P4P5/P4P7) | forced arm | forced residual (P4P5/P4P7) | criterion 3 |
+|---|---|---|---|---|---|
+| SEP-native (3.321:7.729) | C | 0.177 / 0.028 | B | 0.535 / 0.062 | **holds** -- C beats B on both |
+| SER-native (5.308:9.334) | A | 0.286 / 0.434 | D | 0.014 / 0.281 | **reverses** -- D beats A on both |
+
+The n=3 smoke test's asymmetry was NOT noise. At n=20, with sds of 0.04-0.19 A (tight, not
+noise-dominated), the same pattern holds in the same direction: the restraint can pull SEP
+chemistry onto the SER-native target more precisely than native SER chemistry hits its own
+matching target. Criterion 3 is confirmed MIXED, not resolved favorably -- it holds for one
+target direction and fails for the other, and now there is enough power to say so with
+confidence instead of shrugging at n=3.
+
+**GATE 3 / criterion 1, the plan's primary, pre-registered endpoint -- decisively NOT met:**
+
+| arm | input | restraint target | 7CIR-like fraction |
+|---|---|---|---|
+| A | SER | SER-native (matched) | 12/20 = 60% |
+| B | SER | SEP-native (mismatched) | 8/20 = 40% |
+| C | SEP | SEP-native (matched -- **the actual fix, if it worked**) | **0/20 = 0%** |
+| D | SEP | SER-native (mismatched) | 2/20 = 10% |
+
+Arm C -- native phosphorylated chemistry, restrained toward its own crystal-measured target,
+the one arm the whole plan exists to validate -- is **0/20**. Not "no visible effect at small n":
+a confirmed, full-power zero, the worst of all four arms. The smoke test's n=3 "0/3" was not a
+sampling fluke waiting to resolve favorably at scale; it was already showing the real number.
+
+**The two targeted scalar distances move exactly as designed (criterion 3's own numbers prove
+it) and this has no connection to the groove-frame conformational classification criterion 1
+actually measures.** This is the concern raised after the smoke test, now settled rather than
+merely suspected: two intrapeptide distances constrain ten peptide Ca positions loosely enough
+that satisfying them does not select for 7CIR's actual backbone. `score_restraint_v2.py`'s
+lesson from a different restraint entirely -- "satisfying a restrained distance is not getting
+the position right" -- is now confirmed for THIS restraint too, at the sample size that can
+actually confirm it.
+
+**A second pattern, unexplained, flagged rather than theorized about:** 7CIR-like fraction runs
+A(60%) > B(40%) > D(10%) > C(0%) -- grouped by INPUT CHEMISTRY rather than by restraint target,
+SER-input arms (A, B: 40-60%) land 7CIR-like far more often than SEP-input arms (C, D: 0-10%),
+the opposite of what "the model should recognize its own phosphate" would predict. Per-sample
+classification margins are often small (hundredths of an A between the two RMSDs), so the exact
+percentages carry real sampling uncertainty, but the ORDERING and the gap between the SER-input
+pair and the SEP-input pair are too large to be that noise alone. No mechanism is asserted here
+-- this is exactly the kind of pattern this project has been burned by theorizing about on too
+little data before (burial-explains-P6, the 4nnx "success"). Recorded as an open, flagged
+observation, not a finding.
+
+**Verdict: this restraint design, P4-P5 + P4-P7 scalar distances at w=0.25, does not achieve the
+plan's primary success criterion.** It achieves clean chemistry and precise, confirmable control
+of the two quantities it directly targets, and that is now proven at proper power -- but that
+control does not reach the conformational classification the whole exercise was for. This is a
+real negative result for the CURRENT design, not an underpowered maybe. Honest options from
+here, none chosen yet: (a) a stronger weight, now that criterion 3 shows the restraint CAN
+dominate geometry at w=0.25 for one target direction, so there may be room to push harder without
+necessarily buying more chemical validity trouble; (b) restrain a quantity closer to the actual
+classification axis (e.g. a per-position peptide-backbone RMSD term, not just two scalar
+distances); (c) accept that two-point distance restraints are the wrong tool for this endpoint
+and look elsewhere. Not decided here -- this entry reports the result, not the next direction.
