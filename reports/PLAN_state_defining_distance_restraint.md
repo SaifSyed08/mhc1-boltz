@@ -114,13 +114,17 @@ collapsed not stretched) from a much earlier boltz-src state, which is suggestiv
 clean comparison -- different chemistry (single- vs double-site), different failure direction
 (stretched vs collapsed), different patch state.
 
-Not yet done, in order: (1) a single cheap restraint-off sep4 control sample (same YAML, same
-checkpoint, same patched boltz-src, both `BOLTZ_RESTRAINT_*_TARGET` env vars simply unset) to
-isolate whether the C4-N5 stretch is restraint-caused or pre-existing to sep4 input on this
-boltz-src state -- deferred this session on an explicit usage-budget signal, not for a
-technical reason, so it is the very next GPU action, not a redesign; (2) depending on that
-result, either a weight sweep (w=0.25 was never tuned) if the restraint is implicated, or
-proceeding straight to the full pilot if it is not; (3) the full n=20/arm pilot itself, scored
-against the groove-frame RMSD classifier per this plan's success criteria -- still needs its
-harness question resolved (raw `boltz predict` CLI, as the smoke test uses, vs. whatever
-`pool_classify.py` expects).
+**2026-12-28, resolved.** The restraint-off sep4 control ran (job 3719222): same stretch
+(1.543, 1.528 A), same ~1/3 intact rate. The restraint is exonerated -- not the cause. Root
+cause found by name: `BOLTZ_BOND_PROJECT` was never turned on in either smoke-test run (`_bp`
+was `None`), and `RESULT_bond_projection_fixes_the_gate_not_the_backbone.md` already measured
+that C-N projection alone takes a phosphorylated input's intact rate to ~96%. Added
+`BOLTZ_BOND_PROJECT=cn BOLTZ_BOND_SIGMA_MAX=30` to the smoke test (matching every other script
+that enables it) and resubmitted as job 3719439, pending at time of writing.
+
+Not yet done, in order: (1) confirm job 3719439 shows both the restraint's directional effect
+AND a healthy intact rate together (not yet observed in the same run); (2) a weight sweep
+(w=0.25 was never tuned) once (1) is confirmed clean, or diagnosis if it is not; (3) the full
+n=20/arm pilot itself, scored against the groove-frame RMSD classifier per this plan's success
+criteria -- still needs its harness question resolved (raw `boltz predict` CLI, as the smoke
+test uses, vs. whatever `pool_classify.py` expects).
