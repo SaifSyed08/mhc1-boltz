@@ -140,6 +140,27 @@ residual table: LEDGER, 2026-12-28 continued entry.
 quantity criterion 3 hasn't been shown to behave correctly under at any weight; proper power is
 the actual prerequisite. w=0.25 carries forward unchanged, still explicitly untuned.
 
-Not yet done: the full n=20/arm pilot itself, scored against the groove-frame RMSD classifier
-per this plan's success criteria -- needs its harness question resolved first (raw `boltz
-predict` CLI, as the smoke test uses, vs. whatever `pool_classify.py` expects).
+**2026-12-28, the classifier is built, and the smoke test's own output is not as clean as it
+looked.** `pool_classify.py` does not exist anywhere in this repo (checked directly, Mac and
+LS6) -- that name referred to a method, not a script. Built `scripts/score_restraint_pilot.py`
+as a thin adapter over `structio.py`'s already-audited `pep_rmsd_framed`, since the existing
+groove-classification code (`score_phosbench.py`/`cross_error_matrix.py`) is coupled to the
+custom eval harness's NPZ dump format, not the raw PDBs this pilot's driver produces.
+Self-tested (with a deliberate reversed-argmin mutant) and verified against real data.
+
+Ran it against job 3719439's own samples at no GPU cost. Result: arm C -- native SEP chemistry,
+restrained toward its own crystal-measured target -- classifies **0/3 7CIR-like**, no different
+from the other three arms. The two targeted distances move correctly (shown three times now);
+the overall conformational classification the plan's criterion 1 actually asks about does not
+visibly move. At n=3 this cannot be called a null result, but it is not nothing: the arm this
+plan most needs to work shows no visible effect on the metric that matters, only on the scalars
+standing in for it. Full account: LEDGER, 2026-12-28, the "harder question" entry.
+
+Not yet done: the full n=20/arm pilot itself, now with its scoring harness resolved
+(`score_restraint_pilot.py`, confirmed working). This pilot is the only thing that can settle
+either open question -- criterion 3's mixed residuals, and whether arm C's conformational shift
+is real or just not yet visible at n=3 -- so it proceeds as pre-registered, w=0.25 unchanged.
+If the full pilot also shows no shift in arm C's 7CIR-like fraction, that is the actual answer:
+these two intrapeptide distances, at this weight, are not sufficient to move the whole peptide
+into the crystal-measured state, and the next direction is either a stronger pull or more/
+different restrained quantities -- not a conclusion to draw now, before the pilot has run.
