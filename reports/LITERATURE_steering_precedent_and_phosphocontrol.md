@@ -121,14 +121,31 @@ The same research pass flagged 8 known phospho-pMHC PDB entries (3BH8, 3BH9, 2BH
 before the 2021-09-30 cutoff -- the same vintage as 3FQT/3FQU, almost certainly from the same
 structural-genomics push, and NOT currently in `score_state_contrast.py`'s table (3FQW is in the
 table but 3BH8/3BH9/3BGM are not, meaning the table was never built to include them -- an
-omission, not a finding that they're unsuitable). None of their peptide sequences or specific
-alleles were resolved yet (needs the RCSB polymer-entity endpoint or a FASTA pull, not done here).
-2BHB is a false lead from title-matching and should be dropped.
+omission, not a finding that they're unsuitable). 2BHB is a false lead from title-matching and
+should be dropped.
 
-**Next, if pursued:** pull polymer-entity sequences for 3BH8/3BH9/3BGM/3FQW, identify which (if
-any) pair sensibly with an existing structure in this project's pool (same peptide register,
-differing only in phosphorylation state or crystal form, differential clearing the noise floor),
-and add any that qualify to `score_state_contrast.py`'s `RELEASED` table. This is free (no GPU)
-and, if even one pair qualifies, directly addresses the generalization thread's main limitation
-(candidate scarcity) without needing phosphocontrol's cross-protein jump at all. Not done in this
-pass -- flagging it as the cheapest open lead rather than closing it out speculatively.
+**Peptide sequences resolved (2026-12-27, continued).** Pulled the polymer-entity records for
+3BH8/3BH9/3BGM directly:
+
+| PDB | Source protein | Peptide (as deposited) | Canonical | Phosphosite |
+|---|---|---|---|---|
+| 3BH8 | Lymphocyte-specific protein 1 (LSP1, UniProt P33241, res 249-258) | RQA(SEP)IELPSM | RQASIELPSM | position 4 |
+| 3BH9 | Protein POF1B (UniProt Q8WVV4, res 53-62) | RTY(SEP)GPMNKV | RTYSGPMNKV | position 4 |
+| 3BGM | Ser/Thr-protein kinase D2 (PRKD2, UniProt Q9BZL6, res 526-534) | RQA(SEP)LSISV | RQASLSISV | position 4 |
+
+All three heavy chains are the same HLA-A2 sequence (identical to 3BH8's) and all three
+phosphosites sit at **position 4** -- the same position this project's own P4-P5/P4-P7 restraint
+targets, and the same position as 7CIR/7CIQ's own phosphosite. Not a coincidence worth reading
+into mechanistically (HLA-A2 nonamer/decamer anchoring conventions favor P2 and P9/P10 for pocket
+anchors, leaving P4 as a common central/TCR-facing position across many HLA-A2 phosphopeptide
+depositions from this era), but it does mean these three are structurally the right shape to
+reuse this project's existing P4-P5/P4-P7 restraint and scoring machinery with no redesign.
+
+**Still open, not resolved this pass:** whether an UNPHOSPHORYLATED counterpart of any of these
+three peptides (same sequence, SER not SEP at position 4) exists as a separate PDB deposition --
+that is what a held-out generalization PAIR actually needs (one phospho, one apo, same peptide,
+differential clearing the noise floor), not the phospho structure alone. Not checked yet; the
+natural next step if this lead is pursued is a sequence search (SEQMATCH or a direct PDB
+sequence-identity search) for each of RQASIELPSM, RTYSGPMNKV, and RQASLSISV, restricted to
+pre-2021-09-30 depositions. Deferred this pass rather than spawning another research round
+immediately -- a bounded, well-specified task for whenever this thread is picked back up.
