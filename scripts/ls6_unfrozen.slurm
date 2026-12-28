@@ -156,6 +156,16 @@ elif [ -f patches/boltz-src-with-carry.expected.diff ] && \
     # (ii) guidance moves OG a median 0.49 A (p90 1.8 A) while leaving the unshared phosphate
     # atoms where they were, which stretches the O-P bond by w times that.
     _declared="training-path + parent_typing + basin-init + drop-leaving + keyed-noise + atom-typing + contrast + bondproj + carry"
+elif [ -f patches/boltz-src-with-staterestraint.expected.diff ] && \
+     [ "$_bsrc" = "$(grep -v '^index ' patches/boltz-src-with-staterestraint.expected.diff || true)" ]; then
+    # TENTH DECLARED STATE: the bondproj state plus the P4-P5/P4-P7 state-defining
+    # distance restraints (patches/state_restraint_patch.py), armed by
+    # BOLTZ_RESTRAINT_P4P5_TARGET / BOLTZ_RESTRAINT_P4P7_TARGET (unset = off, inert).
+    # Eval-time only (scripts/ls6_staterestraint_smoke.slurm and, eventually,
+    # PLAN_state_defining_distance_restraint.md's pilot) -- recognized here so a
+    # fine-tune job accidentally run against this checkout state fails loudly with
+    # a NAME, not with "matches no declared patch state".
+    _declared="training-path + parent_typing + basin-init + drop-leaving + keyed-noise + atom-typing + contrast + bondproj + carry + staterestraint"
 fi
 if [ -z "$_declared" ]; then
     echo "!! boltz-src matches no declared patch state. Sync with:"
