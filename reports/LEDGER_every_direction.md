@@ -573,3 +573,41 @@ projection on should not fight it. Caveat carried forward from the older report'
 C-N passing does not mean every bond near the modified residue is sound (N-CA/CA-C/CA-CB can
 still fail) -- "intact" here is the same two-bond definition `check_chem_validity.py` has
 always used, not a stronger claim.
+
+**Added 2026-12-28, continued -- job 3719439 (bond_projection on): clean on mechanism and
+validity, genuinely mixed on the plan's decisive criterion.** `check_chem_validity.py` against
+all 12 samples (after moving the stale CTRL_off control's own output out of the same directory
+tree, which had inflated the first check to 7/9 by mixing today's run with a pre-existing-bug
+sample): **12/12 intact, EXIT 0.** The restraint's own directional effect is essentially
+unchanged from the pre-fix run (third-decimal differences only) -- bond_projection and the
+restraint compose cleanly, as the patch's ordering was designed to ensure.
+
+This plan's own pre-registered criterion 3 is the decisive one: arm B's (wrong chemistry,
+forced target) shift must be SMALLER than arm C's (native chemistry, same target), or the
+restraint is just overpowering the model's own geometry and "recovery" is the wrong word for
+whatever the matched arm does. Checked both target directions precisely (residual =
+|achieved-target|):
+
+| target | native arm | native residual (P4P5/P4P7) | forced arm | forced residual (P4P5/P4P7) |
+|---|---|---|---|---|
+| SEP-native (3.321:7.729) | C | 0.131 / 0.022 | B | 0.510 / 0.120 |
+| SER-native (5.308:9.334) | A | 0.255 / 0.457 | D | 0.025 / 0.229 |
+
+For the SEP-native target, native chemistry (C) clearly beats forced (B) -- consistent with
+criterion 3, the hoped-for result. For the SER-native target, **forced chemistry (D) beats
+native (A)** -- the opposite asymmetry. This is not a result to explain away: at n=3/arm, either
+reading could be sampling noise, and the smoke test was never powered to settle criterion 3 --
+only to check that the mechanism fires and stays chemically valid, both of which it now does
+cleanly. The honest reading is that criterion 3 is UNRESOLVED, not passed, and the mixed
+direction is itself a reason to want real power before trusting either half. A plausible
+mechanistic account for the asymmetry (SEP's O3P may simply give the restraint "cleaner"
+leverage than SER's OG regardless of pull direction, a property of the atom, not of whether
+the pull matches the input's own chemistry) is speculation, not registered, and not to be
+reported as a finding.
+
+**Decision: proceed to the full n=20/arm pilot rather than a weight sweep first.** A weight
+sweep tunes a quantity criterion 3 hasn't even been shown to behave correctly under at any
+weight; the pilot's own proper power is what resolves criterion 3, which is the actual
+prerequisite, not a nice-to-have. w=0.25 carries forward unchanged, explicitly still untuned.
+Next: build the pilot's own driver, resolving the open harness question (raw `boltz predict`
+CLI vs. whatever `pool_classify.py` expects) before scaling sample count.
