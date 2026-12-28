@@ -541,3 +541,35 @@ This is the second time in one day this project's own audit-before-GPU disciplin
 as designed (first: the independent audit catching clash_guidance's 3 defects before GPU; now:
 a deliberately cheap smoke test catching a defect no static audit or synthetic test could have
 seen). Nothing reported to date used either patch, so nothing is retracted.
+
+**Added 2026-12-28 -- the fixed smoke test's own result, and a one-finding detour that closed
+cleanly.** Job 3718947 (the nesting fix applied) showed the restraint genuinely working: all
+200 steps nudged in every arm, and the two mismatched-target arms land close to the OTHER
+chemistry's target, not their own -- e.g. arm B (unphosphorylated input, restrained toward the
+phosphorylated-state target) achieves P4-P5=3.830/P4-P7=7.609 A against a 3.321:7.729 A target,
+nearly matching arm C's own-chemistry 3.453:7.749. The restraint can override what input
+chemistry alone would produce, in both directions, on both distances.
+
+But `check_chem_validity.py` found the sep4-input arms only 2/6 chemically intact (a stretched
+C4-N5 backbone bond, 1.53-1.56 A against the valid 1.20-1.45 A), while the none-input arms were
+6/6 clean. Per principle 6 of `run-hygiene-rules.md` ("before ANY structural claim, gate on
+chemical validity"), this blocked calling the result clean until resolved. Ran a single cheap
+restraint-OFF sep4 sample (job 3719222, same patched boltz-src, both `BOLTZ_RESTRAINT_*_TARGET`
+env vars simply unset) as the isolating control: it showed the SAME stretch (1.543, 1.528 A) at
+the same ~1/3 rate. The restraint is exonerated -- this is pre-existing to sep4 input, not
+caused by the nudge.
+
+Root cause, found by name rather than left as an unexplained confound: this project already
+has `RESULT_bond_projection_fixes_the_gate_not_the_backbone.md`, which measured exactly this --
+raw, unprojected phosphorylated inputs carry C-N bond violations, and "projection alone (p0cn,
+w=0) is harmless... intact 96%". Neither smoke-test run, nor the control, had turned
+`BOLTZ_BOND_PROJECT` on at all (`_bp` was `None` in all of them -- the same variable whose
+gating bug this whole thread started by fixing, just now hit from the opposite side: not a
+splice bug, just never armed). Added `BOLTZ_BOND_PROJECT=cn BOLTZ_BOND_SIGMA_MAX=30` to the
+smoke test (matching every other script that turns this on), resubmitted as job 3719439. This
+is a config omission in the smoke test, not a new defect in any patch; the restraint's own
+nudge still runs before projection's cleanup on the same step, by construction, so turning
+projection on should not fight it. Caveat carried forward from the older report's own ERRATA:
+C-N passing does not mean every bond near the modified residue is sound (N-CA/CA-C/CA-CB can
+still fail) -- "intact" here is the same two-bond definition `check_chem_validity.py` has
+always used, not a stronger claim.
