@@ -738,6 +738,33 @@ electrostatic, directly answering what Ernest's own email suggested investigatin
 caveats (one backbone, side-chain-only resampling, interface energy not binding free energy, no
 per-residue decomposition yet): `RESULT_openmm_rerun_fixed_coordinates.md`.
 
+## Added 2026-12-29, 7DYN fixed: the two phosphosites do not add (jobs 307f34a/685282e, 3721962)
+
+Followed up both loose ends from the entry below directly rather than leaving them open.
+**Magnitude gap (-570 vs -1241 for P4's effect on two backbones), checked geometrically**: the
+grafted phosphate sits unusually close to Arg61 pre-minimization (1.57 A vs native 2.67 A) but
+converges to statistically indistinguishable geometry after one resample+minimize cycle (1.8-2.0
+A both ways, same single partner, no second basic residue in either case). Largely rules out a
+graft artifact; the gap is most likely genuine backbone-dependent electrostatics, not a tool bug.
+
+**7DYN's real bug, fixed.** Root cause confirmed: beta-2m's N-terminal residue is genuinely
+unresolved in 7dyn's crystal, and `build_positions_and_topology` never filtered it before
+building a `--sample true` topology. Fixed by dropping an entirely-unresolved residue from the
+topology, but only when provably safe (chain start/end, never an internal gap createStandardBonds
+would wrongly bridge) -- raises loudly instead of guessing on anything messier. No-op confirmed
+on 7cir (identical 2.67 A selfcheck). Resubmitted (job 3721962): **all three legs now complete,
+n_ok=24/24 each, zero errors.**
+
+**Decisive result: the two sites do not add.** Removing P4 with P6 present: -64.58 kcal/mol,
+p=0.63 (ns). Removing P6 with P4 present: -10.95, p=0.90 (ns). Both over an order of magnitude
+smaller than either site's own solo effect (P4 alone: -570/-1242 depending on backbone, p<2e-7;
+P6 alone: -489, p=0.0085) and neither distinguishable from zero at the same n=24 that cleanly
+resolved both solo effects. A real interaction effect, not a power problem. Partial, honest
+mechanism: Arg61 contacts P4's phosphate in 7dyn's native structure (2.79 A) and has no contact
+with P6 at all within 7 A -- consistent with P6's null, but does NOT explain P4's own null
+(removing the residue that does hold the salt bridge still costs nothing; something compensates,
+not identified). Full account: `RESULT_site_specific_phosphorylation_electrostatics.md`.
+
 ## Added 2026-12-28, site-specific electrostatics on a second backbone (jobs 3720263, 3720504)
 
 Confirmed resnums directly: 379=P4, 381=P6, same numbering across 7ciq (SER/SER)/7cir (SEP/SER)/
