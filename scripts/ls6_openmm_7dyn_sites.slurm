@@ -42,6 +42,8 @@ for f in scripts/analysis/openmm_energy_scan.py scripts/analysis/openmm_minimize
     grep -q "BUGFIX (2026-12-24)" "$f" \
         || { echo "!! $f does not carry the position/topology fix -- refusing to run"; exit 1; }
 done
+grep -q "BUGFIX (2026-12-28)" scripts/analysis/openmm_energy_scan.py \
+    || { echo "!! openmm_energy_scan.py does not carry the unresolved-residue fix -- refusing to run (this is the exact fix this job depends on)"; exit 1; }
 python3 -I -c "import openmm" 2>/dev/null \
     || { echo "!! OpenMM does not import in this venv"; exit 1; }
 echo "== pre-flight: fix markers present, OpenMM imports OK"
