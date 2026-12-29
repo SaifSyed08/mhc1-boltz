@@ -41,10 +41,50 @@ def build_positions_and_topology(ra, record_id, sample, app, elem_dump, resname_
         coords = ra.pred[int(sample)]
     coords_nm = coords * 0.1
 
+    # BUGFIX (2026-12-28): an atom the crystal never resolved (ra.resolved[i]
+    # False) still has SOME placeholder coordinate in ra.true -- for 7dyn's
+    # own beta-2m N-terminal MET this is a degenerate one, all 8 heavy atoms
+    # collapsed onto the identical point, confirmed directly via
+    # cKDTree.query_pairs. Built into a topology unfiltered, Modeller.
+    # addHydrogens() either crashes (ZeroDivisionError on an exact-zero
+    # placement vector) or, past that, every single minimization fails with
+    # "Particle coordinate is NaN" (confirmed: job 3720504, n_ok=0/24 on
+    # every leg). ra.resolved is only meaningful for the true crystal
+    # (predicted samples always have SOME coordinate for every atom, by
+    # construction), so this only ever activates for sample == "true".
+    if sample == "true":
+        resolved = ra.resolved
+        resolved_by_resnum = {}
+        for i in range(n):
+            key = (int(reschain_dump[i]), int(resnum_dump[i]))
+            resolved_by_resnum.setdefault(key, []).append(bool(resolved[i]))
+        fully_dropped = {k for k, v in resolved_by_resnum.items() if not any(v)}
+        partially_dropped = {k for k, v in resolved_by_resnum.items()
+                              if any(v) and not all(v)}
+        if partially_dropped:
+            raise RuntimeError(
+                f"{record_id}: residue(s) {sorted(partially_dropped)} are "
+                f"PARTIALLY unresolved (some but not all atoms) -- this "
+                f"filter only handles a residue unresolved in full, fix "
+                f"needed before proceeding")
+        for c, r in fully_dropped:
+            present = sorted(rr for (cc, rr) in resolved_by_resnum if cc == c and (cc, rr) not in fully_dropped)
+            if present and min(present) < r < max(present):
+                raise RuntimeError(
+                    f"{record_id}: resnum {r} in chain {c} is entirely "
+                    f"unresolved and sits BETWEEN kept residues {min(present)} "
+                    f"and {max(present)} -- dropping it would let "
+                    f"createStandardBonds() wrongly bond across the gap as if "
+                    f"adjacent; needs an explicit chain break, not a silent skip")
+    else:
+        resolved = np.ones(n, dtype=bool)
+
     top = app.Topology()
     chain_objs, residue_objs = {}, {}
     atom_objs = [None] * n
     for i in range(n):
+        if not resolved[i]:
+            continue
         c = int(reschain_dump[i])
         if c not in chain_objs:
             chain_objs[c] = top.addChain(id=str(c))
@@ -71,6 +111,8 @@ def build_positions_and_topology(ra, record_id, sample, app, elem_dump, resname_
     # top.addAtom(), so row order always matches atom-insertion order.
     all_coords_list = []
     for i in range(n):
+        if not resolved[i]:
+            continue
         r = int(resnum_dump[i])
         elem = app.Element.getByAtomicNumber(int(elem_dump[i]))
         atom_objs[i] = top.addAtom(an_dump[i], elem, residue_objs[r])
