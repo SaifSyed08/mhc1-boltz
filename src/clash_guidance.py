@@ -36,6 +36,12 @@ import numpy as np
 
 PHOSPHATE_ATOMS = frozenset({"P", "O1P", "O2P", "O3P", "OP1", "OP2", "OP3"})
 
+# The single atom each modified residue's phosphate is covalently esterified to --
+# NOT in PHOSPHATE_ATOMS (clash_atoms_from_feats already excludes it from both the
+# guidance's query set and its clash-partner pool), but it is the fixed point the
+# P-anchor bond is measured against. One name per residue type; no ambiguity.
+ANCHOR_ATOMS = frozenset({"OG", "OG1", "OH"})  # SEP, TPO, PTR respectively
+
 
 def _is_torch(x) -> bool:
     return hasattr(x, "clone") and hasattr(x, "detach")
@@ -128,6 +134,61 @@ def clash_guidance_term(query_coords, other_coords, tau: float):
         val = soft_clearance(q, other_coords.detach(), tau)
         (grad,) = torch.autograd.grad(val.sum(), q)
     return grad, val.detach()
+
+
+
+def project_out_bond_stretch(grad, query_coords, anchor_coords):
+    """Remove the component of `grad` that would stretch the query atom's
+    covalent bond to a FIXED external anchor not itself in the query set.
+
+    WHY THIS EXISTS. clash_guidance's query atoms are the phosphate group
+    (P, O1P, O2P, O3P); their serine/threonine/tyrosine oxygen anchor is
+    deliberately excluded from both the query set and the clash-partner pool
+    (clash_atoms_from_feats already does this -- including it as a clash
+    partner was found 2026-12-27 to falsely dominate the soft-min with its
+    own ~1.6 A covalent bond). But excluding the anchor from everything means
+    nothing in THIS module stops the ascent gradient from pushing P straight
+    away from it every step. bond_projection.py is supposed to pull it back
+    afterward, and its own target band for this exact pair ([ref-0.10,
+    ref+0.10] around the ~1.6-1.7 A reference conformer) is comfortably
+    inside the 1.35-1.75 A validity gate -- so in principle nothing should
+    ever detach. Empirically, every clashguid_pilot_*/clashguid_wext_* P6 arm
+    detaches the phosphoester anyway (found 2026-12-30, scripts/
+    check_chem_validity.py gated against the same arms' pep_rmsd: w=1.0 is
+    0/20 intact). The per-step nudge is outrunning the per-step projection.
+    This is the fix at the source rather than a bigger projection budget:
+    stop the nudge from working against its own cleanup step in the first
+    place.
+
+    query_coords: (..., Q, 3), the SAME tensor clash_guidance_term was given
+    as its query (here Q=4: P, O1P, O2P, O3P -- but this function does not
+    assume which row is P; only `anchor_coords` need correspond to query row
+    0 by convention of the caller. See `anchor_row` below for the general
+    case.)
+    anchor_coords: (..., 3), the FIXED anchor position (e.g. OG). Not a
+    query atom -- no gradient exists for it, so none is redistributed onto
+    it; it only defines the direction to protect.
+    grad: same shape as query_coords (the ascent gradient to be filtered).
+
+    Only ROW 0 of query_coords/grad is assumed bonded to the anchor (that is
+    P's position in clash_atoms_from_feats' ordering: P, O1P, O2P, O3P --
+    the three terminal oxygens are not themselves bonded to the anchor).
+    Only the STRETCHING component is removed (one-sided): the nudge can
+    still move P tangentially (clearing the clash) or even shorten the bond
+    back toward its reference length; only the component that would lengthen
+    it past where it already is gets zeroed. This keeps the fix minimal --
+    it does not forbid clash guidance from working, only from cannibalizing
+    the one bond nothing else is protecting.
+    """
+    out = grad.clone()
+    bond_vec = query_coords[..., 0, :] - anchor_coords
+    bond_len = bond_vec.norm(dim=-1, keepdim=True).clamp_min(1e-8)
+    bond_dir = bond_vec / bond_len
+    g0 = out[..., 0, :]
+    radial = (g0 * bond_dir).sum(dim=-1, keepdim=True)
+    stretching = radial.clamp_min(0.0)
+    out[..., 0, :] = g0 - stretching * bond_dir
+    return out
 
 
 def decode_names(name_chars) -> np.ndarray:
@@ -234,8 +295,32 @@ def clash_atoms_from_feats(feats, site_ordinal: int, batch_index: int = 0,
     other_idx = np.where(real & ~own_residue_mask)[0]
     if len(other_idx) < 10:
         raise ValueError(f"{context}: only {len(other_idx)} other real atoms, suspiciously few")
+    anchor_mask = own_residue_mask & np.isin(names, list(ANCHOR_ATOMS))
+    anchor_candidates = np.where(anchor_mask)[0]
+    if len(anchor_candidates) != 1:
+        raise ValueError(
+            f"{context}: residue {target_resi} on chain {chain} has "
+            f"{len(anchor_candidates)} anchor atoms (expected exactly 1 of "
+            f"{sorted(ANCHOR_ATOMS)}); found names {sorted(set(names[own_residue_mask]))}"
+        )
+    anchor_idx = int(anchor_candidates[0])
+
+    # phospho_idx is returned in a FIXED order (P, then the three oxygens in the
+    # order required_variants lists them) so project_out_bond_stretch's "row 0
+    # is P" convention holds for every caller -- do not re-sort phospho_idx
+    # elsewhere without updating that convention too.
+    ordered = []
+    for variants in required_variants:
+        for v in variants:
+            hit = phospho_idx[names[phospho_idx] == v]
+            if len(hit):
+                ordered.append(int(hit[0]))
+                break
+    phospho_idx = np.asarray(ordered, dtype=phospho_idx.dtype)
+
     return phospho_idx, other_idx, dict(chain=int(chain), residue=int(target_resi),
-                                        names=names[phospho_idx].tolist())
+                                        names=names[phospho_idx].tolist(),
+                                        anchor_idx=anchor_idx)
 
 
 def config_from_env() -> dict:

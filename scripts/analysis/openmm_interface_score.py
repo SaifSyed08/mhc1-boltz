@@ -231,7 +231,7 @@ def build_exclusion_set(system):
 
 
 def interface_energy(positions_nm, nb_params, peptide_res_atoms, receptor_res_atoms,
-                      exclusions):
+                      exclusions, by_residue=False):
     """attraction + 0.55*repulsion (LJ) + Coulomb, over atom pairs < 6 A within
     residue pairs with CA-CA <= 15 A. Everything here -- positions_nm,
     nb_params, the two residue-atom maps, exclusions -- is indexed by the
@@ -240,12 +240,22 @@ def interface_energy(positions_nm, nb_params, peptide_res_atoms, receptor_res_at
     also means hydrogens are included, which matters for AMBER's charge
     scheme (see build_full_residue_atom_map's docstring -- the favourable
     part of a salt bridge is carried by the donor's hydrogens, not its heavy
-    atom, so excluding them silently drops the real electrostatics)."""
+    atom, so excluding them silently drops the real electrostatics).
+
+    by_residue=True additionally accumulates the same lj/coulomb/total split
+    per receptor residue (Ernest's step 6: decompose by residue), returned
+    under a new "by_residue" key, string-keyed ("chain:resnum") for JSON
+    safety. Purely additive: every existing key and every existing caller's
+    behaviour is unchanged when by_residue is omitted (the default)."""
     pairs = interface_pairs_nm(positions_nm, peptide_res_atoms, receptor_res_atoms)
     total_lj, total_coul, n_contacts, n_excluded = 0.0, 0.0, 0, 0
     ONE_4PI_EPS0 = 138.935458  # kJ/mol*nm per e^2, OpenMM's own constant
     seen = set()
+    per_res = {} if by_residue else None
     for pk, rk in pairs:
+        if by_residue:
+            rkey = f"{rk[0]}:{rk[1]}"
+            per_res.setdefault(rkey, {"lj_score": 0.0, "coulomb": 0.0})
         for pname, pi in peptide_res_atoms[pk].items():
             for rname, ri in receptor_res_atoms[rk].items():
                 key = (pi, ri)
@@ -271,17 +281,28 @@ def interface_energy(positions_nm, nb_params, peptide_res_atoms, receptor_res_at
                     sigma = 0.5 * (sp + sr)
                     epsilon = np.sqrt(ep * er)
                     qp_qr = qp * qr
+                step_lj = 0.0
                 if sigma > 0 and epsilon > 0:
                     sr6 = (sigma / d) ** 6
                     lj = 4 * epsilon * (sr6 ** 2 - sr6)
                     attraction = min(lj, 0.0)
                     repulsion = max(lj, 0.0)
-                    total_lj += attraction + REPULSION_WEIGHT * repulsion
-                total_coul += ONE_4PI_EPS0 * qp_qr / d
+                    step_lj = attraction + REPULSION_WEIGHT * repulsion
+                    total_lj += step_lj
+                step_coul = ONE_4PI_EPS0 * qp_qr / d
+                total_coul += step_coul
                 n_contacts += 1
-    return {"lj_score": total_lj, "coulomb": total_coul,
-            "total": total_lj + total_coul, "n_contacts": n_contacts,
-            "n_excluded_bonded": n_excluded}
+                if by_residue:
+                    per_res[rkey]["lj_score"] += step_lj
+                    per_res[rkey]["coulomb"] += step_coul
+    out = {"lj_score": total_lj, "coulomb": total_coul,
+           "total": total_lj + total_coul, "n_contacts": n_contacts,
+           "n_excluded_bonded": n_excluded}
+    if by_residue:
+        for v in per_res.values():
+            v["total"] = v["lj_score"] + v["coulomb"]
+        out["by_residue"] = per_res
+    return out
 
 
 def selfcheck(args):
@@ -848,7 +869,8 @@ def run_one_backbone(args, ff, app, unit, openmm):
                             sigma.value_in_unit(unit.nanometer),
                             eps.value_in_unit(unit.kilojoule_per_mole))
         exclusions = build_exclusion_set(system)
-        e = interface_energy(minimized_nm, nb_params, peptide_res_atoms, receptor_res_atoms, exclusions)
+        e = interface_energy(minimized_nm, nb_params, peptide_res_atoms, receptor_res_atoms, exclusions,
+                              by_residue=getattr(args, "by_residue", False))
         e["draw"] = draw
         scores.append(e)
         del context, integrator, system
@@ -888,6 +910,19 @@ def run_one_backbone(args, ff, app, unit, openmm):
         "se_total": float(np.std(totals, ddof=1) / np.sqrt(len(totals))) if len(totals) > 1 else None,
         "draws": scores,
     }
+    if getattr(args, "by_residue", False) and converged:
+        # mean lj/coulomb/total per receptor residue, across converged draws only
+        # (same draw-quality gate as mean_total -- a non-converged clash's per-residue
+        # numbers are just as untrustworthy as its total was).
+        all_rkeys = set()
+        for s in converged:
+            all_rkeys.update(s.get("by_residue", {}).keys())
+        by_res_mean = {}
+        for rkey in sorted(all_rkeys):
+            for field in ("lj_score", "coulomb", "total"):
+                vals = [s["by_residue"].get(rkey, {}).get(field, 0.0) for s in converged]
+                by_res_mean.setdefault(rkey, {})[field] = float(np.mean(vals))
+        out["by_residue_mean"] = by_res_mean
     return out
 
 
@@ -897,6 +932,10 @@ def main():
     ap.add_argument("--id", required=True)
     ap.add_argument("--selfcheck", action="store_true",
                      help="run the salt-bridge sanity check and exit, before trusting any comparison")
+    ap.add_argument("--by-residue", action="store_true",
+                     help="also decompose the interface score by receptor residue (Ernest's step 6), "
+                          "mean across converged draws under by_residue_mean in the output. Purely "
+                          "additive -- interface_energy's existing totals are unaffected.")
     ap.add_argument("--sample", default="0", help="sample index, or 'true' for the crystal control")
     ap.add_argument("--dephospho", type=int, default=None,
                      help="resnum of a SEP residue to mutate to SER (phosphate stripped) before scoring, "

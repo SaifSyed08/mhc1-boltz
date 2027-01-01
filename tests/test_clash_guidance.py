@@ -252,6 +252,129 @@ def test_tolerates_op1_op2_op3_naming():
     return len(idx) == 4
 
 
+def test_anchor_idx_points_at_the_correct_og():
+    """meta['anchor_idx'] must be the one atom the phospho_idx group is
+    covalently esterified to -- the fix in project_out_bond_stretch is
+    worthless if this points at the wrong atom or the wrong residue."""
+    feats, _ = build_feats(seed=30, double_phospho=True)
+    idx, other, meta = cg.clash_atoms_from_feats(feats, site_ordinal=1)  # P6
+    tok = feats["atom_to_token"][0].numpy().argmax(axis=-1)
+    asym = feats["asym_id"][0].numpy()[tok]
+    resi = feats["residue_index"][0].numpy()[tok]
+    names = cg.decode_names(feats["ref_atom_name_chars"][0].numpy())[tok]
+    a = meta["anchor_idx"]
+    right_residue = asym[a] == meta["chain"] and resi[a] == meta["residue"]
+    right_name = names[a] == "OG"
+    not_in_query = a not in set(idx.tolist())
+    return right_residue and right_name and not_in_query
+
+
+def test_phospho_idx_is_ordered_p_first():
+    """project_out_bond_stretch assumes row 0 of the query set is P (the atom
+    actually bonded to the anchor) -- clash_atoms_from_feats must guarantee
+    that ordering, not just return the right 4 atoms in whatever order
+    np.where happened to find them."""
+    feats, _ = build_feats(seed=31, double_phospho=False)
+    idx, other, meta = cg.clash_atoms_from_feats(feats, site_ordinal=0)
+    return meta["names"][0] == "P"
+
+
+def test_project_out_bond_stretch_removes_pure_stretch():
+    """A gradient pointing straight away from the anchor (pure stretch) must
+    be zeroed entirely on row 0 after projection."""
+    anchor = torch.tensor([0.0, 0.0, 0.0], dtype=torch.float64)
+    q = torch.tensor([[1.6, 0.0, 0.0], [5.0, 5.0, 5.0], [6.0, 6.0, 6.0], [7.0, 7.0, 7.0]],
+                      dtype=torch.float64)
+    grad = torch.zeros_like(q)
+    grad[0] = torch.tensor([1.0, 0.0, 0.0])  # straight away from anchor along +x
+    out = cg.project_out_bond_stretch(grad, q, anchor)
+    return float(out[0].norm()) < 1e-9
+
+
+def test_project_out_bond_stretch_preserves_pure_tangential():
+    """A gradient perpendicular to the bond (pure tangential motion, clears a
+    clash without touching bond length) must pass through unchanged."""
+    anchor = torch.tensor([0.0, 0.0, 0.0], dtype=torch.float64)
+    q = torch.tensor([[1.6, 0.0, 0.0], [5.0, 5.0, 5.0], [6.0, 6.0, 6.0], [7.0, 7.0, 7.0]],
+                      dtype=torch.float64)
+    grad = torch.zeros_like(q)
+    grad[0] = torch.tensor([0.0, 1.0, 0.0])  # perpendicular to the P-anchor bond (x-axis)
+    out = cg.project_out_bond_stretch(grad, q, anchor)
+    return bool(torch.allclose(out[0], grad[0], atol=1e-9))
+
+
+def test_project_out_bond_stretch_is_one_sided():
+    """A gradient pointing TOWARD the anchor (would shorten/compress the bond)
+    must be preserved, not zeroed -- only stretching is forbidden, matching
+    bond_projection's own two-sided band (compression is its problem to fix,
+    not clash_guidance's problem to pre-empt)."""
+    anchor = torch.tensor([0.0, 0.0, 0.0], dtype=torch.float64)
+    q = torch.tensor([[1.6, 0.0, 0.0], [5.0, 5.0, 5.0], [6.0, 6.0, 6.0], [7.0, 7.0, 7.0]],
+                      dtype=torch.float64)
+    grad = torch.zeros_like(q)
+    grad[0] = torch.tensor([-1.0, 0.0, 0.0])  # toward the anchor (compressing)
+    out = cg.project_out_bond_stretch(grad, q, anchor)
+    return bool(torch.allclose(out[0], grad[0], atol=1e-9))
+
+
+def test_project_out_bond_stretch_only_touches_row_zero():
+    """Rows 1-3 (the terminal phosphate oxygens) are not bonded to the
+    anchor -- their gradient must be untouched regardless of direction."""
+    anchor = torch.tensor([0.0, 0.0, 0.0], dtype=torch.float64)
+    q = torch.tensor([[1.6, 0.0, 0.0], [5.0, 5.0, 5.0], [6.0, 6.0, 6.0], [7.0, 7.0, 7.0]],
+                      dtype=torch.float64)
+    grad = torch.tensor([[1.0, 0.0, 0.0], [0.3, -0.1, 0.9], [-0.2, 0.4, 0.1], [0.0, 0.0, -1.0]],
+                         dtype=torch.float64)
+    out = cg.project_out_bond_stretch(grad, q, anchor)
+    return bool(torch.allclose(out[1:], grad[1:], atol=1e-9))
+
+
+def test_project_out_bond_stretch_batched():
+    """Must work over leading batch dims (the real caller passes a
+    multiplicity-batched tensor), matching clash_guidance_term's own
+    batching convention."""
+    rng = np.random.default_rng(11)
+    M = 5
+    anchor = torch.tensor(rng.normal(size=(M, 3)), dtype=torch.float64)
+    q = torch.tensor(rng.normal(size=(M, 4, 3)), dtype=torch.float64)
+    grad = torch.tensor(rng.normal(size=(M, 4, 3)), dtype=torch.float64)
+    out = cg.project_out_bond_stretch(grad, q, anchor)
+    ok = True
+    for m in range(M):
+        out_m = cg.project_out_bond_stretch(grad[m], q[m], anchor[m])
+        ok &= bool(torch.allclose(out[m], out_m, atol=1e-9))
+    return ok
+
+
+def test_project_out_bond_stretch_never_increases_distance_after_a_small_step():
+    """The property that actually matters, stated correctly: the FIRST-ORDER
+    (directional-derivative) effect of the projected gradient on the P-anchor
+    distance must be <= 0 for every random direction -- not that a finite
+    step never increases the realized distance, which is mathematically
+    impossible to guarantee for a nonzero tangential component (moving
+    tangentially away from a point in 3D always increases the straight-line
+    distance at O(step^2); no projection changes that, it is curvature, not
+    a bug). Confirmed empirically 2026-12-30: the finite-step version of this
+    test scales as step^2 -- 4.65e-4 at step=0.01 down to 4.4e-16 at
+    step=1e-8 -- i.e. a curvature artifact, not a real violation. Checked
+    directly here using the gradient of the distance itself (the unit radial
+    vector) rather than a finite step."""
+    rng = np.random.default_rng(42)
+    anchor = torch.tensor([0.0, 0.0, 0.0], dtype=torch.float64)
+    bad = 0
+    for _ in range(200):
+        p_dir = rng.normal(size=3); p_dir /= np.linalg.norm(p_dir)
+        p = torch.tensor(1.6 * p_dir, dtype=torch.float64)
+        q = torch.stack([p, p + 3.0, p + 4.0, p + 5.0])
+        g = torch.tensor(rng.normal(size=(4, 3)), dtype=torch.float64)
+        out = cg.project_out_bond_stretch(g, q, anchor)
+        bond_dir = (q[0] - anchor) / (q[0] - anchor).norm()
+        directional_derivative = float((out[0] * bond_dir).sum())
+        if directional_derivative > 1e-9:
+            bad += 1
+    return bad == 0
+
+
 def test_gradient_finite_at_exact_coincidence():
     """Independent audit, 2026-12-27: a query atom and an 'other' atom at the
     EXACT same coordinates (padding placeholders at the origin, or unresolved-
@@ -366,6 +489,14 @@ def main():
             test_other_excludes_whole_phospho_residue_not_just_its_phosphate_atoms,
         "tolerates OP1/OP2/OP3 naming": test_tolerates_op1_op2_op3_naming,
         "gradient finite at exact coincidence": test_gradient_finite_at_exact_coincidence,
+        "anchor_idx points at the correct OG": test_anchor_idx_points_at_the_correct_og,
+        "phospho_idx is ordered P first": test_phospho_idx_is_ordered_p_first,
+        "project_out_bond_stretch removes pure stretch": test_project_out_bond_stretch_removes_pure_stretch,
+        "project_out_bond_stretch preserves pure tangential": test_project_out_bond_stretch_preserves_pure_tangential,
+        "project_out_bond_stretch is one-sided (compression untouched)": test_project_out_bond_stretch_is_one_sided,
+        "project_out_bond_stretch only touches row 0": test_project_out_bond_stretch_only_touches_row_zero,
+        "project_out_bond_stretch works batched": test_project_out_bond_stretch_batched,
+        "project_out_bond_stretch never increases P-anchor distance": test_project_out_bond_stretch_never_increases_distance_after_a_small_step,
     }
     failed = 0
     for name, fn in tests.items():

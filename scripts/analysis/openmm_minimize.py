@@ -103,6 +103,17 @@ def main():
     ap.add_argument("--id", required=True)
     ap.add_argument("--sample", default="true",
                     help="'true' for the crystal, or an integer sample index")
+    ap.add_argument("--freeze-backbone", action="store_true",
+                    help="Set every backbone atom's (N, CA, C, O) mass to 0 before "
+                         "minimizing, so OpenMM's own integrator/minimizer treats them "
+                         "as fixed (the standard OpenMM technique -- zero mass means "
+                         "the equations of motion never move that particle; no "
+                         "CustomExternalForce needed). Side chains, including the "
+                         "phosphate group, relax freely. This is the restrained variant "
+                         "named in the v7 draft as 'already written and ready to run' -- "
+                         "it was NOT (checked 2026-12-30, nothing matching 'freeze "
+                         "backbone' or 'restrained minim' existed anywhere in the repo "
+                         "or on the cluster); this flag is that script, actually built.")
     args = ap.parse_args()
 
     import openmm
@@ -270,6 +281,17 @@ def main():
 
     system = ff.createSystem(modeller.topology, nonbondedMethod=app.NoCutoff,
                               constraints=None)
+
+    n_frozen = 0
+    if args.freeze_backbone:
+        BACKBONE_NAMES = {"N", "CA", "C", "O"}
+        for atom in modeller.topology.atoms():
+            if atom.name in BACKBONE_NAMES:
+                system.setParticleMass(atom.index, 0.0 * unit.dalton)
+                n_frozen += 1
+        print(f"froze {n_frozen} backbone atoms (mass -> 0); side chains (incl. "
+              f"phosphate groups) are free to relax")
+
     integrator = openmm.VerletIntegrator(1.0 * unit.femtosecond)
     context = openmm.Context(system, integrator)
     context.setPositions(modeller.positions)
@@ -282,6 +304,14 @@ def main():
     state1 = context.getState(getEnergy=True, getPositions=True)
     e1 = state1.getPotentialEnergy().value_in_unit(unit.kilocalorie_per_mole)
     print(f"potential energy AFTER minimization:  {e1:.2f} kcal/mol")
+    if args.freeze_backbone:
+        moved = np.linalg.norm(
+            (state1.getPositions(asNumpy=True) - modeller.positions.value_in_unit(unit.nanometer) * unit.nanometer)
+            .value_in_unit(unit.angstrom), axis=-1)
+        bb_idx = [a.index for a in modeller.topology.atoms() if a.name in {"N", "CA", "C", "O"}]
+        sc_idx = [a.index for a in modeller.topology.atoms() if a.name not in {"N", "CA", "C", "O"}]
+        print(f"max backbone displacement: {moved[bb_idx].max():.4f} A (should be ~0 -- sanity check on the freeze)")
+        print(f"max side-chain displacement: {moved[sc_idx].max():.4f} A")
     return 0
 
 

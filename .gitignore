@@ -72,3 +72,26 @@ data/processed/structures/
 # private correspondence drafts never belong in a public repo
 reports/email_ernest*.md
 data/assets/boltz_cache/
+
+# Vendored/patched upstream checkouts built this session -- same reasoning as
+# boltz-src/ above: recreate from the tracked patch files, don't commit the tree.
+boltz-src-clashguid/
+protenix-src/
+third_party/
+
+# Local convenience symlinks into the above, machine-specific.
+clashguid_build/
+
+# Run logs and batch-driver output.
+logs/
+*.nohup.out
+
+# Manual pre-fix backup copies -- superseded by the real file's own git history.
+*.orig_before_posbug_fix
+
+# Private correspondence/strategy material naming colleagues -- same reasoning
+# as reports/EMAIL_DRAFT_*.md above: this repo is public under Saif's own name.
+reports/LEDGER_ernest_update_dec31.md
+reports/DRAFT_email_ernest_jan1.md
+reports/SLIDES_outline_ernest_dec31.md
+drive_batch2.log
