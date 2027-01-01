@@ -95,3 +95,6 @@ reports/LEDGER_ernest_update_dec31.md
 reports/DRAFT_email_ernest_jan1.md
 reports/SLIDES_outline_ernest_dec31.md
 drive_batch2.log
+
+# Local Claude Code tooling state, not project content.
+.claude/
